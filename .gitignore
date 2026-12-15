@@ -1,0 +1,23 @@
+# Secrets
+.env
+*.env.local
+initial-admin-password.txt
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+# Runtime data (keep folders, ignore contents)
+storage/uploads/*
+storage/reports/*
+storage/backups/*
+!storage/**/.gitkeep
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+# Test artefacts
+test-results/
+playwright-report/

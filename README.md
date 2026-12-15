@@ -1,0 +1,50 @@
+# محور – سجل السيناريوهات الافتراضية (MIHWAR)
+
+نظام ويب عربي متعدد المستخدمين لمركز التدريب الافتراضي، لحصر السيناريوهات الافتراضية القائمة وجمع بياناتها الفنية والإدارية والتدريبية وتقييم وضعها الراهن وتحديد فرص تحسينها، تمهيدا لمنظومة محور المؤسسية.
+
+**الإصدار الحالي: 0.1.0 – المرحلة الأولى (تأسيس المشروع).** راجع `PROJECT_STATUS.md` لحالة العمل.
+
+## التشغيل السريع على Windows 11
+1. ثبت Docker Desktop وشغله مرة واحدة.
+2. انقر نقرا مزدوجا على `start_mihwar.bat`.
+3. يفتح المتصفح على http://localhost:8080 . استخدم اسم المستخدم `admin` وكلمة المرور المؤقتة الظاهرة في النافذة (ومحفوظة في `initial-admin-password.txt`)، ثم غيرها.
+4. للإيقاف دون فقد البيانات: `stop_mihwar.bat`.
+
+التفاصيل في [دليل التثبيت](docs/INSTALLATION_GUIDE.md).
+
+## التقنيات
+FastAPI · SQLAlchemy · Alembic · Pydantic · PostgreSQL 16 · Nginx · Docker Compose · Bootstrap 5 RTL · Chart.js · Lucide · IBM Plex Sans Arabic
+
+## هيكل المشروع
+```
+MIHWAR/
+├── backend/            خادم FastAPI (app/api, models, schemas, services, repositories, security, core) + migrations + tests
+├── frontend/           الواجهة: index.html, login.html, assets/{css,js,vendor,fonts}, pages/, components/
+├── database/           schema/ (ERD) · scripts/ (توليد الوثائق، اختبارات الواجهة) · seeds/
+├── deployment/         nginx/ · windows/ (سكربتات PowerShell المساعدة)
+├── storage/            uploads/ · reports/ · backups/ (محتواها خارج Git)
+├── docs/               الوثائق
+├── tests/e2e/          اختبارات Playwright
+├── docker-compose.yml · .env.example · start_mihwar.bat · stop_mihwar.bat
+└── PROJECT_PLAN.md · PROJECT_STATUS.md · AGENTS.md · CHANGELOG.md
+```
+
+## الوثائق
+| الوثيقة | الملف |
+|---|---|
+| خطة المشروع ومعايير القبول | [PROJECT_PLAN.md](PROJECT_PLAN.md) |
+| حالة العمل | [PROJECT_STATUS.md](PROJECT_STATUS.md) |
+| تعليمات المطورين | [AGENTS.md](AGENTS.md) · [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) |
+| التثبيت والتشغيل المحلي | [docs/INSTALLATION_GUIDE.md](docs/INSTALLATION_GUIDE.md) |
+| التصميم الفني والبنية | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| مخطط قاعدة البيانات | [database/schema/ERD.md](database/schema/ERD.md) |
+| قاموس البيانات | [docs/DATA_DICTIONARY.md](docs/DATA_DICTIONARY.md) |
+| واجهات API | [docs/API.md](docs/API.md) |
+| مصفوفة الصلاحيات | [docs/PERMISSIONS_MATRIX.md](docs/PERMISSIONS_MATRIX.md) |
+| تقرير الاختبارات | [docs/TEST_REPORT.md](docs/TEST_REPORT.md) |
+| المكتبات وتراخيصها | [docs/LIBRARIES.md](docs/LIBRARIES.md) |
+| المشكلات والقيود | [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) |
+| سجل الإصدارات | [CHANGELOG.md](CHANGELOG.md) |
+
+## الأمان باختصار
+Argon2id لكلمات المرور · جلسات خادم بملفات Cookie HttpOnly/SameSite=Strict · حماية CSRF · قفل بعد المحاولات الفاشلة · إنهاء الجلسات غير النشطة · صلاحيات مطبقة في الخادم · سجل تدقيق دون أسرار · CSP صارمة · قاعدة البيانات غير مكشوفة · الأسرار في متغيرات البيئة فقط.

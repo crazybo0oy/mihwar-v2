@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>تسجيل الدخول – محور</title>
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/vendor/bootstrap/bootstrap.rtl.min.css">
+  <link rel="stylesheet" href="assets/css/mihwar.css">
+</head>
+<body>
+  <main class="mh-login">
+    <section class="mh-login-side" aria-hidden="false">
+      <div>
+        <div class="mh-brand-mark" aria-hidden="true">م</div>
+        <h1 data-setting="system_name_ar">محور</h1>
+        <div class="fs-5" data-setting="system_subtitle">سجل السيناريوهات الافتراضية</div>
+        <div class="mh-gold-line"></div>
+        <p>منصة لحصر السيناريوهات الافتراضية وتوثيق بياناتها الفنية والإدارية والتدريبية، وتقييم وضعها الراهن وتحديد فرص تحسينها.</p>
+      </div>
+      <small class="text-white-50" data-setting="organization_name">مركز التدريب الافتراضي</small>
+    </section>
+    <section class="mh-login-form">
+      <div class="mh-login-card">
+        <h2 class="mb-1">تسجيل الدخول</h2>
+        <p class="text-muted small mb-4">أدخل بيانات حسابك للمتابعة.</p>
+        <div id="login-alert" class="alert d-none" role="alert"></div>
+        <form id="login-form" novalidate>
+          <div class="mb-3">
+            <label for="username" class="form-label mh-required">اسم المستخدم</label>
+            <input type="text" class="form-control" id="username" name="username" autocomplete="username" dir="ltr" required maxlength="60" autofocus>
+          </div>
+          <div class="mb-3">
+            <label for="password" class="form-label mh-required">كلمة المرور</label>
+            <input type="password" class="form-control" id="password" name="password" autocomplete="current-password" dir="ltr" required maxlength="128">
+          </div>
+          <button type="submit" class="btn btn-primary w-100 py-2" id="login-btn">دخول</button>
+        </form>
+        <p class="small text-muted mt-4 mb-0" data-setting="login_notice">هذا النظام مخصص للاستخدام المصرح به فقط.</p>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="assets/js/login.js"></script>
+</body>
+</html>

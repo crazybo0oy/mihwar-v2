@@ -1,0 +1,64 @@
+# MIHWAR – local deployment (Windows 11 + Docker Desktop, or Linux).
+# Usage: start_mihwar.bat / stop_mihwar.bat, or `docker compose up -d` / `docker compose stop`.
+name: mihwar
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mihwar}
+      POSTGRES_USER: ${POSTGRES_USER:-mihwar}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      TZ: UTC
+    volumes:
+      - mihwar_pgdata:/var/lib/postgresql/data
+    networks: [internal]
+    # No published port: the database is reachable only from the backend container.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mihwar} -d ${POSTGRES_DB:-mihwar}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build: ./backend
+    image: mihwar-backend:0.1.0
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      MIHWAR_ENVIRONMENT: ${MIHWAR_ENVIRONMENT:-development}
+      MIHWAR_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-mihwar}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-mihwar}
+      MIHWAR_SECRET_KEY: ${MIHWAR_SECRET_KEY:?MIHWAR_SECRET_KEY must be set in .env}
+      MIHWAR_COOKIE_SECURE: ${MIHWAR_COOKIE_SECURE:-false}
+      MIHWAR_SESSION_IDLE_MINUTES: ${MIHWAR_SESSION_IDLE_MINUTES:-30}
+      MIHWAR_INITIAL_ADMIN_USERNAME: ${MIHWAR_INITIAL_ADMIN_USERNAME:-admin}
+      MIHWAR_INITIAL_ADMIN_PASSWORD: ${MIHWAR_INITIAL_ADMIN_PASSWORD:-}
+      MIHWAR_STORAGE_DIR: /app/storage
+    volumes:
+      - ./storage/uploads:/app/storage/uploads
+      - ./storage/reports:/app/storage/reports
+    networks: [internal]
+
+  web:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${MIHWAR_HTTP_PORT:-8080}:8080"
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+      - ./deployment/nginx/local.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deployment/nginx/mihwar-locations.conf:/etc/nginx/mihwar/mihwar-locations.conf:ro
+      - ./deployment/nginx/security-headers.conf:/etc/nginx/mihwar/security-headers.conf:ro
+    networks: [internal]
+
+networks:
+  internal:
+
+volumes:
+  mihwar_pgdata:   # persistent database storage (docker volume "<project>_mihwar_pgdata")

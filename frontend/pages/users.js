@@ -1,0 +1,302 @@
+import { api, validationMessage } from "../assets/js/api.js";
+import {
+  closeModal, confirmDialog, debounce, emptyState, esc, fmtDateTime, guardModalForm, icons, openModal, pager, setBusy, toast,
+} from "../assets/js/ui.js";
+
+const MODULE_NAMES = {
+  dashboard: "لوحة المعلومات", scenarios: "السيناريوهات", assignments: "التكليفات", workflow: "المراجعة والاعتماد",
+  evaluations: "التقييم", improvements: "فرص التحسين", kpis: "مؤشرات الأداء", reports: "التقارير", documents: "الوثائق",
+  users: "المستخدمون والصلاحيات", reference: "البيانات المرجعية", settings: "الإعدادات", data: "الاستيراد والتصدير", audit: "التدقيق",
+};
+
+const state = { page: 1, pageSize: 20, search: "", role: "", status: "current", tab: "users" };
+let roles = [];
+let permissions = [];
+let departments = [];
+let c;
+
+export async function render(el, { ctx, params }) {
+  c = ctx;
+  state.tab = params.get("tab") === "roles" ? "roles" : "users";
+  [roles, permissions, departments] = await Promise.all([api("/roles"), api("/permissions"), api("/departments")]);
+  const canManage = ctx.has("users.manage");
+  el.innerHTML = `
+    <div class="mh-page-head">
+      <div><h1>المستخدمون والصلاحيات</h1><p>إدارة حسابات المستخدمين وأدوارهم وصلاحيات كل دور.</p></div>
+      ${canManage ? '<button class="btn btn-gold" id="u-add" type="button"><i data-lucide="user-plus"></i> إضافة مستخدم</button>' : ""}
+    </div>
+    <ul class="nav nav-tabs mb-3" role="tablist">
+      <li class="nav-item"><a class="nav-link ${state.tab === "users" ? "active" : ""}" href="#/users" ${state.tab === "users" ? 'aria-current="page"' : ""}>المستخدمون</a></li>
+      <li class="nav-item"><a class="nav-link ${state.tab === "roles" ? "active" : ""}" href="#/users?tab=roles" ${state.tab === "roles" ? 'aria-current="page"' : ""}>الأدوار والصلاحيات</a></li>
+    </ul>
+    <div id="u-body"></div>`;
+  const add = el.querySelector("#u-add");
+  if (add) add.addEventListener("click", () => userForm(null));
+  if (state.tab === "roles") renderRoles(el.querySelector("#u-body"));
+  else renderUsersTab(el.querySelector("#u-body"));
+}
+
+// ---------------- Users tab ----------------
+function renderUsersTab(body) {
+  body.innerHTML = `
+    <div class="mh-card">
+      <div class="mh-card-head">
+        <div class="mh-toolbar w-100">
+          <input type="search" class="form-control" id="u-search" placeholder="بحث بالاسم أو اسم المستخدم أو البريد" aria-label="بحث" value="${esc(state.search)}">
+          <select class="form-select" id="u-role" aria-label="تصفية حسب الدور">
+            <option value="">جميع الأدوار</option>
+            ${roles.map((r) => `<option value="${esc(r.code)}" ${state.role === r.code ? "selected" : ""}>${esc(r.name_ar)}</option>`).join("")}
+          </select>
+          <select class="form-select" id="u-status" aria-label="تصفية حسب الحالة">
+            ${[["current", "الحسابات الحالية"], ["active", "الفعالة"], ["inactive", "المعطلة"], ["archived", "المؤرشفة"], ["all", "الكل"]]
+              .map(([v, l]) => `<option value="${v}" ${state.status === v ? "selected" : ""}>${l}</option>`).join("")}
+          </select>
+        </div>
+      </div>
+      <div class="table-responsive"><table class="table mh-table" aria-label="قائمة المستخدمين">
+        <thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الأدوار</th><th>الجهة</th><th>الحالة</th><th>آخر دخول</th><th class="text-end">الإجراءات</th></tr></thead>
+        <tbody id="u-rows"><tr><td colspan="7" class="mh-loading">جار التحميل...</td></tr></tbody>
+      </table></div>
+      <div id="u-pager"></div>
+    </div>`;
+  const reload = () => { state.page = 1; loadUsers(); };
+  body.querySelector("#u-search").addEventListener("input", debounce((e) => { state.search = e.target.value.trim(); reload(); }));
+  body.querySelector("#u-role").addEventListener("change", (e) => { state.role = e.target.value; reload(); });
+  body.querySelector("#u-status").addEventListener("change", (e) => { state.status = e.target.value; reload(); });
+  loadUsers();
+}
+
+function statusBadge(u) {
+  if (u.archived_at) return '<span class="mh-badge off">مؤرشف</span>';
+  if (u.locked_until && new Date(u.locked_until) > new Date()) return '<span class="mh-badge danger">مقفل مؤقتا</span>';
+  if (!u.is_active) return '<span class="mh-badge warn">معطل</span>';
+  return '<span class="mh-badge ok">فعال</span>';
+}
+
+async function loadUsers() {
+  const rows = document.getElementById("u-rows");
+  if (!rows) return;
+  const data = await api("/users", { query: { search: state.search, role: state.role, status: state.status, page: state.page, page_size: state.pageSize } });
+  const canManage = c.has("users.manage");
+  rows.innerHTML = data.items.length ? data.items.map((u) => `
+    <tr data-id="${esc(u.id)}">
+      <td><div class="fw-semibold">${esc(u.full_name)} ${u.is_demo ? '<span class="mh-badge demo">تجريبي</span>' : ""}</div>
+        <div class="small text-muted">${esc(u.job_title || "")}</div></td>
+      <td dir="ltr" class="text-end">${esc(u.username)}</td>
+      <td>${u.roles.map((r) => `<span class="mh-badge role">${esc(r.name_ar)}</span>`).join("") || '<span class="text-muted small">بدون دور</span>'}</td>
+      <td>${esc(u.department_name || "—")}</td>
+      <td>${statusBadge(u)} ${u.must_change_password ? '<span class="mh-badge warn" title="يجب تغيير كلمة المرور">كلمة مرور مؤقتة</span>' : ""}</td>
+      <td class="small">${fmtDateTime(u.last_login_at)}</td>
+      <td class="text-end">${canManage ? actionsMenu(u) : ""}</td>
+    </tr>`).join("") : `<tr><td colspan="7">${emptyState("لا يوجد مستخدمون مطابقون.", "users")}</td></tr>`;
+  icons(rows);
+  const pg = document.getElementById("u-pager");
+  pg.innerHTML = "";
+  pg.appendChild(pager({ total: data.total, page: data.page, pageSize: data.page_size, onPage: (p) => { state.page = p; loadUsers(); } }));
+  const byId = Object.fromEntries(data.items.map((u) => [u.id, u]));
+  rows.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", () => onAction(b.dataset.act, byId[b.closest("tr").dataset.id])));
+}
+
+function actionsMenu(u) {
+  const self = u.id === c.me.id;
+  const locked = u.locked_until && new Date(u.locked_until) > new Date();
+  const items = u.archived_at
+    ? [["restore", "rotate-ccw", "استعادة الحساب"]]
+    : [["edit", "pencil", "تعديل"], ["reset", "key-round", "تعيين كلمة مرور مؤقتة"],
+       ...(locked ? [["unlock", "lock-open", "إلغاء قفل الدخول"]] : []),
+       ...(!self ? [["archive", "archive", "أرشفة"]] : [])];
+  return `<div class="dropdown"><button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="إجراءات ${esc(u.full_name)}">
+      <i data-lucide="ellipsis"></i></button>
+    <ul class="dropdown-menu dropdown-menu-start">${items.map(([a, i, l]) =>
+      `<li><button class="dropdown-item ${a === "archive" ? "text-danger" : ""}" type="button" data-act="${a}"><i data-lucide="${i}"></i> ${l}</button></li>`).join("")}</ul></div>`;
+}
+
+async function onAction(act, u) {
+  try {
+    if (act === "edit") return userForm(u);
+    if (act === "reset") return resetForm(u);
+    if (act === "unlock") {
+      await api(`/users/${u.id}/unlock`, { method: "POST" });
+      toast("تم إلغاء قفل الحساب.");
+    }
+    if (act === "archive") {
+      const ok = await confirmDialog({ title: "أرشفة المستخدم", message: `سيتم إيقاف حساب «${u.full_name}» وإنهاء جلساته مع الاحتفاظ بسجله التاريخي. هل تريد المتابعة؟`, confirmText: "أرشفة", danger: true });
+      if (!ok) return;
+      await api(`/users/${u.id}/archive`, { method: "POST", body: { version: u.version } });
+      toast("تمت أرشفة المستخدم.");
+    }
+    if (act === "restore") {
+      await api(`/users/${u.id}/restore`, { method: "POST", body: { version: u.version } });
+      toast("تمت استعادة المستخدم.");
+    }
+    loadUsers();
+  } catch (e) {
+    toast(e.message, "error");
+    if (e.status === 409) loadUsers();
+  }
+}
+
+function deptOptions(selected) {
+  const levels = { sector: "قطاع", department: "إدارة", section: "قسم" };
+  return `<option value="">— غير محدد —</option>` + departments.map((d) =>
+    `<option value="${esc(d.id)}" ${selected === d.id ? "selected" : ""}>${esc(d.name_ar)} (${levels[d.level_code] || ""})</option>`).join("");
+}
+
+function userForm(u) {
+  const isNew = !u;
+  const userRoles = new Set((u ? u.roles : []).map((r) => r.code));
+  const canGrantAdmin = c.has("roles.manage");
+  const content = openModal({
+    title: isNew ? "إضافة مستخدم" : "تعديل بيانات المستخدم",
+    size: "lg",
+    body: `<form id="uf" novalidate><div class="row g-3">
+      <div class="col-md-6"><label class="form-label mh-required" for="uf-name">الاسم الكامل</label>
+        <input class="form-control" id="uf-name" name="full_name" required maxlength="150" value="${esc(u?.full_name || "")}"></div>
+      <div class="col-md-6"><label class="form-label ${isNew ? "mh-required" : ""}" for="uf-username">اسم المستخدم</label>
+        <input class="form-control" id="uf-username" name="username" dir="ltr" maxlength="60" ${isNew ? "required" : "disabled"} value="${esc(u?.username || "")}">
+        ${isNew ? '<div class="form-text">أحرف إنجليزية صغيرة وأرقام و . _ - (3 أحرف على الأقل).</div>' : ""}</div>
+      <div class="col-md-6"><label class="form-label" for="uf-email">البريد الإلكتروني</label>
+        <input class="form-control" id="uf-email" name="email" type="email" dir="ltr" maxlength="150" value="${esc(u?.email || "")}"></div>
+      <div class="col-md-6"><label class="form-label" for="uf-phone">الهاتف</label>
+        <input class="form-control" id="uf-phone" name="phone" dir="ltr" maxlength="30" value="${esc(u?.phone || "")}"></div>
+      <div class="col-md-6"><label class="form-label" for="uf-title">المسمى الوظيفي</label>
+        <input class="form-control" id="uf-title" name="job_title" maxlength="150" value="${esc(u?.job_title || "")}"></div>
+      <div class="col-md-6"><label class="form-label" for="uf-dept">الجهة التنظيمية</label>
+        <select class="form-select" id="uf-dept" name="department_id">${deptOptions(u?.department_id)}</select>
+        ${departments.length ? "" : '<div class="form-text">تضاف الجهات من وحدة البيانات المرجعية (المرحلة الثانية).</div>'}</div>
+      ${isNew ? `<div class="col-md-6"><label class="form-label mh-required" for="uf-pw">كلمة المرور المؤقتة</label>
+        <input class="form-control" id="uf-pw" name="password" type="password" dir="ltr" autocomplete="new-password" required>
+        <div class="form-text">10 أحرف على الأقل وتتضمن حرفا ورقما.</div></div>
+        <div class="col-md-6 d-flex align-items-end"><div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" role="switch" id="uf-must" name="must_change_password" checked>
+          <label class="form-check-label" for="uf-must">إلزام المستخدم بتغيير كلمة المرور عند أول دخول</label></div></div>` : ""}
+      <div class="col-12"><fieldset><legend class="form-label fs-6">الأدوار</legend><div class="row g-2">
+        ${roles.map((r) => `<div class="col-md-4"><div class="form-check">
+          <input class="form-check-input" type="checkbox" name="roles" value="${esc(r.code)}" id="uf-r-${esc(r.code)}" ${userRoles.has(r.code) ? "checked" : ""}
+            ${r.code === "admin" && !canGrantAdmin ? "disabled" : ""}>
+          <label class="form-check-label" for="uf-r-${esc(r.code)}">${esc(r.name_ar)}</label></div></div>`).join("")}
+      </div></fieldset></div>
+      <div class="col-12"><div class="form-check form-switch">
+        <input class="form-check-input" type="checkbox" role="switch" id="uf-active" name="is_active" ${!u || u.is_active ? "checked" : ""}>
+        <label class="form-check-label" for="uf-active">الحساب فعال</label></div></div>
+      <div class="col-12"><div id="uf-error" class="alert alert-danger d-none mb-0" role="alert"></div></div>
+    </div></form>`,
+    footer: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">إلغاء</button>
+             <button type="submit" form="uf" class="btn btn-primary" id="uf-save"><i data-lucide="save"></i> حفظ</button>`,
+  });
+  const form = content.querySelector("#uf");
+  const guard = guardModalForm(form);
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const err = content.querySelector("#uf-error");
+    err.classList.add("d-none");
+    const body = {
+      full_name: form.full_name.value.trim(),
+      email: form.email.value.trim() || null,
+      phone: form.phone.value.trim() || null,
+      job_title: form.job_title.value.trim() || null,
+      department_id: form.department_id.value || null,
+      is_active: form.is_active.checked,
+      role_codes: [...form.querySelectorAll('input[name="roles"]:checked')].map((i) => i.value),
+    };
+    if (!body.full_name || (isNew && (!form.username.value.trim() || !form.password.value))) {
+      err.textContent = "يرجى تعبئة الحقول الإلزامية المعلمة بعلامة *.";
+      err.classList.remove("d-none");
+      return;
+    }
+    const btn = content.querySelector("#uf-save");
+    setBusy(btn, true);
+    try {
+      if (isNew) {
+        await api("/users", { method: "POST", body: { ...body, username: form.username.value.trim(), password: form.password.value, must_change_password: form.must_change_password.checked } });
+        toast("تمت إضافة المستخدم.");
+      } else {
+        await api(`/users/${u.id}`, { method: "PUT", body: { ...body, version: u.version } });
+        toast("تم حفظ التعديلات.");
+      }
+      guard.reset();
+      closeModal();
+      loadUsers();
+    } catch (e) {
+      err.textContent = validationMessage(e);
+      err.classList.remove("d-none");
+    } finally {
+      setBusy(btn, false);
+    }
+  });
+}
+
+function resetForm(u) {
+  const content = openModal({
+    title: "تعيين كلمة مرور مؤقتة",
+    body: `<form id="rf" novalidate>
+      <p class="small text-muted">سيتم إنهاء جميع جلسات «${esc(u.full_name)}» الحالية وإلغاء قفل حسابه.</p>
+      <div class="mb-3"><label class="form-label mh-required" for="rf-pw">كلمة المرور المؤقتة</label>
+        <input class="form-control" type="password" id="rf-pw" name="new_password" dir="ltr" autocomplete="new-password" required></div>
+      <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" role="switch" id="rf-must" name="must" checked>
+        <label class="form-check-label" for="rf-must">إلزام المستخدم بتغييرها عند الدخول</label></div>
+      <div id="rf-error" class="alert alert-danger d-none mb-0" role="alert"></div></form>`,
+    footer: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">إلغاء</button>
+             <button type="submit" form="rf" class="btn btn-primary" id="rf-save">تعيين</button>`,
+  });
+  const form = content.querySelector("#rf");
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const btn = content.querySelector("#rf-save");
+    const err = content.querySelector("#rf-error");
+    setBusy(btn, true);
+    try {
+      await api(`/users/${u.id}/reset-password`, { method: "POST", body: { new_password: form.new_password.value, must_change_password: form.must.checked } });
+      toast("تم تعيين كلمة المرور المؤقتة.");
+      closeModal();
+      loadUsers();
+    } catch (e) {
+      err.textContent = validationMessage(e);
+      err.classList.remove("d-none");
+    } finally {
+      setBusy(btn, false);
+    }
+  });
+}
+
+// ---------------- Roles tab ----------------
+function renderRoles(body) {
+  const canEdit = c.has("roles.manage");
+  const modules = [...new Set(permissions.map((p) => p.module))];
+  body.innerHTML = `<div class="row g-3">${roles.map((r) => `
+    <div class="col-xl-6"><div class="mh-card h-100" data-role="${esc(r.code)}">
+      <div class="mh-card-head"><div><h2>${esc(r.name_ar)}</h2><div class="small text-muted">${esc(r.description || "")}</div></div>
+        <span class="mh-badge role">${r.user_count} مستخدم</span></div>
+      <div class="mh-card-body">
+        ${!r.editable ? '<div class="alert alert-light border small py-2">صلاحيات مدير النظام ثابتة وتشمل جميع الصلاحيات.</div>' : ""}
+        <form class="role-form">
+        ${modules.map((m) => {
+          const perms = permissions.filter((p) => p.module === m);
+          return `<div class="mh-perm-group"><h3>${esc(MODULE_NAMES[m] || m)}</h3>${perms.map((p) => `
+            <div class="form-check"><input class="form-check-input" type="checkbox" value="${esc(p.code)}" id="p-${esc(r.code)}-${esc(p.code)}"
+              ${r.permissions.includes(p.code) ? "checked" : ""} ${!canEdit || !r.editable ? "disabled" : ""}>
+              <label class="form-check-label small" for="p-${esc(r.code)}-${esc(p.code)}">${esc(p.name_ar)}</label></div>`).join("")}</div>`;
+        }).join("")}
+        ${canEdit && r.editable ? '<button type="submit" class="btn btn-primary btn-sm mt-2"><i data-lucide="save"></i> حفظ صلاحيات الدور</button>' : ""}
+        </form>
+      </div></div></div>`).join("")}</div>`;
+  icons(body);
+  body.querySelectorAll(".role-form").forEach((form) => form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const code = form.closest("[data-role]").dataset.role;
+    const role = roles.find((x) => x.code === code);
+    const btn = form.querySelector('button[type="submit"]');
+    setBusy(btn, true);
+    try {
+      const updated = await api(`/roles/${code}/permissions`, { method: "PUT", body: {
+        permissions: [...form.querySelectorAll("input:checked")].map((i) => i.value), version: role.version } });
+      Object.assign(role, updated);
+      toast(`تم حفظ صلاحيات دور «${role.name_ar}».`);
+    } catch (e) {
+      toast(e.message, "error");
+      if (e.status === 409) { roles = await api("/roles"); renderRoles(body); }
+    } finally {
+      setBusy(btn, false);
+    }
+  }));
+}

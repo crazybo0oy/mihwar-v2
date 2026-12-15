@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>محور – سجل السيناريوهات الافتراضية</title>
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/vendor/bootstrap/bootstrap.rtl.min.css">
+  <link rel="stylesheet" href="assets/css/mihwar.css">
+</head>
+<body>
+  <a class="visually-hidden-focusable btn btn-gold position-absolute m-2" href="#mh-view">تجاوز إلى المحتوى</a>
+  <div class="mh-shell">
+    <aside class="mh-sidebar" id="mh-sidebar" aria-label="القائمة الرئيسية">
+      <div class="mh-brand">
+        <div class="mh-brand-mark" id="mh-brand-mark" aria-hidden="true">م</div>
+        <div class="mh-brand-text">
+          <strong id="mh-system-name">محور</strong>
+          <small id="mh-system-subtitle">سجل السيناريوهات الافتراضية</small>
+        </div>
+      </div>
+      <nav><ul class="mh-nav" id="mh-nav"></ul></nav>
+      <div class="mh-sidebar-foot" id="mh-sidebar-foot"></div>
+    </aside>
+    <div class="mh-backdrop" id="mh-backdrop"></div>
+
+    <div class="mh-main">
+      <header class="mh-topbar">
+        <button class="mh-icon-btn" id="mh-toggle" type="button" aria-label="طي القائمة الجانبية أو إظهارها" aria-controls="mh-sidebar">
+          <i data-lucide="panel-right"></i>
+        </button>
+        <div class="mh-title" id="mh-top-title">محور <small>– سجل السيناريوهات الافتراضية</small></div>
+        <div class="ms-auto d-flex align-items-center gap-2">
+          <div class="dropdown">
+            <button class="mh-icon-btn" id="mh-notif-btn" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="الإشعارات">
+              <i data-lucide="bell"></i><span class="mh-count mh-hidden" id="mh-notif-count">0</span>
+            </button>
+            <div class="dropdown-menu dropdown-menu-start mh-notif-menu shadow" id="mh-notif-menu" aria-labelledby="mh-notif-btn"></div>
+          </div>
+          <div class="dropdown">
+            <button class="mh-user-chip" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="قائمة المستخدم">
+              <span class="mh-avatar" id="mh-avatar">م</span>
+              <span class="mh-user-meta"><strong id="mh-user-name" class="d-block small"></strong><small id="mh-user-role"></small></span>
+              <i data-lucide="chevron-down"></i>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-start shadow">
+              <li><a class="dropdown-item" href="#/profile"><i data-lucide="user-round"></i> الملف الشخصي وكلمة المرور</a></li>
+              <li><hr class="dropdown-divider"></li>
+              <li><button class="dropdown-item text-danger" type="button" id="mh-logout"><i data-lucide="log-out"></i> تسجيل الخروج</button></li>
+            </ul>
+          </div>
+        </div>
+      </header>
+      <main class="mh-content" id="mh-view" tabindex="-1">
+        <div class="mh-loading" role="status">جار التحميل...</div>
+      </main>
+      <footer class="mh-footer" id="mh-footer"></footer>
+    </div>
+  </div>
+
+  <div class="modal fade" id="mh-modal" tabindex="-1" aria-hidden="true" aria-labelledby="mh-modal-title">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" id="mh-modal-dialog">
+      <div class="modal-content" id="mh-modal-content"></div>
+    </div>
+  </div>
+  <div class="mh-toast-wrap" id="mh-toasts" aria-live="polite" aria-atomic="false"></div>
+
+  <script src="assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+  <script src="assets/vendor/lucide/lucide.min.js"></script>
+  <script src="assets/vendor/chartjs/chart.umd.min.js"></script>
+  <script type="module" src="assets/js/app.js"></script>
+</body>
+</html>
