@@ -1,3 +1,4 @@
+import { IS_EN, LOCALE, t, tn } from "../assets/js/i18n.js";
 // Executive dashboard (section 6): 12 cards, 10 charts, 7 filters. Every figure comes from /api/dashboard,
 // which computes it from the database on each request; the page refreshes itself every minute and when
 // the tab becomes visible again. In demo display mode the server returns the manual demo values instead,
@@ -29,8 +30,8 @@ function palette() {
 const FONT = () => ({ family: getComputedStyle(document.documentElement).getPropertyValue("--mh-font").trim() || "IBM Plex Sans Arabic" });
 
 function cardValue(key, c) {
-  if (!c || c.value === null || c.value === undefined) return "غير متوفر";
-  return c.unit === "percent" || key === "inventory_pct" ? `${fmtNumber(c.value)}٪` : fmtNumber(c.value);
+  if (!c || c.value === null || c.value === undefined) return t("غير متوفر");
+  return c.unit === "percent" || key === "inventory_pct" ? `${fmtNumber(c.value)}${t("٪")}` : fmtNumber(c.value);
 }
 
 function filterBar(o) {
@@ -38,30 +39,30 @@ function filterBar(o) {
     <div class="col-sm-6 col-lg-3 col-xxl">
       <label class="form-label small mb-1" for="df-${name}">${label}</label>
       <select class="form-select form-select-sm" id="df-${name}" name="${name}">
-        <option value="">الكل</option>
-        ${items.map((i) => `<option value="${esc(i.id)}" ${String(state[name] || "") === String(i.id) ? "selected" : ""}>${esc(i.name)}${i.active === false ? " (معطل)" : ""}</option>`).join("")}
+        <option value="">${t("الكل")}</option>
+        ${items.map((i) => `<option value="${esc(i.id)}" ${String(state[name] || "") === String(i.id) ? "selected" : ""}>${esc(t(i.name))}${i.active === false ? t(" (معطل)") : ""}</option>`).join("")}
       </select>
     </div>`;
   return `
-    <form class="mh-card mb-3" id="dash-filters" aria-label="فلاتر لوحة المعلومات">
+    <form class="mh-card mb-3" id="dash-filters" aria-label="${t("فلاتر لوحة المعلومات")}">
       <div class="mh-card-body">
         <div class="row g-2 align-items-end">
           <div class="col-sm-6 col-lg-3 col-xxl">
-            <label class="form-label small mb-1" for="df-date_from">الفترة: من</label>
+            <label class="form-label small mb-1" for="df-date_from">${t("الفترة: من")}</label>
             <input type="date" class="form-control form-control-sm" id="df-date_from" name="date_from" value="${esc(state.date_from || "")}">
           </div>
           <div class="col-sm-6 col-lg-3 col-xxl">
-            <label class="form-label small mb-1" for="df-date_to">إلى</label>
+            <label class="form-label small mb-1" for="df-date_to">${t("إلى")}</label>
             <input type="date" class="form-control form-control-sm" id="df-date_to" name="date_to" value="${esc(state.date_to || "")}">
           </div>
-          ${sel("beneficiary_id", "الجهة المستفيدة", o.beneficiaries)}
-          ${sel("category_id", "نوع السيناريو", o.categories)}
-          ${sel("status_id", "حالة السيناريو", o.statuses)}
-          ${o.assignees.length ? sel("assignee_id", "الموظف المسؤول", o.assignees) : ""}
-          ${sel("technology_id", "تقنية التطوير", o.technologies)}
-          ${sel("priority_id", "أولوية التطوير", o.priorities)}
+          ${sel("beneficiary_id", t("الجهة المستفيدة"), o.beneficiaries)}
+          ${sel("category_id", t("نوع السيناريو"), o.categories)}
+          ${sel("status_id", t("حالة السيناريو"), o.statuses)}
+          ${o.assignees.length ? sel("assignee_id", t("الموظف المسؤول"), o.assignees) : ""}
+          ${sel("technology_id", t("تقنية التطوير"), o.technologies)}
+          ${sel("priority_id", t("أولوية التطوير"), o.priorities)}
           <div class="col-auto">
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="df-clear"><i data-lucide="x"></i> مسح الفلاتر</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="df-clear"><i data-lucide="x"></i> ${t("مسح الفلاتر")}</button>
           </div>
         </div>
       </div>
@@ -73,12 +74,12 @@ function drawChart(canvas, def, items) {
   const type = def.type || "bar";
   let data;
   if (def.key === "staff_progress") {
-    data = { labels: items.map((i) => i.label), datasets: [
-      { label: "مكتملة", data: items.map((i) => i.completed), backgroundColor: colors[0], stack: "s" },
-      { label: "مفتوحة", data: items.map((i) => i.open), backgroundColor: colors[1], stack: "s" }] };
+    data = { labels: items.map((i) => t(i.label)), datasets: [
+      { label: t("مكتملة"), data: items.map((i) => i.completed), backgroundColor: colors[0], stack: "s" },
+      { label: t("مفتوحة"), data: items.map((i) => i.open), backgroundColor: colors[1], stack: "s" }] };
   } else {
     const multi = type === "pie" || type === "doughnut";
-    data = { labels: items.map((i) => i.label), datasets: [{ label: def.title, data: items.map((i) => i.value),
+    data = { labels: items.map((i) => t(i.label)), datasets: [{ label: t(def.title), data: items.map((i) => i.value),
       backgroundColor: multi ? items.map((_, i) => colors[i % colors.length]) : colors[0],
       borderColor: type === "line" ? colors[0] : undefined, tension: 0.25, fill: false, borderRadius: type === "bar" ? 6 : 0,
       maxBarThickness: 46 }] };
@@ -91,12 +92,12 @@ function drawChart(canvas, def, items) {
     options: {
       responsive: true, maintainAspectRatio: false, animation: { duration: 250 },
       plugins: {
-        legend: { display: round || def.key === "staff_progress", position: "bottom", rtl: true, labels: { font } },
-        tooltip: { rtl: true, bodyFont: font, titleFont: font },
+        legend: { display: round || def.key === "staff_progress", position: "bottom", rtl: !IS_EN, labels: { font } },
+        tooltip: { rtl: !IS_EN, bodyFont: font, titleFont: font },
       },
       scales: round ? {} : {
         x: { stacked: def.key === "staff_progress", ticks: { font, precision: 0 } },
-        y: { stacked: def.key === "staff_progress", beginAtZero: true, position: "right", ticks: { font, precision: 0 } },
+        y: { stacked: def.key === "staff_progress", beginAtZero: true, position: IS_EN ? "left" : "right", ticks: { font, precision: 0 } },
       },
     },
   });
@@ -114,11 +115,10 @@ async function load(el) {
   body.innerHTML = `
     ${d.demo_mode ? `<div class="alert mh-demo-banner d-flex gap-2 align-items-start" role="alert" id="dash-demo-banner">
       <i data-lucide="triangle-alert" class="flex-shrink-0"></i>
-      <div><strong>وضع العرض التجريبي مفعل.</strong> الأرقام المعروضة في هذه اللوحة أرقام يدوية لأغراض العرض فقط، وليست بيانات فعلية.
-      مؤشرات الأداء والتقارير تبقى محسوبة من البيانات الفعلية.</div></div>` : ""}
+      <div><strong>${t("وضع العرض التجريبي مفعل.")}</strong> ${t("الأرقام المعروضة في هذه اللوحة أرقام يدوية لأغراض العرض فقط، وليست بيانات فعلية.\n      مؤشرات الأداء والتقارير تبقى محسوبة من البيانات الفعلية.")}</div></div>` : ""}
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 small text-muted">
-      <span>${d.demo_mode ? "بيانات عرض يدوية" : `النطاق: ${d.scope === "all" ? "جميع السيناريوهات" : "السيناريوهات المكلف بها"} – ${fmtNumber(d.count)} سيناريو بعد الفلاتر`}</span>
-      <span id="dash-updated">آخر تحديث: ${new Intl.DateTimeFormat("ar-AE-u-nu-latn", { timeZone: "Asia/Dubai", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date())}</span>
+      <span>${d.demo_mode ? t("بيانات عرض يدوية") : `${t("النطاق:")} ${d.scope === "all" ? t("جميع السيناريوهات") : t("السيناريوهات المكلف بها")} – ${fmtNumber(d.count)} ${t("سيناريو بعد الفلاتر")}`}</span>
+      <span id="dash-updated">${t("آخر تحديث:")} ${new Intl.DateTimeFormat(LOCALE, { timeZone: "Asia/Dubai", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date())}</span>
     </div>
     <div class="row g-3 mb-4" id="dash-cards">
       ${visibleCards.map((c) => `
@@ -126,20 +126,20 @@ async function load(el) {
           <div class="mh-stat ${c.key === "needs_update" && d.cards[c.key] && d.cards[c.key].value ? "is-alert" : ""}">
             <div class="mh-stat-icon"><i data-lucide="${esc(d.icons[c.key] || "square")}"></i></div>
             <div><div class="mh-stat-value">${cardValue(c.key, d.cards[c.key])}</div>
-            <div class="mh-stat-label">${esc(c.title)}</div>
+            <div class="mh-stat-label">${esc(t(c.title))}</div>
             ${d.cards[c.key] && d.cards[c.key].hint ? `<div class="small text-muted">${esc(d.cards[c.key].hint)}</div>` : ""}</div>
           </div>
-        </div>`).join("") || '<div class="col-12 text-muted">جميع البطاقات مخفية من إعدادات الواجهة.</div>'}
+        </div>`).join("") || `<div class="col-12 text-muted">${t("جميع البطاقات مخفية من إعدادات الواجهة.")}</div>`}
     </div>
     <div class="row g-3" id="dash-charts">
       ${visibleCharts.map((c) => {
         const items = d.charts[c.key] || [];
         return `<div class="col-lg-6" data-chart="${esc(c.key)}">
           <div class="mh-card h-100">
-            <div class="mh-card-head"><h2>${esc(c.title)}</h2></div>
+            <div class="mh-card-head"><h2>${esc(t(c.title))}</h2></div>
             <div class="mh-card-body">${items.length
-              ? `<div class="mh-chart-box"><canvas aria-label="${esc(c.title)}" role="img"></canvas></div>`
-              : '<p class="text-muted mb-0 py-4 text-center">غير متوفر – لا توجد بيانات مسجلة لهذا الرسم.</p>'}</div>
+              ? `<div class="mh-chart-box"><canvas aria-label="${esc(t(c.title))}" role="img"></canvas></div>`
+              : `<p class="text-muted mb-0 py-4 text-center">${t("غير متوفر – لا توجد بيانات مسجلة لهذا الرسم.")}</p>`}</div>
           </div></div>`;
       }).join("")}
     </div>`;
@@ -159,14 +159,14 @@ export async function render(el, { ctx }) {
   if (!opts.assignees.length) delete state.assignee_id;
   el.innerHTML = `
     <div class="mh-page-head">
-      <div><h1 id="dash-title">لوحة المعلومات</h1><p id="dash-intro"></p></div>
+      <div><h1 id="dash-title">${t("لوحة المعلومات")}</h1><p id="dash-intro"></p></div>
       <div class="d-flex gap-2">
-        <button type="button" class="btn btn-outline-secondary btn-sm" id="dash-refresh"><i data-lucide="refresh-cw"></i> تحديث</button>
-        ${ctx.has("reports.view") ? '<a class="btn btn-outline-primary btn-sm" href="#/reports"><i data-lucide="chart-column"></i> التقارير</a>' : ""}
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="dash-refresh"><i data-lucide="refresh-cw"></i> ${t("تحديث")}</button>
+        ${ctx.has("reports.view") ? `<a class="btn btn-outline-primary btn-sm" href="#/reports"><i data-lucide="chart-column"></i> ${t("التقارير")}</a>` : ""}
       </div>
     </div>
     ${filterBar(opts)}
-    <div id="dash-body"><div class="mh-loading" role="status">جار التحميل...</div></div>`;
+    <div id="dash-body"><div class="mh-loading" role="status">${t("جار التحميل...")}</div></div>`;
   icons(el);
   const form = el.querySelector("#dash-filters");
   const apply = () => {

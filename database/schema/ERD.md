@@ -660,6 +660,7 @@ erDiagram
         VARCHAR password_hash
         TIMESTAMP_WITH_TIME_ZONE password_changed_at
         BOOLEAN must_change_password
+        VARCHAR preferred_language
         BOOLEAN is_active
         BOOLEAN is_demo
         TIMESTAMP_WITH_TIME_ZONE last_login_at

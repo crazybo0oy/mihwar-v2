@@ -28,7 +28,7 @@
 ## الواجهة
 | المكتبة | الإصدار | الترخيص | الموقع |
 |---|---|---|---|
-| Bootstrap (RTL) | 5.3.9 | MIT | `frontend/assets/vendor/bootstrap` |
+| Bootstrap (RTL، وLTR للواجهة الإنجليزية) | 5.3.9 | MIT | `frontend/assets/vendor/bootstrap` (`bootstrap.rtl.min.css` و`bootstrap.min.css`) |
 | Lucide Icons | 1.92.0 | ISC | `frontend/assets/vendor/lucide` |
 | Chart.js | 4.6.3 | MIT | `frontend/assets/vendor/chartjs` |
 | IBM Plex Sans Arabic (Fontsource 5.3.1) | — | SIL Open Font License 1.1 | `frontend/assets/fonts/ibm-plex-sans-arabic` |

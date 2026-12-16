@@ -16,6 +16,7 @@ PUBLIC = {
 # routes every signed-in user may call for their own account (no special permission)
 OWN_ACCOUNT = {
     ("POST", "/api/auth/logout"), ("GET", "/api/auth/me"), ("POST", "/api/auth/change-password"),
+    ("PUT", "/api/auth/language"),
 }
 
 

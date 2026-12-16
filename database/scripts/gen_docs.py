@@ -57,7 +57,7 @@ COLUMN_NOTES = {
     "archived_by": "من قام بالأرشفة", "version": "رقم الإصدار للتحكم في التعديل المتزامن",
     "is_demo": "علامة البيانات التجريبية", "password_hash": "تجزئة Argon2id لكلمة المرور (لا تعرض أبدا)",
     "token_hash": "HMAC-SHA256 لرمز الجلسة", "csrf_token": "رمز الحماية من CSRF المرتبط بالجلسة",
-    "must_change_password": "إلزام بتغيير كلمة المرور عند الدخول", "failed_login_count": "عدد المحاولات الفاشلة المتتالية",
+    "must_change_password": "إلزام بتغيير كلمة المرور عند الدخول", "preferred_language": "لغة الواجهة المفضلة: ar أو en (الافتراضي ar)", "failed_login_count": "عدد المحاولات الفاشلة المتتالية",
     "locked_until": "نهاية القفل المؤقت", "changes": "القيم المتغيرة بصيغة JSON نصية (دون أسرار)",
     "level_code": "المستوى: sector / department / section", "category": "فئة القائمة المرجعية",
     "reference_no": "الرقم المرجعي الفريد PREFIX-YYYY-NNNN", "search_text": "نص بحث مطبع (عربي دون همزات وتشكيل)",

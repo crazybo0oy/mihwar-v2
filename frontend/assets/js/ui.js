@@ -1,3 +1,4 @@
+import { LOCALE, t as tr } from "./i18n.js";
 // Shared UI helpers: escaping, icons, toasts, modals, dates, pagination, dirty-form guard.
 
 export const TZ = "Asia/Dubai";
@@ -11,12 +12,12 @@ export function icons(root) {
   if (window.lucide) window.lucide.createIcons({ attrs: { "aria-hidden": "true" }, root: root || document });
 }
 
-const dtFmt = new Intl.DateTimeFormat("ar-AE-u-nu-latn", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
-const dFmt = new Intl.DateTimeFormat("ar-AE-u-nu-latn", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+const dtFmt = new Intl.DateTimeFormat(LOCALE, { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+const dFmt = new Intl.DateTimeFormat(LOCALE, { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
 
 export function fmtDateTime(iso) { return iso ? dtFmt.format(new Date(iso)) : "—"; }
 export function fmtDate(iso) { return iso ? dFmt.format(new Date(iso)) : "—"; }
-export function fmtNumber(n) { return n === null || n === undefined ? "غير متوفر" : new Intl.NumberFormat("ar-AE-u-nu-latn").format(n); }
+export function fmtNumber(n) { return n === null || n === undefined ? tr("غير متوفر") : new Intl.NumberFormat(LOCALE).format(n); }
 
 export function toast(message, kind = "success") {
   const wrap = document.getElementById("mh-toasts");
@@ -39,7 +40,7 @@ export function openModal({ title, body, footer = "", size = "", onShown } = {})
   const content = document.getElementById("mh-modal-content");
   content.innerHTML = `
     <div class="modal-header"><h5 class="modal-title" id="mh-modal-title">${esc(title)}</h5>
-      <button type="button" class="btn-close ms-0 me-auto" data-bs-dismiss="modal" aria-label="إغلاق"></button></div>
+      <button type="button" class="btn-close ms-0 me-auto" data-bs-dismiss="modal" aria-label="${tr("إغلاق")}"></button></div>
     <div class="modal-body">${body}</div>
     ${footer ? `<div class="modal-footer">${footer}</div>` : ""}`;
   icons(content);
@@ -61,7 +62,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const el = document.getElementById("mh-modal");
   if (!el) return;
   el.addEventListener("hide.bs.modal", (ev) => {
-    if (modalDirtyGuard && modalDirtyGuard() && !window.confirm("لديك تعديلات غير محفوظة. هل تريد الإغلاق دون حفظ؟")) {
+    if (modalDirtyGuard && modalDirtyGuard() && !window.confirm(tr("لديك تعديلات غير محفوظة. هل تريد الإغلاق دون حفظ؟"))) {
       ev.preventDefault();
     }
   });
@@ -74,13 +75,13 @@ export function guardModalForm(form) {
   return { reset: () => { dirty = false; } };
 }
 
-export function confirmDialog({ title, message, confirmText = "تأكيد", danger = false }) {
+export function confirmDialog({ title, message, confirmText = tr("تأكيد"), danger = false }) {
   return new Promise((resolve) => {
     let decided = false;
     const content = openModal({
       title,
       body: `<p class="mb-0">${esc(message)}</p>`,
-      footer: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">إلغاء</button>
+      footer: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${tr("إلغاء")}</button>
                <button type="button" class="btn ${danger ? "btn-danger-mh" : "btn-primary"}" id="mh-confirm-ok">${esc(confirmText)}</button>`,
     });
     content.querySelector("#mh-confirm-ok").addEventListener("click", () => { decided = true; closeModal(); resolve(true); });
@@ -94,11 +95,11 @@ export function pager({ total, page, pageSize, onPage }) {
   const to = Math.min(total, page * pageSize);
   const div = document.createElement("div");
   div.className = "mh-pager";
-  div.innerHTML = `<span>عرض ${fmtNumber(from)}–${fmtNumber(to)} من ${fmtNumber(total)}</span>
-    <div class="btn-group btn-group-sm" role="group" aria-label="التنقل بين الصفحات">
-      <button type="button" class="btn btn-outline-primary" data-p="prev" ${page <= 1 ? "disabled" : ""}>السابق</button>
-      <span class="btn btn-outline-primary disabled">صفحة ${fmtNumber(page)} من ${fmtNumber(pages)}</span>
-      <button type="button" class="btn btn-outline-primary" data-p="next" ${page >= pages ? "disabled" : ""}>التالي</button>
+  div.innerHTML = `<span>${tr("عرض")} ${fmtNumber(from)}–${fmtNumber(to)} ${tr("من")} ${fmtNumber(total)}</span>
+    <div class="btn-group btn-group-sm" role="group" aria-label="${tr("التنقل بين الصفحات")}">
+      <button type="button" class="btn btn-outline-primary" data-p="prev" ${page <= 1 ? "disabled" : ""}>${tr("السابق")}</button>
+      <span class="btn btn-outline-primary disabled">${tr("صفحة")} ${fmtNumber(page)} ${tr("من")} ${fmtNumber(pages)}</span>
+      <button type="button" class="btn btn-outline-primary" data-p="next" ${page >= pages ? "disabled" : ""}>${tr("التالي")}</button>
     </div>`;
   div.querySelector('[data-p="prev"]').addEventListener("click", () => onPage(page - 1));
   div.querySelector('[data-p="next"]').addEventListener("click", () => onPage(page + 1));
@@ -122,6 +123,6 @@ export function formData(form) {
 
 export function setBusy(btn, busy, text) {
   if (!btn) return;
-  if (busy) { btn.dataset.label = btn.innerHTML; btn.disabled = true; btn.textContent = text || "جار الحفظ..."; }
+  if (busy) { btn.dataset.label = btn.innerHTML; btn.disabled = true; btn.textContent = text || tr("جار الحفظ..."); }
   else { btn.disabled = false; if (btn.dataset.label) btn.innerHTML = btn.dataset.label; }
 }

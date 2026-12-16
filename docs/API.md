@@ -18,6 +18,7 @@
 | POST | `/auth/logout` | مستخدم مسجل | تسجيل الخروج |
 | GET | `/auth/me` | مستخدم مسجل | بيانات المستخدم وصلاحياته ورمز CSRF |
 | POST | `/auth/change-password` | مستخدم مسجل | `{current_password, new_password}` |
+| PUT | `/auth/language` | مستخدم مسجل | لغة واجهته `{language: "ar" \| "en"}`، تعيد بيانات `/auth/me` |
 | GET | `/system/status` | `dashboard.view` | مؤشرات تشغيل النظام الفعلية |
 | GET | `/departments` | مستخدم مسجل | الهيكل التنظيمي |
 | GET | `/users` | `users.view` أو `users.manage` | بحث `search`، `role`، `status`، `sort`، `page`، `page_size` |

@@ -85,7 +85,8 @@ def test_backup_then_restore_recovers_database_and_files(api):
     folders = sorted(d for d in os.listdir(BACKUPS) if d.startswith("mihwar-"))
     src = os.path.join(BACKUPS, folders[-1])
     assert {"database.dump", "storage.tar.gz", "SHA256SUMS", "backup-info.txt"} <= set(os.listdir(src))
-    assert "schema_revision=0005" in open(os.path.join(src, "backup-info.txt")).read()
+    head = max(f[:4] for f in os.listdir(os.path.join(ROOT, "backend", "migrations", "versions")) if f[:4].isdigit())
+    assert f"schema_revision={head}" in open(os.path.join(src, "backup-info.txt")).read()
 
     # simulate loss: new data, archived scenario, deleted file, removed logo
     api.req("POST", "/scenarios", json={"name_ar": "سيناريو بعد النسخ"})

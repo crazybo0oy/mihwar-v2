@@ -1,3 +1,4 @@
+import { t as tr } from "./i18n.js";
 // MIHWAR API client: same-origin fetch with CSRF header and uniform error handling.
 
 function readCookie(name) {
@@ -36,7 +37,7 @@ export async function api(path, { method = "GET", body, query } = {}) {
   try {
     res = await fetch(url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: "same-origin" });
   } catch (e) {
-    throw new ApiError(0, "network", "تعذر الاتصال بالخادم. تحقق من تشغيل النظام.");
+    throw new ApiError(0, "network", tr("تعذر الاتصال بالخادم. تحقق من تشغيل النظام."));
   }
   let data = null;
   const text = await res.text();
@@ -45,7 +46,7 @@ export async function api(path, { method = "GET", body, query } = {}) {
   }
   if (!res.ok) {
     const err = (data && data.error) || {};
-    const e = new ApiError(res.status, err.code || "http_error", err.message || "حدث خطأ غير متوقع.", err.details);
+    const e = new ApiError(res.status, err.code || "http_error", (err.message && tr(err.message)) || tr("حدث خطأ غير متوقع."), err.details);
     if (res.status === 401 && !path.startsWith("/auth/login")) {
       const reason = err.code === "session_expired" ? "expired" : "auth";
       window.location.replace("login.html?reason=" + reason + "&next=" + encodeURIComponent(location.hash || ""));
@@ -57,7 +58,7 @@ export async function api(path, { method = "GET", body, query } = {}) {
 
 export function validationMessage(err) {
   if (err.details && err.details.length) {
-    return err.message + " " + err.details.map((d) => String(d.message || "").replace(/^Value error, /, "")).join("، ");
+    return err.message + " " + err.details.map((d) => String(d.message || "").replace(/^Value error, /, "")).join(tr("، "));
   }
   return err.message;
 }
@@ -71,15 +72,15 @@ export async function upload(path, formData) {
       headers: { Accept: "application/json", "X-CSRF-Token": csrfToken || readCookie("mihwar_csrf") || "" },
     });
   } catch {
-    throw new ApiError(0, "network", "تعذر الاتصال بالخادم. تحقق من تشغيل النظام.");
+    throw new ApiError(0, "network", tr("تعذر الاتصال بالخادم. تحقق من تشغيل النظام."));
   }
   let data = null;
   try { data = await res.json(); } catch { data = null; }
   if (!res.ok) {
     const err = (data && data.error) || {};
-    if (res.status === 413 && !err.message) throw new ApiError(413, "file_too_large", "حجم الملف يتجاوز الحد المسموح.");
+    if (res.status === 413 && !err.message) throw new ApiError(413, "file_too_large", tr("حجم الملف يتجاوز الحد المسموح."));
     if (res.status === 401) window.location.replace("login.html?reason=auth");
-    throw new ApiError(res.status, err.code || "http_error", err.message || "حدث خطأ غير متوقع.", err.details);
+    throw new ApiError(res.status, err.code || "http_error", (err.message && tr(err.message)) || tr("حدث خطأ غير متوقع."), err.details);
   }
   return data;
 }
@@ -96,13 +97,13 @@ export async function download(path, query) {
   try {
     res = await fetch(url, { credentials: "same-origin" });
   } catch {
-    throw new ApiError(0, "network", "تعذر الاتصال بالخادم. تحقق من تشغيل النظام.");
+    throw new ApiError(0, "network", tr("تعذر الاتصال بالخادم. تحقق من تشغيل النظام."));
   }
   if (!res.ok) {
     let data = null;
     try { data = await res.json(); } catch { data = null; }
     const err = (data && data.error) || {};
-    throw new ApiError(res.status, err.code || "http_error", err.message || "تعذر تنزيل الملف.");
+    throw new ApiError(res.status, err.code || "http_error", (err.message && tr(err.message)) || tr("تعذر تنزيل الملف."));
   }
   const disp = res.headers.get("Content-Disposition") || "";
   const m = disp.match(/filename\*=UTF-8''([^;]+)/);

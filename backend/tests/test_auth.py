@@ -126,3 +126,23 @@ def test_deactivated_user_cannot_login_and_loses_session(admin, make_user):
     assert c.get("/api/auth/me").status_code == 401
     r = c.post("/api/auth/login", json={"username": "to.disable", "password": "User-Pass-2026"})
     assert r.status_code == 401
+
+
+def test_interface_language_is_saved_per_user(admin, make_user, db):
+    me = admin.get("/api/auth/me").json()
+    assert me["preferred_language"] == "ar"  # Arabic is the default
+    v = admin.get(f"/api/users/{me['id']}").json()["version"]
+    r = admin.put("/api/auth/language", json={"language": "en"})
+    assert r.status_code == 200 and r.json()["preferred_language"] == "en"
+    assert admin.get("/api/auth/me").json()["preferred_language"] == "en"
+    # a personal preference does not bump the record version (no conflict for an admin editing this user)
+    assert admin.get(f"/api/users/{me['id']}").json()["version"] == v
+    assert admin.put("/api/auth/language", json={"language": "fr"}).status_code == 422
+    # another user keeps their own language; CSRF is required like any change
+    viewer = make_user("lang.viewer", ["viewer"])
+    assert viewer.get("/api/auth/me").json()["preferred_language"] == "ar"
+    token, viewer.csrf = viewer.csrf, None
+    assert viewer.put("/api/auth/language", json={"language": "en"}).status_code == 403
+    viewer.csrf = token
+    assert viewer.put("/api/auth/language", json={"language": "en"}).status_code == 200
+    assert admin.get("/api/auth/me").json()["preferred_language"] == "en"

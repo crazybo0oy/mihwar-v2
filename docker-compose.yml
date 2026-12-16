@@ -23,7 +23,7 @@ services:
 
   backend:
     build: ./backend
-    image: mihwar-backend:1.0.1
+    image: mihwar-backend:1.1.0
     restart: unless-stopped
     depends_on:
       db:

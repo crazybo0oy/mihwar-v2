@@ -1,3 +1,4 @@
+import { IS_EN, LANG, nameOf, setLang, t, tn } from "./i18n.js";
 // MIHWAR application shell: session, menu, router, notifications.
 import { api, setCsrfToken } from "./api.js";
 import { MENU, applyMenuLabels } from "./menu.js";
@@ -35,20 +36,20 @@ export const ctx = {
 const view = () => document.getElementById("mh-view");
 
 function applyIdentity(s) {
-  const name = s.system_name_ar || "محور";
-  const sub = s.system_subtitle || "";
+  const name = (IS_EN ? s.system_name_en : s.system_name_ar) || s.system_name_ar || t("محور");
+  const sub = t(s.system_subtitle || "");
   document.getElementById("mh-system-name").textContent = name;
   document.getElementById("mh-system-subtitle").textContent = sub;
   document.getElementById("mh-top-title").innerHTML = `${esc(name)} <small>– ${esc(sub)}</small>`;
-  document.getElementById("mh-footer").textContent = `${name} – ${sub} | ${s.organization_name || ""}`;
+  document.getElementById("mh-footer").textContent = `${name} – ${sub} | ${t(s.organization_name || "")}`;
   document.title = `${name} – ${sub}`;
 }
 
 function renderUser(me) {
   document.getElementById("mh-user-name").textContent = me.full_name;
-  document.getElementById("mh-user-role").textContent = me.roles.map((r) => r.name_ar).join("، ") || "بدون دور";
+  document.getElementById("mh-user-role").textContent = me.roles.map((r) => nameOf(r)).join(t("، ")) || t("بدون دور");
   document.getElementById("mh-avatar").textContent = (me.full_name || "?").trim().charAt(0);
-  document.getElementById("mh-sidebar-foot").textContent = me.last_login_at ? "آخر دخول: " + fmtDateTime(me.last_login_at) : "";
+  document.getElementById("mh-sidebar-foot").textContent = me.last_login_at ? t("آخر دخول: ") + fmtDateTime(me.last_login_at) : "";
 }
 
 function visibleMenu() {
@@ -60,8 +61,8 @@ function renderMenu(active) {
   const nav = document.getElementById("mh-nav");
   const items = visibleMenu();
   nav.innerHTML = items.map((m) => `
-    <li><a href="#/${m.id}" data-id="${m.id}" class="${m.id === active ? "active" : ""}" ${m.id === active ? 'aria-current="page"' : ""} title="${esc(m.label)}">
-      <i data-lucide="${m.icon}"></i><span>${esc(m.label)}</span>
+    <li><a href="#/${m.id}" data-id="${m.id}" class="${m.id === active ? "active" : ""}" ${m.id === active ? 'aria-current="page"' : ""} title="${esc(t(m.label))}">
+      <i data-lucide="${m.icon}"></i><span>${esc(t(m.label))}</span>
     </a></li>`).join("");
   icons(nav);
 }
@@ -75,7 +76,7 @@ function parseRoute() {
 let currentPage = null;
 let lastHash = location.hash;
 const pageDirty = () => !!(currentPage && currentPage.isDirty && currentPage.isDirty());
-const LEAVE_MSG = "لديك تعديلات غير محفوظة. هل تريد مغادرة الصفحة دون حفظ؟";
+const LEAVE_MSG = t("لديك تعديلات غير محفوظة. هل تريد مغادرة الصفحة دون حفظ؟");
 
 // Unsaved-changes guard for in-app navigation and for closing/reloading the tab.
 function onHashChange() {
@@ -107,7 +108,7 @@ async function route() {
   // already moved on writes into a detached element instead of overwriting the new page.
   const el = document.createElement("div");
   el.className = "mh-page";
-  el.innerHTML = '<div class="mh-loading" role="status">جار التحميل...</div>';
+  el.innerHTML = `<div class="mh-loading" role="status">${t("جار التحميل...")}</div>`;
   view().replaceChildren(el);
 
   const item = MENU.find((m) => m.id === id) || hidden;
@@ -115,7 +116,7 @@ async function route() {
   if (id === "profile") page = profile;
   else if (!item || !ctx.has(...item.perms)) {
     el.innerHTML = `<div class="mh-card mh-placeholder"><div class="mh-ph-icon"><i data-lucide="lock"></i></div>
-      <h1 class="h4">لا تتوفر صلاحية الوصول</h1><p class="text-muted">ليست لديك صلاحية للاطلاع على هذه الصفحة.</p></div>`;
+      <h1 class="h4">${t("لا تتوفر صلاحية الوصول")}</h1><p class="text-muted">${t("ليست لديك صلاحية للاطلاع على هذه الصفحة.")}</p></div>`;
     icons(el);
     return;
   } else page = PAGES[id];
@@ -125,7 +126,7 @@ async function route() {
     await page.render(el, { ctx, item, params });
   } catch (e) {
     if (e.status === 401) return;
-    el.innerHTML = `<div class="alert alert-danger">${esc(e.message || "تعذر تحميل الصفحة.")}</div>`;
+    el.innerHTML = `<div class="alert alert-danger">${esc(e.message || t("تعذر تحميل الصفحة."))}</div>`;
   }
   icons(el);
   view().focus({ preventScroll: true });
@@ -141,15 +142,15 @@ async function loadNotifications() {
     const menu = document.getElementById("mh-notif-menu");
     menu.innerHTML = `
       <div class="d-flex justify-content-between align-items-center px-3 py-2 border-bottom">
-        <strong>الإشعارات</strong>
-        ${data.unread_count ? '<button type="button" class="btn btn-link btn-sm p-0" id="mh-notif-all">تحديد الكل كمقروء</button>' : ""}
+        <strong>${t("الإشعارات")}</strong>
+        ${data.unread_count ? `<button type="button" class="btn btn-link btn-sm p-0" id="mh-notif-all">${t("تحديد الكل كمقروء")}</button>` : ""}
       </div>
       ${data.items.length ? data.items.map((n) => `
         <a href="${esc(n.link && n.link.startsWith("#/") ? n.link : "#")}" class="mh-notif-item ${n.is_read ? "" : "unread"}" data-id="${esc(n.id)}" data-read="${n.is_read}">
-          <div class="fw-semibold small">${esc(n.title)}</div>
-          ${n.body ? `<div class="small">${esc(n.body)}</div>` : ""}
+          <div class="fw-semibold small">${esc(t(n.title))}</div>
+          ${n.body ? `<div class="small">${esc(t(n.body))}</div>` : ""}
           <small>${fmtDateTime(n.created_at)}</small>
-        </a>`).join("") : '<div class="mh-empty py-4 small">لا توجد إشعارات.</div>'}`;
+        </a>`).join("") : `<div class="mh-empty py-4 small">${t("لا توجد إشعارات.")}</div>`}`;
     menu.querySelectorAll(".mh-notif-item").forEach((a) => a.addEventListener("click", async () => {
       if (a.dataset.read === "false") {
         await api(`/notifications/${a.dataset.id}/read`, { method: "POST" }).catch(() => {});
@@ -162,6 +163,27 @@ async function loadNotifications() {
       loadNotifications();
     });
   } catch { /* handled by api() */ }
+}
+
+// ---------- Language ----------
+function setupLanguageSwitch() {
+  const btn = document.getElementById("mh-lang");
+  if (!btn) return;
+  btn.textContent = IS_EN ? "عربي" : "English";
+  btn.setAttribute("lang", IS_EN ? "ar" : "en");
+  btn.title = IS_EN ? "التبديل إلى العربية" : "Switch to English";
+  btn.addEventListener("click", async () => {
+    const next = IS_EN ? "ar" : "en";
+    btn.disabled = true;
+    try {
+      await api("/auth/language", { method: "PUT", body: { language: next } });
+      setLang(next);
+      location.reload();
+    } catch (e) {
+      btn.disabled = false;
+      toast(e.message, "error");
+    }
+  });
 }
 
 // ---------- Sidebar ----------
@@ -192,6 +214,12 @@ async function start() {
   } catch {
     return; // api() already redirected to the login page
   }
+  if ((ctx.me.preferred_language || "ar") !== LANG) { // the user's saved language wins (e.g. another browser)
+    setLang(ctx.me.preferred_language);
+    location.reload();
+    return;
+  }
+  setupLanguageSwitch();
   ctx.settings = await api("/public-settings").catch(() => ({}));
   applyIdentity(ctx.settings);
   const theme = await loadTheme();

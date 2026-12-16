@@ -427,7 +427,11 @@ def list_evaluations(db: Session, cu: CurrentUser, *, q=None, state=None, review
                                               ScenarioEvaluation.archived_at.is_(None)).subquery()
     Draft = select(ScenarioEvaluation.scenario_id, ScenarioEvaluation.evaluation_no, ScenarioEvaluation.updated_at) \
         .where(ScenarioEvaluation.status == "draft", ScenarioEvaluation.archived_at.is_(None)).subquery()
-    qy = (select(Scenario, Latest, Draft.c.evaluation_no.label("draft_no"), Draft.c.updated_at.label("draft_at"))
+    # Columns are read back by label: reading them by Column object fails intermittently once the
+    # compiled statement is served from SQLAlchemy's cache (a new subquery object each call).
+    ev_cols = [Latest.c[c].label(f"ev_{c}") for c in
+               ("id", "evaluation_no", "result_score", "result_pct", "coverage_pct", "approved_at", "next_review_date")]
+    qy = (select(Scenario, *ev_cols, Draft.c.evaluation_no.label("draft_no"), Draft.c.updated_at.label("draft_at"))
           .outerjoin(Latest, Latest.c.scenario_id == Scenario.id)
           .outerjoin(Draft, Draft.c.scenario_id == Scenario.id)
           .where(access.visibility_filter(cu), Scenario.archived_at.is_(None)))
@@ -460,18 +464,18 @@ def list_evaluations(db: Session, cu: CurrentUser, *, q=None, state=None, review
     for r in rows:
         s = r[0]
         m = r._mapping
-        score = m[Latest.c.result_score]
+        score = m["ev_result_score"]
         rs = None
-        nrd = m[Latest.c.next_review_date]
-        if m[Latest.c.id] is not None and nrd:
+        nrd = m["ev_next_review_date"]
+        if m["ev_id"] is not None and nrd:
             rs = "overdue" if nrd < today else "due_soon" if nrd <= today + timedelta(days=REVIEW_SOON_DAYS) \
                 else "scheduled"
         items.append({
             "scenario_id": str(s.id), "reference_no": s.reference_no, "name_ar": s.name_ar, "is_demo": s.is_demo,
-            "evaluation_no": m[Latest.c.evaluation_no], "result_score": float(score) if score is not None else None,
-            "result_pct": m[Latest.c.result_pct], "coverage_pct": m[Latest.c.coverage_pct],
+            "evaluation_no": m["ev_evaluation_no"], "result_score": float(score) if score is not None else None,
+            "result_pct": m["ev_result_pct"], "coverage_pct": m["ev_coverage_pct"],
             "level": LEVELS[max(1, min(5, int(Decimal(score).to_integral_value(ROUND_HALF_UP))))] if score else None,
-            "approved_at": m[Latest.c.approved_at].isoformat() if m[Latest.c.approved_at] else None,
+            "approved_at": m["ev_approved_at"].isoformat() if m["ev_approved_at"] else None,
             "next_review_date": nrd.isoformat() if nrd else None, "review_state": rs,
             "draft_no": m["draft_no"], "draft_at": m["draft_at"].isoformat() if m["draft_at"] else None,
         })

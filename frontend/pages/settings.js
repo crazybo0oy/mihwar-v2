@@ -1,3 +1,4 @@
+import { t as tr, tn } from "../assets/js/i18n.js";
 // System settings (section 24 + section 30): identity texts, colours/font/logo, dashboard layout, menu
 // names, the isolated demo display mode, Excel/CSV import with preview, and the full export.
 import { api, download, upload, validationMessage } from "../assets/js/api.js";
@@ -9,16 +10,16 @@ let dirty = false;
 export const isDirty = () => dirty;
 export function destroy() { dirty = false; }
 
-const CHART_TYPES = { bar: "أعمدة", line: "خطي", pie: "دائري", doughnut: "حلقي" };
+const CHART_TYPES = { bar: tr("أعمدة"), line: tr("خطي"), pie: tr("دائري"), doughnut: tr("حلقي") };
 
 const TABS = [
-  ["identity", "الهوية والنصوص", ["settings.manage"]],
-  ["look", "الألوان والخط والشعار", ["settings.manage"]],
-  ["layout", "عناصر لوحة المعلومات", ["settings.manage"]],
-  ["menus", "أسماء القوائم", ["settings.manage"]],
-  ["demo", "وضع العرض التجريبي", ["demo.manage"]],
-  ["import", "استيراد البيانات", ["data.import"]],
-  ["export", "تصدير جميع البيانات", ["data.export"]],
+  ["identity", tr("الهوية والنصوص"), ["settings.manage"]],
+  ["look", tr("الألوان والخط والشعار"), ["settings.manage"]],
+  ["layout", tr("عناصر لوحة المعلومات"), ["settings.manage"]],
+  ["menus", tr("أسماء القوائم"), ["settings.manage"]],
+  ["demo", tr("وضع العرض التجريبي"), ["demo.manage"]],
+  ["import", tr("استيراد البيانات"), ["data.import"]],
+  ["export", tr("تصدير جميع البيانات"), ["data.export"]],
 ];
 
 export async function render(el, { ctx, params }) {
@@ -26,12 +27,12 @@ export async function render(el, { ctx, params }) {
   const tabs = TABS.filter(([, , p]) => ctx.has(...p));
   const tab = tabs.find(([k]) => k === params.get("tab")) ? params.get("tab") : tabs[0][0];
   el.innerHTML = `
-    <div class="mh-page-head"><div><h1>إعدادات النظام</h1>
-      <p>تخصيص الواجهة دون تعديل الشفرة البرمجية، ووضع العرض التجريبي المعزول، واستيراد البيانات وتصديرها. جميع التغييرات تسجل في سجل التدقيق.</p></div></div>
+    <div class="mh-page-head"><div><h1>${tr("إعدادات النظام")}</h1>
+      <p>${tr("تخصيص الواجهة دون تعديل الشفرة البرمجية، ووضع العرض التجريبي المعزول، واستيراد البيانات وتصديرها. جميع التغييرات تسجل في سجل التدقيق.")}</p></div></div>
     <ul class="nav nav-tabs mh-tabs mb-3" role="tablist">
       ${tabs.map(([k, l]) => `<li class="nav-item"><a class="nav-link ${k === tab ? "active" : ""}" href="#/settings?tab=${k}" ${k === tab ? 'aria-current="page"' : ""}>${l}</a></li>`).join("")}
     </ul>
-    <div id="st-body"><div class="mh-loading" role="status">جار التحميل...</div></div>`;
+    <div id="st-body"><div class="mh-loading" role="status">${tr("جار التحميل...")}</div></div>`;
   const body = el.querySelector("#st-body");
   const fn = { identity, look, layout, menus, demo, import: importTab, export: exportTab }[tab];
   await fn(body, ctx, params);
@@ -49,21 +50,21 @@ async function identity(body) {
     ${area ? `<textarea class="form-control" id="si-${name}" name="${name}" rows="3" maxlength="${max}">${esc(val || "")}</textarea>`
       : `<input class="form-control" id="si-${name}" name="${name}" maxlength="${max}" value="${esc(val || "")}">`}</div>`;
   body.innerHTML = `<form class="mh-card" id="si-form" novalidate><div class="mh-card-body"><div class="row g-3">
-      ${field("system_name_ar", "اسم النظام بالعربية *", id.system_name_ar, 100)}
-      ${field("system_name_en", "اسم النظام بالإنجليزية", id.system_name_en, 100)}
-      ${field("system_subtitle", "الاسم التفصيلي", id.system_subtitle, 200)}
-      ${field("organization_name", "الجهة المستفيدة", id.organization_name, 200)}
-      ${field("login_notice", "النص التعريفي في صفحة الدخول", id.login_notice, 1000, true)}
-      ${field("dashboard_intro", "النص التعريفي للوحة المعلومات", h.dashboard_intro, 300, true)}
-      ${field("dashboard_title", "العنوان الرئيسي للوحة المعلومات", h.dashboard_title, 300)}
+      ${field("system_name_ar", tr("اسم النظام بالعربية *"), id.system_name_ar, 100)}
+      ${field("system_name_en", tr("اسم النظام بالإنجليزية"), id.system_name_en, 100)}
+      ${field("system_subtitle", tr("الاسم التفصيلي"), id.system_subtitle, 200)}
+      ${field("organization_name", tr("الجهة المستفيدة"), id.organization_name, 200)}
+      ${field("login_notice", tr("النص التعريفي في صفحة الدخول"), id.login_notice, 1000, true)}
+      ${field("dashboard_intro", tr("النص التعريفي للوحة المعلومات"), h.dashboard_intro, 300, true)}
+      ${field("dashboard_title", tr("العنوان الرئيسي للوحة المعلومات"), h.dashboard_title, 300)}
     </div></div>
-    <div class="mh-card-foot"><button type="submit" class="btn btn-primary" id="si-save"><i data-lucide="save"></i> حفظ</button></div></form>`;
+    <div class="mh-card-foot"><button type="submit" class="btn btn-primary" id="si-save"><i data-lucide="save"></i> ${tr("حفظ")}</button></div></form>`;
   const form = body.querySelector("#si-form");
   markDirty(form);
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = form.elements;
-    if (!f.system_name_ar.value.trim()) { toast("اسم النظام بالعربية إلزامي.", "error"); return; }
+    if (!f.system_name_ar.value.trim()) { toast(tr("اسم النظام بالعربية إلزامي."), "error"); return; }
     const btn = body.querySelector("#si-save");
     setBusy(btn, true);
     try {
@@ -74,7 +75,7 @@ async function identity(body) {
       cfg.headings = { dashboard_title: f.dashboard_title.value.trim(), dashboard_intro: f.dashboard_intro.value.trim() };
       await api("/settings/ui", { method: "PUT", body: { config: cfg, version: cur.version } });
       dirty = false;
-      toast("تم حفظ الهوية والنصوص. يتم تحديث الواجهة الآن.");
+      toast(tr("تم حفظ الهوية والنصوص. يتم تحديث الواجهة الآن."));
       setTimeout(() => location.reload(), 600);
     } catch (err) { toast(validationMessage(err), "error"); }
     setBusy(btn, false);
@@ -85,26 +86,26 @@ async function identity(body) {
 async function look(body) {
   const g = await api("/settings/ui");
   const c = g.config.colors;
-  const labels = { navy: "الكحلي الداكن (الأساسي)", blue: "الأزرق الرسمي", gold: "الذهبي", red: "الأحمر الداكن", bg: "لون الخلفية", sidebar: "لون القائمة الجانبية" };
+  const labels = { navy: tr("الكحلي الداكن (الأساسي)"), blue: tr("الأزرق الرسمي"), gold: tr("الذهبي"), red: tr("الأحمر الداكن"), bg: tr("لون الخلفية"), sidebar: tr("لون القائمة الجانبية") };
   body.innerHTML = `
-    <form class="mh-card mb-3" id="sl-form" novalidate><div class="mh-card-head"><h2>الألوان والخط</h2></div><div class="mh-card-body"><div class="row g-3">
+    <form class="mh-card mb-3" id="sl-form" novalidate><div class="mh-card-head"><h2>${tr("الألوان والخط")}</h2></div><div class="mh-card-body"><div class="row g-3">
       ${Object.entries(labels).map(([k, l]) => `<div class="col-sm-6 col-lg-4"><label class="form-label" for="sl-${k}">${l}</label>
         <div class="input-group"><input type="color" class="form-control form-control-color" id="sl-${k}" name="${k}" value="${esc(c[k])}" aria-label="${l}">
-        <input class="form-control" dir="ltr" data-mirror="${k}" value="${esc(c[k])}" pattern="#[0-9A-Fa-f]{6}" maxlength="7" aria-label="${l} – رمز اللون"></div></div>`).join("")}
-      <div class="col-sm-6 col-lg-4"><label class="form-label" for="sl-font">الخط</label>
+        <input class="form-control" dir="ltr" data-mirror="${k}" value="${esc(c[k])}" pattern="#[0-9A-Fa-f]{6}" maxlength="7" aria-label="${l} ${tr("– رمز اللون")}"></div></div>`).join("")}
+      <div class="col-sm-6 col-lg-4"><label class="form-label" for="sl-font">${tr("الخط")}</label>
         <select class="form-select" id="sl-font" name="font">${Object.entries(g.fonts).map(([k, v]) => `<option value="${esc(k)}" ${k === g.config.font.family ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></div>
-      <div class="col-sm-6 col-lg-4"><label class="form-label" for="sl-size">حجم الخط (بكسل)</label>
+      <div class="col-sm-6 col-lg-4"><label class="form-label" for="sl-size">${tr("حجم الخط (بكسل)")}</label>
         <input type="number" class="form-control" id="sl-size" name="size" min="13" max="18" value="${g.config.font.size}"></div>
-    </div><p class="small text-muted mt-3 mb-0">تتم معاينة الألوان مباشرة، ولا تحفظ إلا بعد الضغط على «حفظ».</p></div>
-    <div class="mh-card-foot d-flex gap-2"><button type="submit" class="btn btn-primary" id="sl-save"><i data-lucide="save"></i> حفظ</button>
-      <button type="button" class="btn btn-outline-danger" id="sl-reset"><i data-lucide="rotate-ccw"></i> استعادة التصميم الافتراضي</button></div></form>
-    <div class="mh-card"><div class="mh-card-head"><h2>الشعار المعتمد</h2></div><div class="mh-card-body">
-      <p class="small text-muted">يقبل ملف PNG أو JPG حتى 1 ميجابايت. لا ترفع شعار أي جهة رسمية إلا بعد اعتماده.</p>
+    </div><p class="small text-muted mt-3 mb-0">${tr("تتم معاينة الألوان مباشرة، ولا تحفظ إلا بعد الضغط على «حفظ».")}</p></div>
+    <div class="mh-card-foot d-flex gap-2"><button type="submit" class="btn btn-primary" id="sl-save"><i data-lucide="save"></i> ${tr("حفظ")}</button>
+      <button type="button" class="btn btn-outline-danger" id="sl-reset"><i data-lucide="rotate-ccw"></i> ${tr("استعادة التصميم الافتراضي")}</button></div></form>
+    <div class="mh-card"><div class="mh-card-head"><h2>${tr("الشعار المعتمد")}</h2></div><div class="mh-card-body">
+      <p class="small text-muted">${tr("يقبل ملف PNG أو JPG حتى 1 ميجابايت. لا ترفع شعار أي جهة رسمية إلا بعد اعتماده.")}</p>
       <div class="d-flex gap-3 align-items-center flex-wrap">
-        <div class="mh-logo-preview" id="sl-logo-prev">${g.public.has_logo ? `<img src="/api/branding/logo?v=${Date.now()}" alt="الشعار الحالي">` : '<span class="text-muted small">لا يوجد شعار</span>'}</div>
-        <input type="file" class="form-control mh-w-auto" id="sl-logo" accept=".png,.jpg,.jpeg,image/png,image/jpeg" aria-label="ملف الشعار">
-        <button type="button" class="btn btn-outline-primary" id="sl-logo-up"><i data-lucide="upload"></i> رفع</button>
-        ${g.public.has_logo ? '<button type="button" class="btn btn-outline-danger" id="sl-logo-del"><i data-lucide="trash-2"></i> إزالة الشعار</button>' : ""}
+        <div class="mh-logo-preview" id="sl-logo-prev">${g.public.has_logo ? `<img src="/api/branding/logo?v=${Date.now()}" alt="${tr("الشعار الحالي")}">` : `<span class="text-muted small">${tr("لا يوجد شعار")}</span>`}</div>
+        <input type="file" class="form-control mh-w-auto" id="sl-logo" accept=".png,.jpg,.jpeg,image/png,image/jpeg" aria-label="${tr("ملف الشعار")}">
+        <button type="button" class="btn btn-outline-primary" id="sl-logo-up"><i data-lucide="upload"></i> ${tr("رفع")}</button>
+        ${g.public.has_logo ? `<button type="button" class="btn btn-outline-danger" id="sl-logo-del"><i data-lucide="trash-2"></i> ${tr("إزالة الشعار")}</button>` : ""}
       </div></div></div>`;
   const form = body.querySelector("#sl-form");
   markDirty(form);
@@ -128,26 +129,26 @@ async function look(body) {
       const cur = await api("/settings/ui");
       await api("/settings/ui", { method: "PUT", body: { config: { ...cur.config, ...read() }, version: cur.version } });
       dirty = false;
-      toast("تم حفظ الألوان والخط.");
+      toast(tr("تم حفظ الألوان والخط."));
     } catch (err) { toast(validationMessage(err), "error"); }
     setBusy(btn, false);
   });
   body.querySelector("#sl-reset").addEventListener("click", async () => {
-    if (!(await confirmDialog({ title: "استعادة التصميم الافتراضي", message: "ستعود الألوان والخط وعناوين البطاقات وترتيبها وأسماء القوائم إلى القيم الافتراضية، ويزال الشعار. هل تريد المتابعة؟", confirmText: "استعادة", danger: true }))) return;
+    if (!(await confirmDialog({ title: tr("استعادة التصميم الافتراضي"), message: tr("ستعود الألوان والخط وعناوين البطاقات وترتيبها وأسماء القوائم إلى القيم الافتراضية، ويزال الشعار. هل تريد المتابعة؟"), confirmText: tr("استعادة"), danger: true }))) return;
     await api("/settings/ui/reset", { method: "POST" });
     dirty = false;
-    toast("تمت استعادة التصميم الافتراضي.");
+    toast(tr("تمت استعادة التصميم الافتراضي."));
     setTimeout(() => location.reload(), 600);
   });
   body.querySelector("#sl-logo-up").addEventListener("click", async (e) => {
     const file = body.querySelector("#sl-logo").files[0];
-    if (!file) { toast("اختر ملف الشعار أولا.", "error"); return; }
+    if (!file) { toast(tr("اختر ملف الشعار أولا."), "error"); return; }
     const fd = new FormData();
     fd.append("file", file);
-    setBusy(e.currentTarget, true, "جار الرفع...");
+    setBusy(e.currentTarget, true, tr("جار الرفع..."));
     try {
       await upload("/settings/logo", fd);
-      toast("تم رفع الشعار.");
+      toast(tr("تم رفع الشعار."));
       await loadTheme();
       look(body).then(() => icons(body));
     } catch (err) { toast(err.message, "error"); setBusy(e.currentTarget, false); }
@@ -155,7 +156,7 @@ async function look(body) {
   const del = body.querySelector("#sl-logo-del");
   if (del) del.addEventListener("click", async () => {
     await api("/settings/logo", { method: "DELETE" });
-    toast("تمت إزالة الشعار.");
+    toast(tr("تمت إزالة الشعار."));
     await loadTheme();
     look(body).then(() => icons(body));
   });
@@ -169,24 +170,24 @@ async function layout(body) {
   const rowsHtml = (list, kind) => list.map((it, i) => `
     <tr data-key="${esc(it.key)}">
       <td class="text-muted">${i + 1}</td>
-      <td><input class="form-control form-control-sm" data-f="title" maxlength="120" value="${esc(it.title)}" aria-label="عنوان العنصر ${i + 1}"></td>
-      ${kind === "charts" ? `<td><select class="form-select form-select-sm" data-f="type" aria-label="نوع الرسم ${i + 1}">${g.chart_types[it.key].map((t) =>
+      <td><input class="form-control form-control-sm" data-f="title" maxlength="120" value="${esc(it.title)}" aria-label="${tr("عنوان العنصر")} ${i + 1}"></td>
+      ${kind === "charts" ? `<td><select class="form-select form-select-sm" data-f="type" aria-label="${tr("نوع الرسم")} ${i + 1}">${g.chart_types[it.key].map((t) =>
         `<option value="${t}" ${t === it.type ? "selected" : ""}>${CHART_TYPES[t] || t}</option>`).join("")}</select></td>` : ""}
-      <td class="text-center"><input type="checkbox" class="form-check-input" data-f="visible" ${it.visible ? "checked" : ""} aria-label="إظهار العنصر ${i + 1}"></td>
-      <td class="text-nowrap"><button type="button" class="btn btn-sm btn-outline-secondary" data-move="-1" ${i === 0 ? "disabled" : ""} aria-label="تحريك للأعلى"><i data-lucide="arrow-up"></i></button>
-        <button type="button" class="btn btn-sm btn-outline-secondary" data-move="1" ${i === list.length - 1 ? "disabled" : ""} aria-label="تحريك للأسفل"><i data-lucide="arrow-down"></i></button></td>
+      <td class="text-center"><input type="checkbox" class="form-check-input" data-f="visible" ${it.visible ? "checked" : ""} aria-label="${tr("إظهار العنصر")} ${i + 1}"></td>
+      <td class="text-nowrap"><button type="button" class="btn btn-sm btn-outline-secondary" data-move="-1" ${i === 0 ? "disabled" : ""} aria-label="${tr("تحريك للأعلى")}"><i data-lucide="arrow-up"></i></button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-move="1" ${i === list.length - 1 ? "disabled" : ""} aria-label="${tr("تحريك للأسفل")}"><i data-lucide="arrow-down"></i></button></td>
     </tr>`).join("");
   const draw = () => {
     body.innerHTML = `
       <form id="sly-form" novalidate>
-        <div class="mh-card mb-3"><div class="mh-card-head"><h2>البطاقات الإحصائية</h2></div><div class="mh-card-body table-responsive">
-          <table class="table table-sm align-middle mb-0" id="sly-cards"><thead><tr><th>#</th><th>العنوان المعروض</th><th class="text-center">ظاهرة</th><th>الترتيب</th></tr></thead>
+        <div class="mh-card mb-3"><div class="mh-card-head"><h2>${tr("البطاقات الإحصائية")}</h2></div><div class="mh-card-body table-responsive">
+          <table class="table table-sm align-middle mb-0" id="sly-cards"><thead><tr><th>#</th><th>${tr("العنوان المعروض")}</th><th class="text-center">${tr("ظاهرة")}</th><th>${tr("الترتيب")}</th></tr></thead>
           <tbody>${rowsHtml(cfg.cards, "cards")}</tbody></table></div></div>
-        <div class="mh-card mb-3"><div class="mh-card-head"><h2>الرسوم البيانية</h2></div><div class="mh-card-body table-responsive">
-          <table class="table table-sm align-middle mb-0" id="sly-charts"><thead><tr><th>#</th><th>العنوان المعروض</th><th>نوع الرسم</th><th class="text-center">ظاهر</th><th>الترتيب</th></tr></thead>
+        <div class="mh-card mb-3"><div class="mh-card-head"><h2>${tr("الرسوم البيانية")}</h2></div><div class="mh-card-body table-responsive">
+          <table class="table table-sm align-middle mb-0" id="sly-charts"><thead><tr><th>#</th><th>${tr("العنوان المعروض")}</th><th>${tr("نوع الرسم")}</th><th class="text-center">${tr("ظاهر")}</th><th>${tr("الترتيب")}</th></tr></thead>
           <tbody>${rowsHtml(cfg.charts, "charts")}</tbody></table></div></div>
-        <div class="d-flex gap-2"><button type="submit" class="btn btn-primary" id="sly-save"><i data-lucide="save"></i> حفظ ترتيب اللوحة</button>
-          <button type="button" class="btn btn-outline-secondary" id="sly-defaults">إعادة العناصر للوضع الافتراضي</button></div>
+        <div class="d-flex gap-2"><button type="submit" class="btn btn-primary" id="sly-save"><i data-lucide="save"></i> ${tr("حفظ ترتيب اللوحة")}</button>
+          <button type="button" class="btn btn-outline-secondary" id="sly-defaults">${tr("إعادة العناصر للوضع الافتراضي")}</button></div>
       </form>`;
     icons(body);
     const form = body.querySelector("#sly-form");
@@ -223,7 +224,7 @@ async function layout(body) {
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       sync();
-      if ([...cfg.cards, ...cfg.charts].some((x) => !x.title.trim())) { toast("لكل بطاقة أو رسم عنوان.", "error"); return; }
+      if ([...cfg.cards, ...cfg.charts].some((x) => !x.title.trim())) { toast(tr("لكل بطاقة أو رسم عنوان."), "error"); return; }
       const btn = body.querySelector("#sly-save");
       setBusy(btn, true);
       try {
@@ -231,7 +232,7 @@ async function layout(body) {
         cfg = r.config;
         version = r.version;
         dirty = false;
-        toast("تم حفظ عناصر لوحة المعلومات.");
+        toast(tr("تم حفظ عناصر لوحة المعلومات."));
       } catch (err) { toast(validationMessage(err), "error"); }
       setBusy(btn, false);
     });
@@ -244,10 +245,10 @@ async function menus(body) {
   const g = await api("/settings/ui");
   const ml = g.config.menu_labels || {};
   body.innerHTML = `<form class="mh-card" id="sm-form" novalidate><div class="mh-card-body">
-      <p class="small text-muted">اترك الحقل فارغا لاستخدام الاسم الافتراضي.</p>
+      <p class="small text-muted">${tr("اترك الحقل فارغا لاستخدام الاسم الافتراضي.")}</p>
       <div class="row g-3">${MENU.map((m) => `<div class="col-md-6"><label class="form-label" for="sm-${m.id}">${esc(m.defaultLabel || m.label)}</label>
         <input class="form-control" id="sm-${m.id}" name="${m.id}" maxlength="60" value="${esc(ml[m.id] || "")}" placeholder="${esc(m.defaultLabel || m.label)}"></div>`).join("")}</div>
-    </div><div class="mh-card-foot"><button type="submit" class="btn btn-primary" id="sm-save"><i data-lucide="save"></i> حفظ أسماء القوائم</button></div></form>`;
+    </div><div class="mh-card-foot"><button type="submit" class="btn btn-primary" id="sm-save"><i data-lucide="save"></i> ${tr("حفظ أسماء القوائم")}</button></div></form>`;
   const form = body.querySelector("#sm-form");
   markDirty(form);
   form.addEventListener("submit", async (e) => {
@@ -260,7 +261,7 @@ async function menus(body) {
       const cur = await api("/settings/ui");
       await api("/settings/ui", { method: "PUT", body: { config: { ...cur.config, menu_labels: labels }, version: cur.version } });
       dirty = false;
-      toast("تم حفظ أسماء القوائم.");
+      toast(tr("تم حفظ أسماء القوائم."));
       setTimeout(() => location.reload(), 600);
     } catch (err) { toast(validationMessage(err), "error"); setBusy(btn, false); }
   });
@@ -271,19 +272,18 @@ async function demo(body) {
   const d = await api("/settings/demo-mode");
   const chartText = (k) => (d.charts[k] || []).map((x) => `${x.label}=${x.value}`).join("\n");
   body.innerHTML = `
-    <div class="alert mh-demo-banner small"><strong>وضع العرض التجريبي معزول تماما عن البيانات الفعلية.</strong>
-      يستخدم فقط لعرض لوحة المعلومات بأرقام يدوية في العروض التقديمية، ويظهر تنبيه واضح أعلى اللوحة طوال تشغيله.
-      لا يغير أي سجل فعلي، ولا تتأثر به مؤشرات الأداء أو التقارير أو أي حساب آخر.</div>
+    <div class="alert mh-demo-banner small"><strong>${tr("وضع العرض التجريبي معزول تماما عن البيانات الفعلية.")}</strong>
+      ${tr("يستخدم فقط لعرض لوحة المعلومات بأرقام يدوية في العروض التقديمية، ويظهر تنبيه واضح أعلى اللوحة طوال تشغيله.\n      لا يغير أي سجل فعلي، ولا تتأثر به مؤشرات الأداء أو التقارير أو أي حساب آخر.")}</div>
     <form class="mh-card" id="sd-form" novalidate><div class="mh-card-body">
       <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" role="switch" id="sd-enabled" ${d.enabled ? "checked" : ""}>
-        <label class="form-check-label fw-semibold" for="sd-enabled">تشغيل وضع العرض التجريبي في لوحة المعلومات</label></div>
-      <h2 class="h6">قيم البطاقات (اتركها فارغة لعرض «غير متوفر»)</h2>
-      <div class="row g-2 mb-3">${d.cards_def.map((c) => `<div class="col-sm-6 col-lg-4"><label class="form-label small mb-1" for="sd-c-${c.key}">${esc(c.title)}</label>
+        <label class="form-check-label fw-semibold" for="sd-enabled">${tr("تشغيل وضع العرض التجريبي في لوحة المعلومات")}</label></div>
+      <h2 class="h6">${tr("قيم البطاقات (اتركها فارغة لعرض «غير متوفر»)")}</h2>
+      <div class="row g-2 mb-3">${d.cards_def.map((c) => `<div class="col-sm-6 col-lg-4"><label class="form-label small mb-1" for="sd-c-${c.key}">${esc(tr(c.title))}</label>
         <input type="number" min="0" step="any" ${c.key === "inventory_pct" ? 'max="100"' : ""} class="form-control form-control-sm" id="sd-c-${c.key}" data-card="${c.key}" value="${d.cards[c.key] ?? ""}"></div>`).join("")}</div>
-      <h2 class="h6">قيم الرسوم البيانية (سطر لكل عنصر بصيغة: الاسم=القيمة)</h2>
-      <div class="row g-2">${d.charts_def.map((c) => `<div class="col-md-6"><label class="form-label small mb-1" for="sd-g-${c.key}">${esc(c.title)}</label>
-        <textarea class="form-control form-control-sm" rows="3" id="sd-g-${c.key}" data-chart="${c.key}" placeholder="فعال=12&#10;غير فعال=4">${esc(chartText(c.key))}</textarea></div>`).join("")}</div>
-    </div><div class="mh-card-foot"><button type="submit" class="btn btn-primary" id="sd-save"><i data-lucide="save"></i> حفظ إعدادات العرض</button></div></form>`;
+      <h2 class="h6">${tr("قيم الرسوم البيانية (سطر لكل عنصر بصيغة: الاسم=القيمة)")}</h2>
+      <div class="row g-2">${d.charts_def.map((c) => `<div class="col-md-6"><label class="form-label small mb-1" for="sd-g-${c.key}">${esc(tr(c.title))}</label>
+        <textarea class="form-control form-control-sm" rows="3" id="sd-g-${c.key}" data-chart="${c.key}" placeholder="${tr("فعال=12&#10;غير فعال=4")}">${esc(chartText(c.key))}</textarea></div>`).join("")}</div>
+    </div><div class="mh-card-foot"><button type="submit" class="btn btn-primary" id="sd-save"><i data-lucide="save"></i> ${tr("حفظ إعدادات العرض")}</button></div></form>`;
   const form = body.querySelector("#sd-form");
   markDirty(form);
   form.addEventListener("submit", async (e) => {
@@ -302,53 +302,53 @@ async function demo(body) {
       });
       if (items.length) charts[t.dataset.chart] = items;
     });
-    if (bad) { toast(`سطر غير صحيح: «${bad}». الصيغة: الاسم=القيمة`, "error"); return; }
+    if (bad) { toast(`${tr("سطر غير صحيح: «")}${bad}${tr("». الصيغة: الاسم=القيمة")}`, "error"); return; }
     const btn = body.querySelector("#sd-save");
     setBusy(btn, true);
     try {
       const r = await api("/settings/demo-mode", { method: "PUT", body: { enabled: body.querySelector("#sd-enabled").checked, cards, charts, version: d.version } });
       d.version = r.version;
       dirty = false;
-      toast(r.enabled ? "تم تشغيل وضع العرض التجريبي." : "تم حفظ الإعدادات ووضع العرض التجريبي متوقف.");
+      toast(r.enabled ? tr("تم تشغيل وضع العرض التجريبي.") : tr("تم حفظ الإعدادات ووضع العرض التجريبي متوقف."));
     } catch (err) { toast(validationMessage(err), "error"); }
     setBusy(btn, false);
   });
 }
 
 // ------------------------------------------------------------------ import
-const ST = { valid: ["ok", "صالح"], error: ["danger", "خطأ"], duplicate: ["warn", "مكرر"] };
+const ST = { valid: ["ok", tr("صالح")], error: ["danger", tr("خطأ")], duplicate: ["warn", tr("مكرر")] };
 
 function batchView(box, b, reload) {
   const closed = b.status !== "preview";
   const keyCols = ["reference_no", "name_ar", "main_category_id", "operational_status_id", "beneficiary_entity_id", "technology_id"];
   const cols = b.columns.filter((c) => keyCols.includes(c.key));
   box.innerHTML = `
-    <div class="mh-card mt-3" id="imp-batch"><div class="mh-card-head"><h2>معاينة: ${esc(b.file_name)}</h2>
-      <span class="mh-badge ${b.status === "committed" ? "ok" : b.status === "cancelled" ? "" : "warn"}">${{ preview: "بانتظار التأكيد", committed: "تم الاستيراد", cancelled: "ملغاة" }[b.status]}</span></div>
+    <div class="mh-card mt-3" id="imp-batch"><div class="mh-card-head"><h2>${tr("معاينة:")} ${esc(b.file_name)}</h2>
+      <span class="mh-badge ${b.status === "committed" ? "ok" : b.status === "cancelled" ? "" : "warn"}">${{ preview: tr("بانتظار التأكيد"), committed: tr("تم الاستيراد"), cancelled: tr("ملغاة") }[b.status]}</span></div>
       <div class="mh-card-body">
         <div class="mh-report-summary mb-3" id="imp-counts">
-          <div class="mh-chip"><span>إجمالي الصفوف</span><strong>${fmtNumber(b.total_rows)}</strong></div>
-          <div class="mh-chip"><span>صالحة للاستيراد</span><strong id="imp-valid">${fmtNumber(b.valid_rows)}</strong></div>
-          <div class="mh-chip"><span>بها أخطاء</span><strong id="imp-errors">${fmtNumber(b.error_rows)}</strong></div>
-          <div class="mh-chip"><span>مكررة</span><strong id="imp-dups">${fmtNumber(b.duplicate_rows)}</strong></div>
-          ${closed && b.status === "committed" ? `<div class="mh-chip"><span>تم استيرادها</span><strong id="imp-done">${fmtNumber(b.imported_rows)}</strong></div>` : ""}
+          <div class="mh-chip"><span>${tr("إجمالي الصفوف")}</span><strong>${fmtNumber(b.total_rows)}</strong></div>
+          <div class="mh-chip"><span>${tr("صالحة للاستيراد")}</span><strong id="imp-valid">${fmtNumber(b.valid_rows)}</strong></div>
+          <div class="mh-chip"><span>${tr("بها أخطاء")}</span><strong id="imp-errors">${fmtNumber(b.error_rows)}</strong></div>
+          <div class="mh-chip"><span>${tr("مكررة")}</span><strong id="imp-dups">${fmtNumber(b.duplicate_rows)}</strong></div>
+          ${closed && b.status === "committed" ? `<div class="mh-chip"><span>${tr("تم استيرادها")}</span><strong id="imp-done">${fmtNumber(b.imported_rows)}</strong></div>` : ""}
         </div>
-        ${closed ? "" : '<p class="small text-muted">لن يتم استيراد أي سجل قبل الضغط على «تأكيد الاستيراد». الصفوف التي بها أخطاء أو المكررة لا تستورد؛ صححها من زر «تصحيح» أو نزّلها وعدّلها ثم ارفعها من جديد.</p>'}
+        ${closed ? "" : `<p class="small text-muted">${tr("لن يتم استيراد أي سجل قبل الضغط على «تأكيد الاستيراد». الصفوف التي بها أخطاء أو المكررة لا تستورد؛ صححها من زر «تصحيح» أو نزّلها وعدّلها ثم ارفعها من جديد.")}</p>`}
         <div class="table-responsive"><table class="table table-sm align-middle" id="imp-rows">
-          <thead><tr><th>الصف</th><th>الحالة</th>${cols.map((c) => `<th>${esc(c.label)}</th>`).join("")}<th>الملاحظات</th>${closed ? "" : "<th>استبعاد</th><th></th>"}</tr></thead>
+          <thead><tr><th>${tr("الصف")}</th><th>${tr("الحالة")}</th>${cols.map((c) => `<th>${esc(tr(c.label))}</th>`).join("")}<th>${tr("الملاحظات")}</th>${closed ? "" : `<th>${tr("استبعاد")}</th><th></th>`}</tr></thead>
           <tbody>${b.rows.map((r) => `<tr data-row="${r.row_no}" class="${r.skip ? "text-muted" : ""}">
             <td>${r.row_no}</td><td><span class="mh-badge ${ST[r.status][0]}">${ST[r.status][1]}</span>${r.imported_as ? `<div class="small" dir="ltr">${esc(r.imported_as)}</div>` : ""}</td>
             ${cols.map((c) => `<td>${esc(r.values[c.key] || "")}</td>`).join("")}
             <td class="small">${[...r.errors.map((x) => `<div class="text-danger">${esc(x)}</div>`), r.duplicate ? `<div class="text-warning-emphasis">${esc(r.duplicate)}</div>` : "",
               ...r.warnings.map((x) => `<div class="text-muted">${esc(x)}</div>`)].join("")}</td>
-            ${closed ? "" : `<td class="text-center">${r.status === "valid" ? `<input type="checkbox" class="form-check-input" data-skip="${r.row_no}" ${r.skip ? "checked" : ""} aria-label="استبعاد الصف ${r.row_no}">` : ""}</td>
-              <td><button type="button" class="btn btn-sm btn-outline-primary" data-fix="${r.row_no}">تصحيح</button></td>`}
+            ${closed ? "" : `<td class="text-center">${r.status === "valid" ? `<input type="checkbox" class="form-check-input" data-skip="${r.row_no}" ${r.skip ? "checked" : ""} aria-label="${tr("استبعاد الصف")} ${r.row_no}">` : ""}</td>
+              <td><button type="button" class="btn btn-sm btn-outline-primary" data-fix="${r.row_no}">${tr("تصحيح")}</button></td>`}
           </tr>`).join("")}</tbody></table></div>
       </div>
       <div class="mh-card-foot d-flex gap-2 flex-wrap">
-        ${closed ? "" : `<button type="button" class="btn btn-primary" id="imp-commit" ${b.valid_rows ? "" : "disabled"}><i data-lucide="check"></i> تأكيد الاستيراد (${fmtNumber(b.valid_rows)})</button>
-          <button type="button" class="btn btn-outline-danger" id="imp-cancel">إلغاء العملية</button>`}
-        ${b.error_rows || b.duplicate_rows ? '<button type="button" class="btn btn-outline-secondary" id="imp-errcsv"><i data-lucide="download"></i> تنزيل الصفوف الخاطئة والمكررة</button>' : ""}
+        ${closed ? "" : `<button type="button" class="btn btn-primary" id="imp-commit" ${b.valid_rows ? "" : "disabled"}><i data-lucide="check"></i> ${tr("تأكيد الاستيراد (")}${fmtNumber(b.valid_rows)})</button>
+          <button type="button" class="btn btn-outline-danger" id="imp-cancel">${tr("إلغاء العملية")}</button>`}
+        ${b.error_rows || b.duplicate_rows ? `<button type="button" class="btn btn-outline-secondary" id="imp-errcsv"><i data-lucide="download"></i> ${tr("تنزيل الصفوف الخاطئة والمكررة")}</button>` : ""}
       </div></div>`;
   icons(box);
   if (closed) {
@@ -365,13 +365,13 @@ function batchView(box, b, reload) {
   box.querySelectorAll("[data-fix]").forEach((btn) => btn.addEventListener("click", () => {
     const r = b.rows.find((x) => x.row_no === Number(btn.dataset.fix));
     const content = openModal({
-      title: `تصحيح الصف ${r.row_no}`, size: "lg",
+      title: `${tr("تصحيح الصف")} ${r.row_no}`, size: "lg",
       body: `<form id="fix-form" novalidate><div class="row g-2">${b.columns.map((c) => `<div class="col-md-6">
-        <label class="form-label small mb-1" for="fx-${c.key}">${esc(c.label)}</label>
+        <label class="form-label small mb-1" for="fx-${c.key}">${esc(tr(c.label))}</label>
         <input class="form-control form-control-sm" id="fx-${c.key}" name="${c.key}" value="${esc(r.values[c.key] || "")}"></div>`).join("")}</div>
-        <p class="small text-muted mt-2 mb-0">الحقول المرجعية تقبل الأسماء الواردة في ورقة «القوائم المعتمدة» بالقالب.</p></form>`,
-      footer: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">إلغاء</button>
-               <button type="button" class="btn btn-primary" id="fx-save">إعادة التحقق</button>`,
+        <p class="small text-muted mt-2 mb-0">${tr("الحقول المرجعية تقبل الأسماء الواردة في ورقة «القوائم المعتمدة» بالقالب.")}</p></form>`,
+      footer: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${tr("إلغاء")}</button>
+               <button type="button" class="btn btn-primary" id="fx-save">${tr("إعادة التحقق")}</button>`,
     });
     content.querySelector("#fx-save").addEventListener("click", async (ev) => {
       const values = {};
@@ -381,23 +381,23 @@ function batchView(box, b, reload) {
         const nb = await api(`/data/imports/${b.id}/rows/${r.row_no}`, { method: "PUT", body: { values, version: b.version } });
         closeModal();
         const nr = nb.rows.find((x) => x.row_no === r.row_no);
-        toast(nr.status === "valid" ? "أصبح الصف صالحا للاستيراد." : "ما زال الصف يحتاج إلى تصحيح.", nr.status === "valid" ? "success" : "error");
+        toast(nr.status === "valid" ? tr("أصبح الصف صالحا للاستيراد.") : tr("ما زال الصف يحتاج إلى تصحيح."), nr.status === "valid" ? "success" : "error");
         batchView(box, nb, reload);
       } catch (err) { toast(err.message, "error"); setBusy(ev.currentTarget, false); }
     });
   }));
   box.querySelector("#imp-commit").addEventListener("click", async (ev) => {
-    if (!(await confirmDialog({ title: "تأكيد الاستيراد", message: `سيتم إنشاء ${b.valid_rows} سيناريو جديد. الصفوف التي بها أخطاء أو المكررة أو المستبعدة لن تستورد. هل تريد المتابعة؟`, confirmText: "استيراد" }))) return;
+    if (!(await confirmDialog({ title: tr("تأكيد الاستيراد"), message: `${tr("سيتم إنشاء")} ${b.valid_rows} ${tr("سيناريو جديد. الصفوف التي بها أخطاء أو المكررة أو المستبعدة لن تستورد. هل تريد المتابعة؟")}`, confirmText: tr("استيراد") }))) return;
     try {
       const nb = await api(`/data/imports/${b.id}/commit`, { method: "POST", body: { version: b.version } });
-      toast(`تم استيراد ${nb.imported_rows} سيناريو.`);
+      toast(`${tr("تم استيراد")} ${nb.imported_rows} ${tr("سيناريو.")}`);
       batchView(box, nb, reload);
       reload();
     } catch (err) { toast(err.message, "error"); }
   });
   box.querySelector("#imp-cancel").addEventListener("click", async () => {
     await api(`/data/imports/${b.id}/cancel`, { method: "POST", body: { version: b.version } });
-    toast("تم إلغاء العملية دون استيراد أي سجل.");
+    toast(tr("تم إلغاء العملية دون استيراد أي سجل."));
     box.innerHTML = "";
     reload();
   });
@@ -407,26 +407,26 @@ function batchView(box, b, reload) {
 
 async function importTab(body, ctx, params) {
   body.innerHTML = `
-    <div class="mh-card"><div class="mh-card-head"><h2>استيراد السيناريوهات من Excel أو CSV</h2></div><div class="mh-card-body">
-      <ol class="small mb-3"><li>نزّل القالب الموحد واملأه (سيناريو في كل صف).</li><li>ارفع الملف لعرض المعاينة: يتحقق النظام من كل صف ويكتشف المكرر.</li>
-        <li>صحح الأخطاء أو استبعد ما لا تريده.</li><li>اضغط «تأكيد الاستيراد». تسجل النتيجة في سجل الاستيراد وسجل التدقيق.</li></ol>
+    <div class="mh-card"><div class="mh-card-head"><h2>${tr("استيراد السيناريوهات من Excel أو CSV")}</h2></div><div class="mh-card-body">
+      <ol class="small mb-3"><li>${tr("نزّل القالب الموحد واملأه (سيناريو في كل صف).")}</li><li>${tr("ارفع الملف لعرض المعاينة: يتحقق النظام من كل صف ويكتشف المكرر.")}</li>
+        <li>${tr("صحح الأخطاء أو استبعد ما لا تريده.")}</li><li>${tr("اضغط «تأكيد الاستيراد». تسجل النتيجة في سجل الاستيراد وسجل التدقيق.")}</li></ol>
       <div class="d-flex flex-wrap gap-2 align-items-center">
-        <button type="button" class="btn btn-outline-success" id="imp-template"><i data-lucide="file-spreadsheet"></i> تنزيل القالب</button>
-        <input type="file" class="form-control mh-w-auto" id="imp-file" accept=".xlsx,.csv" aria-label="ملف الاستيراد">
-        <button type="button" class="btn btn-primary" id="imp-upload"><i data-lucide="upload"></i> رفع ومعاينة</button>
+        <button type="button" class="btn btn-outline-success" id="imp-template"><i data-lucide="file-spreadsheet"></i> ${tr("تنزيل القالب")}</button>
+        <input type="file" class="form-control mh-w-auto" id="imp-file" accept=".xlsx,.csv" aria-label="${tr("ملف الاستيراد")}">
+        <button type="button" class="btn btn-primary" id="imp-upload"><i data-lucide="upload"></i> ${tr("رفع ومعاينة")}</button>
       </div></div></div>
     <div id="imp-preview"></div>
-    <div class="mh-card mt-3"><div class="mh-card-head"><h2>سجل عمليات الاستيراد</h2></div><div class="mh-card-body" id="imp-history"></div></div>`;
+    <div class="mh-card mt-3"><div class="mh-card-head"><h2>${tr("سجل عمليات الاستيراد")}</h2></div><div class="mh-card-body" id="imp-history"></div></div>`;
   const prev = body.querySelector("#imp-preview");
   const hist = body.querySelector("#imp-history");
   const loadHist = async () => {
     const h = await api("/data/imports");
     hist.innerHTML = h.items.length ? `<div class="table-responsive"><table class="table table-sm align-middle mb-0" id="imp-hist-table">
-      <thead><tr><th>الملف</th><th>التاريخ</th><th>المستخدم</th><th>الحالة</th><th>الصفوف</th><th>صالحة</th><th>أخطاء</th><th>مكررة</th><th>مستوردة</th><th></th></tr></thead>
+      <thead><tr><th>${tr("الملف")}</th><th>${tr("التاريخ")}</th><th>${tr("المستخدم")}</th><th>${tr("الحالة")}</th><th>${tr("الصفوف")}</th><th>${tr("صالحة")}</th><th>${tr("أخطاء")}</th><th>${tr("مكررة")}</th><th>${tr("مستوردة")}</th><th></th></tr></thead>
       <tbody>${h.items.map((b) => `<tr><td>${esc(b.file_name)}</td><td>${fmtDateTime(b.created_at)}</td><td>${esc(b.created_by_name || "")}</td>
-        <td>${{ preview: "بانتظار التأكيد", committed: "تم الاستيراد", cancelled: "ملغاة" }[b.status]}</td><td>${b.total_rows}</td><td>${b.valid_rows}</td><td>${b.error_rows}</td><td>${b.duplicate_rows}</td><td>${b.imported_rows}</td>
-        <td><button type="button" class="btn btn-sm btn-outline-secondary" data-open="${esc(b.id)}">عرض</button></td></tr>`).join("")}</tbody></table></div>`
-      : emptyState("لا توجد عمليات استيراد سابقة.");
+        <td>${{ preview: tr("بانتظار التأكيد"), committed: tr("تم الاستيراد"), cancelled: tr("ملغاة") }[b.status]}</td><td>${b.total_rows}</td><td>${b.valid_rows}</td><td>${b.error_rows}</td><td>${b.duplicate_rows}</td><td>${b.imported_rows}</td>
+        <td><button type="button" class="btn btn-sm btn-outline-secondary" data-open="${esc(b.id)}">${tr("عرض")}</button></td></tr>`).join("")}</tbody></table></div>`
+      : emptyState(tr("لا توجد عمليات استيراد سابقة."));
     icons(hist);
     hist.querySelectorAll("[data-open]").forEach((x) => x.addEventListener("click", async () => {
       batchView(prev, await api(`/data/imports/${x.dataset.open}`), loadHist);
@@ -436,10 +436,10 @@ async function importTab(body, ctx, params) {
   body.querySelector("#imp-template").addEventListener("click", () => download("/data/import/template").catch((e) => toast(e.message, "error")));
   body.querySelector("#imp-upload").addEventListener("click", async (ev) => {
     const file = body.querySelector("#imp-file").files[0];
-    if (!file) { toast("اختر ملف Excel أو CSV أولا.", "error"); return; }
+    if (!file) { toast(tr("اختر ملف Excel أو CSV أولا."), "error"); return; }
     const fd = new FormData();
     fd.append("file", file);
-    setBusy(ev.currentTarget, true, "جار التحقق...");
+    setBusy(ev.currentTarget, true, tr("جار التحقق..."));
     try {
       const b = await upload("/data/imports", fd);
       batchView(prev, b, loadHist);
@@ -452,17 +452,17 @@ async function importTab(body, ctx, params) {
 
 // ------------------------------------------------------------------ full export
 async function exportTab(body) {
-  body.innerHTML = `<div class="mh-card"><div class="mh-card-head"><h2>تصدير جميع البيانات</h2></div><div class="mh-card-body">
-      <p>ينشئ النظام ملف ZIP يحتوي على ملف CSV لكل جدول بترميز UTF-8، مع ملف manifest.json يوضح ترتيب التحميل والأعمدة وأنواعها والمفاتيح الأساسية والخارجية.</p>
-      <ul class="small"><li>تحفظ المعرفات (UUID) والأرقام المرجعية والعلاقات كما هي لتسهيل الترحيل إلى Oracle Database.</li>
-        <li>لا يتضمن الملف كلمات المرور أو رموز الجلسات أو سجل محاولات الدخول.</li>
-        <li>يحتوي الملف على جميع بيانات النظام: احفظه في مكان آمن ولا ترسله خارج الجهة.</li>
-        <li>تسجل العملية في سجل التدقيق. راجع docs/ORACLE_MIGRATION.md وdocs/DATA_DICTIONARY.md.</li></ul>
-      <button type="button" class="btn btn-primary" id="exp-all"><i data-lucide="download"></i> تصدير جميع البيانات (ZIP)</button>
+  body.innerHTML = `<div class="mh-card"><div class="mh-card-head"><h2>${tr("تصدير جميع البيانات")}</h2></div><div class="mh-card-body">
+      <p>${tr("ينشئ النظام ملف ZIP يحتوي على ملف CSV لكل جدول بترميز UTF-8، مع ملف manifest.json يوضح ترتيب التحميل والأعمدة وأنواعها والمفاتيح الأساسية والخارجية.")}</p>
+      <ul class="small"><li>${tr("تحفظ المعرفات (UUID) والأرقام المرجعية والعلاقات كما هي لتسهيل الترحيل إلى Oracle Database.")}</li>
+        <li>${tr("لا يتضمن الملف كلمات المرور أو رموز الجلسات أو سجل محاولات الدخول.")}</li>
+        <li>${tr("يحتوي الملف على جميع بيانات النظام: احفظه في مكان آمن ولا ترسله خارج الجهة.")}</li>
+        <li>${tr("تسجل العملية في سجل التدقيق. راجع docs/ORACLE_MIGRATION.md وdocs/DATA_DICTIONARY.md.")}</li></ul>
+      <button type="button" class="btn btn-primary" id="exp-all"><i data-lucide="download"></i> ${tr("تصدير جميع البيانات (ZIP)")}</button>
     </div></div>`;
   body.querySelector("#exp-all").addEventListener("click", async (e) => {
-    setBusy(e.currentTarget, true, "جار التصدير...");
-    try { toast("تم تنزيل " + (await download("/data/export"))); } catch (err) { toast(err.message, "error"); }
+    setBusy(e.currentTarget, true, tr("جار التصدير..."));
+    try { toast(tr("تم تنزيل ") + (await download("/data/export"))); } catch (err) { toast(err.message, "error"); }
     setBusy(e.currentTarget, false);
   });
 }

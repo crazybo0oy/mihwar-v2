@@ -1,273 +1,274 @@
+import { t } from "../assets/js/i18n.js";
 // Field definitions for the scenario card tabs (names match the API schemas).
 export const DATA_STATUS = {
-  not_started: ["لم يبدأ", "off"], in_progress: ["قيد الإدخال", "warn"], pending_review: ["بانتظار المراجعة", "role"],
-  returned: ["معاد للتعديل", "danger"], approved: ["معتمد", "ok"],
+  not_started: [t("لم يبدأ"), "off"], in_progress: [t("قيد الإدخال"), "warn"], pending_review: [t("بانتظار المراجعة"), "role"],
+  returned: [t("معاد للتعديل"), "danger"], approved: [t("معتمد"), "ok"],
 };
 
 export const REF_CATEGORIES = ["scenario_category", "scenario_subcategory", "training_type", "simulation_type",
   "operational_status", "entity", "target_group", "skill", "course", "technology", "dev_engine", "device", "document_type"];
 
 export const BASIC = [
-  { title: "التعريف", fields: [
-    { name: "name_ar", label: "اسم السيناريو بالعربية", req: true, wide: true },
-    { name: "name_en", label: "اسم السيناريو بالإنجليزية", ltr: true, wide: true },
-    { name: "description", label: "وصف مختصر", type: "textarea" },
+  { title: t("التعريف"), fields: [
+    { name: "name_ar", label: t("اسم السيناريو بالعربية"), req: true, wide: true },
+    { name: "name_en", label: t("اسم السيناريو بالإنجليزية"), ltr: true, wide: true },
+    { name: "description", label: t("وصف مختصر"), type: "textarea" },
   ] },
-  { title: "التصنيف والحالة", fields: [
-    { name: "main_category_id", label: "التصنيف الرئيسي", type: "ref", ref: "scenario_category" },
-    { name: "sub_category_id", label: "التصنيف الفرعي", type: "ref", ref: "scenario_subcategory" },
-    { name: "training_type_id", label: "نوع التدريب", type: "ref", ref: "training_type" },
-    { name: "simulation_type_id", label: "نوع المحاكاة", type: "ref", ref: "simulation_type" },
-    { name: "operational_status_id", label: "الحالة التشغيلية", type: "ref", ref: "operational_status" },
+  { title: t("التصنيف والحالة"), fields: [
+    { name: "main_category_id", label: t("التصنيف الرئيسي"), type: "ref", ref: "scenario_category" },
+    { name: "sub_category_id", label: t("التصنيف الفرعي"), type: "ref", ref: "scenario_subcategory" },
+    { name: "training_type_id", label: t("نوع التدريب"), type: "ref", ref: "training_type" },
+    { name: "simulation_type_id", label: t("نوع المحاكاة"), type: "ref", ref: "simulation_type" },
+    { name: "operational_status_id", label: t("الحالة التشغيلية"), type: "ref", ref: "operational_status" },
   ] },
-  { title: "التواريخ", fields: [
-    { name: "created_on", label: "تاريخ الإنشاء", type: "date" },
-    { name: "dev_start_date", label: "تاريخ بدء التطوير", type: "date" },
-    { name: "dev_end_date", label: "تاريخ الانتهاء من التطوير", type: "date" },
-    { name: "first_run_date", label: "تاريخ أول تشغيل", type: "date" },
+  { title: t("التواريخ"), fields: [
+    { name: "created_on", label: t("تاريخ الإنشاء"), type: "date" },
+    { name: "dev_start_date", label: t("تاريخ بدء التطوير"), type: "date" },
+    { name: "dev_end_date", label: t("تاريخ الانتهاء من التطوير"), type: "date" },
+    { name: "first_run_date", label: t("تاريخ أول تشغيل"), type: "date" },
   ] },
-  { title: "أخرى", fields: [
-    { name: "keywords", label: "كلمات مفتاحية", hint: "افصل بينها بفاصلة", max: 500, wide: true },
-    { name: "general_notes", label: "ملاحظات عامة", type: "textarea" },
+  { title: t("أخرى"), fields: [
+    { name: "keywords", label: t("كلمات مفتاحية"), hint: t("افصل بينها بفاصلة"), max: 500, wide: true },
+    { name: "general_notes", label: t("ملاحظات عامة"), type: "textarea" },
   ] },
 ];
 
 export const ADMIN = [
-  { title: "الجهات", fields: [
-    { name: "requesting_entity_id", label: "الجهة الطالبة", type: "ref", ref: "entity" },
-    { name: "beneficiary_entity_id", label: "الجهة المستفيدة", type: "ref", ref: "entity" },
-    { name: "sector_id", label: "القطاع", type: "dept", level: "sector" },
-    { name: "department_id", label: "الإدارة", type: "dept", level: "department" },
-    { name: "section_id", label: "القسم", type: "dept", level: "section" },
+  { title: t("الجهات"), fields: [
+    { name: "requesting_entity_id", label: t("الجهة الطالبة"), type: "ref", ref: "entity" },
+    { name: "beneficiary_entity_id", label: t("الجهة المستفيدة"), type: "ref", ref: "entity" },
+    { name: "sector_id", label: t("القطاع"), type: "dept", level: "sector" },
+    { name: "department_id", label: t("الإدارة"), type: "dept", level: "department" },
+    { name: "section_id", label: t("القسم"), type: "dept", level: "section" },
   ] },
-  { title: "المسؤولون وفريق العمل", fields: [
-    { name: "owner_name", label: "مالك السيناريو", max: 150 },
-    { name: "responsible_name", label: "المسؤول عن السيناريو", max: 150 },
-    { name: "project_manager", label: "مدير المشروع", max: 150 },
-    { name: "developer_entity", label: "الجهة المطورة", max: 200 },
-    { name: "responsible_programmer", label: "المبرمج المسؤول", max: 150 },
-    { name: "subject_expert", label: "خبير المادة العلمية", max: 150 },
-    { name: "team_members", label: "أعضاء فريق العمل", type: "textarea", rows: 2, max: 5000 },
+  { title: t("المسؤولون وفريق العمل"), fields: [
+    { name: "owner_name", label: t("مالك السيناريو"), max: 150 },
+    { name: "responsible_name", label: t("المسؤول عن السيناريو"), max: 150 },
+    { name: "project_manager", label: t("مدير المشروع"), max: 150 },
+    { name: "developer_entity", label: t("الجهة المطورة"), max: 200 },
+    { name: "responsible_programmer", label: t("المبرمج المسؤول"), max: 150 },
+    { name: "subject_expert", label: t("خبير المادة العلمية"), max: 150 },
+    { name: "team_members", label: t("أعضاء فريق العمل"), type: "textarea", rows: 2, max: 5000 },
   ] },
-  { title: "التطوير والتعاقد والتكلفة", fields: [
-    { name: "development_type", label: "نوع التطوير", type: "enum", options: [["internal", "داخلي"], ["external", "خارجي"], ["joint", "مشترك"]] },
-    { name: "developer_company", label: "اسم الشركة المطورة", max: 200 },
-    { name: "contract_no", label: "رقم العقد أو أمر الشراء", max: 100, ltr: true },
-    { name: "estimated_cost", label: "التكلفة التقديرية (درهم)", type: "dec" },
-    { name: "actual_cost", label: "التكلفة الفعلية (درهم)", type: "dec" },
-    { name: "funding_source", label: "مصدر التمويل", max: 200 },
-    { name: "ip_status", label: "حالة الملكية الفكرية", max: 200 },
-    { name: "admin_notes", label: "ملاحظات إدارية", type: "textarea" },
+  { title: t("التطوير والتعاقد والتكلفة"), fields: [
+    { name: "development_type", label: t("نوع التطوير"), type: "enum", options: [["internal", t("داخلي")], ["external", t("خارجي")], ["joint", t("مشترك")]] },
+    { name: "developer_company", label: t("اسم الشركة المطورة"), max: 200 },
+    { name: "contract_no", label: t("رقم العقد أو أمر الشراء"), max: 100, ltr: true },
+    { name: "estimated_cost", label: t("التكلفة التقديرية (درهم)"), type: "dec" },
+    { name: "actual_cost", label: t("التكلفة الفعلية (درهم)"), type: "dec" },
+    { name: "funding_source", label: t("مصدر التمويل"), max: 200 },
+    { name: "ip_status", label: t("حالة الملكية الفكرية"), max: 200 },
+    { name: "admin_notes", label: t("ملاحظات إدارية"), type: "textarea" },
   ] },
 ];
 
 export const TRAINING = [
-  { title: "الحاجة التدريبية", fields: [
-    { name: "training_need", label: "الحاجة التدريبية", type: "textarea" },
-    { name: "problem_addressed", label: "المشكلة التي يعالجها السيناريو", type: "textarea" },
-    { name: "current_performance", label: "الأداء الحالي", type: "textarea", rows: 2 },
-    { name: "required_performance", label: "الأداء المطلوب", type: "textarea", rows: 2 },
+  { title: t("الحاجة التدريبية"), fields: [
+    { name: "training_need", label: t("الحاجة التدريبية"), type: "textarea" },
+    { name: "problem_addressed", label: t("المشكلة التي يعالجها السيناريو"), type: "textarea" },
+    { name: "current_performance", label: t("الأداء الحالي"), type: "textarea", rows: 2 },
+    { name: "required_performance", label: t("الأداء المطلوب"), type: "textarea", rows: 2 },
   ] },
-  { title: "الفئة المستهدفة والبرنامج", fields: [
-    { name: "target_group_id", label: "الفئة المستهدفة", type: "ref", ref: "target_group" },
-    { name: "target_job_level", label: "المستوى الوظيفي المستهدف", max: 150 },
-    { name: "training_program", label: "البرنامج التدريبي", max: 250 },
-    { name: "course_type", label: "نوع الدورة", max: 150 },
-    { name: "duration_hours", label: "مدة التدريب (ساعة)", type: "dec" },
-    { name: "trainees_per_session", label: "عدد المتدربين في الجلسة", type: "int" },
-    { name: "delivery_method", label: "طريقة التنفيذ", max: 200 },
-    { name: "knowledge_targeted", label: "المعارف المستهدفة", type: "textarea", rows: 2 },
-    { name: "behaviors_targeted", label: "السلوكيات المستهدفة", type: "textarea", rows: 2 },
-    { name: "prerequisites", label: "المتطلبات السابقة", type: "textarea", rows: 2 },
-    { name: "trainer_role", label: "دور المدرب", type: "textarea", rows: 2 },
-    { name: "trainee_role", label: "دور المتدرب", type: "textarea", rows: 2 },
+  { title: t("الفئة المستهدفة والبرنامج"), fields: [
+    { name: "target_group_id", label: t("الفئة المستهدفة"), type: "ref", ref: "target_group" },
+    { name: "target_job_level", label: t("المستوى الوظيفي المستهدف"), max: 150 },
+    { name: "training_program", label: t("البرنامج التدريبي"), max: 250 },
+    { name: "course_type", label: t("نوع الدورة"), max: 150 },
+    { name: "duration_hours", label: t("مدة التدريب (ساعة)"), type: "dec" },
+    { name: "trainees_per_session", label: t("عدد المتدربين في الجلسة"), type: "int" },
+    { name: "delivery_method", label: t("طريقة التنفيذ"), max: 200 },
+    { name: "knowledge_targeted", label: t("المعارف المستهدفة"), type: "textarea", rows: 2 },
+    { name: "behaviors_targeted", label: t("السلوكيات المستهدفة"), type: "textarea", rows: 2 },
+    { name: "prerequisites", label: t("المتطلبات السابقة"), type: "textarea", rows: 2 },
+    { name: "trainer_role", label: t("دور المدرب"), type: "textarea", rows: 2 },
+    { name: "trainee_role", label: t("دور المتدرب"), type: "textarea", rows: 2 },
   ] },
-  { title: "الأدلة والمراجع", fields: [
-    { name: "has_trainer_guide", label: "يوجد دليل للمدرب", type: "bool" },
-    { name: "has_trainee_guide", label: "يوجد دليل للمتدرب", type: "bool" },
-    { name: "has_approved_reference", label: "يوجد مرجع معتمد", type: "bool" },
-    { name: "has_sop", label: "يوجد إجراء عمل قياسي", type: "bool" },
-    { name: "training_notes", label: "ملاحظات تدريبية", type: "textarea" },
+  { title: t("الأدلة والمراجع"), fields: [
+    { name: "has_trainer_guide", label: t("يوجد دليل للمدرب"), type: "bool" },
+    { name: "has_trainee_guide", label: t("يوجد دليل للمتدرب"), type: "bool" },
+    { name: "has_approved_reference", label: t("يوجد مرجع معتمد"), type: "bool" },
+    { name: "has_sop", label: t("يوجد إجراء عمل قياسي"), type: "bool" },
+    { name: "training_notes", label: t("ملاحظات تدريبية"), type: "textarea" },
   ] },
 ];
 export const TRAINING_LISTS = [
-  { name: "objectives", title: "الأهداف التدريبية", addLabel: "إضافة هدف", fields: [
-    { name: "objective_text", label: "الهدف", max: 2000, cls: "col-md-8" },
-    { name: "is_measurable", label: "قابل للقياس", type: "bool", cls: "col-md-3" }] },
-  { name: "skills", title: "المهارات المستهدفة", addLabel: "إضافة مهارة", fields: [
-    { name: "skill_id", label: "من القائمة", type: "ref", ref: "skill" },
-    { name: "skill_text", label: "أو نص حر" }] },
-  { name: "courses", title: "الدورات المرتبطة", addLabel: "إضافة دورة", fields: [
-    { name: "course_id", label: "من القائمة", type: "ref", ref: "course" },
-    { name: "course_text", label: "أو نص حر" }] },
+  { name: "objectives", title: t("الأهداف التدريبية"), addLabel: t("إضافة هدف"), fields: [
+    { name: "objective_text", label: t("الهدف"), max: 2000, cls: "col-md-8" },
+    { name: "is_measurable", label: t("قابل للقياس"), type: "bool", cls: "col-md-3" }] },
+  { name: "skills", title: t("المهارات المستهدفة"), addLabel: t("إضافة مهارة"), fields: [
+    { name: "skill_id", label: t("من القائمة"), type: "ref", ref: "skill" },
+    { name: "skill_text", label: t("أو نص حر") }] },
+  { name: "courses", title: t("الدورات المرتبطة"), addLabel: t("إضافة دورة"), fields: [
+    { name: "course_id", label: t("من القائمة"), type: "ref", ref: "course" },
+    { name: "course_text", label: t("أو نص حر") }] },
 ];
 
 export const DESIGN = [
-  { title: "وثائق التصميم", fields: [
-    { name: "has_id_document", label: "توجد وثيقة تصميم تعليمي", type: "bool" },
-    { name: "has_tna_document", label: "توجد وثيقة تحليل احتياج", type: "bool" },
-    { name: "has_measurable_objectives", label: "الأهداف قابلة للقياس", type: "bool" },
-    { name: "has_storyboard", label: "توجد لوحة قصصية (Storyboard)", type: "bool" },
+  { title: t("وثائق التصميم"), fields: [
+    { name: "has_id_document", label: t("توجد وثيقة تصميم تعليمي"), type: "bool" },
+    { name: "has_tna_document", label: t("توجد وثيقة تحليل احتياج"), type: "bool" },
+    { name: "has_measurable_objectives", label: t("الأهداف قابلة للقياس"), type: "bool" },
+    { name: "has_storyboard", label: t("توجد لوحة قصصية (Storyboard)"), type: "bool" },
   ] },
-  { title: "المشاهد والتفاعل", fields: [
-    { name: "scenes_count", label: "عدد المشاهد", type: "int" },
-    { name: "interactivity_level", label: "مستوى التفاعل", type: "enum", options: [["low", "منخفض"], ["medium", "متوسط"], ["high", "مرتفع"]] },
-    { name: "interaction_types", label: "أنواع التفاعل", max: 500 },
-    { name: "scenes_description", label: "وصف المشاهد", type: "textarea" },
-    { name: "has_decision_points", label: "نقاط اتخاذ قرار", type: "bool" },
-    { name: "has_multiple_paths", label: "مسارات متعددة", type: "bool" },
-    { name: "has_feedback", label: "تغذية راجعة", type: "bool" },
-    { name: "has_scoring", label: "نظام نقاط أو تقييم", type: "bool" },
-    { name: "has_difficulty_levels", label: "مستويات صعوبة", type: "bool" },
-    { name: "allows_retry", label: "إمكانية الإعادة", type: "bool" },
-    { name: "has_success_criteria", label: "معايير نجاح واضحة", type: "bool" },
+  { title: t("المشاهد والتفاعل"), fields: [
+    { name: "scenes_count", label: t("عدد المشاهد"), type: "int" },
+    { name: "interactivity_level", label: t("مستوى التفاعل"), type: "enum", options: [["low", t("منخفض")], ["medium", t("متوسط")], ["high", t("مرتفع")]] },
+    { name: "interaction_types", label: t("أنواع التفاعل"), max: 500 },
+    { name: "scenes_description", label: t("وصف المشاهد"), type: "textarea" },
+    { name: "has_decision_points", label: t("نقاط اتخاذ قرار"), type: "bool" },
+    { name: "has_multiple_paths", label: t("مسارات متعددة"), type: "bool" },
+    { name: "has_feedback", label: t("تغذية راجعة"), type: "bool" },
+    { name: "has_scoring", label: t("نظام نقاط أو تقييم"), type: "bool" },
+    { name: "has_difficulty_levels", label: t("مستويات صعوبة"), type: "bool" },
+    { name: "allows_retry", label: t("إمكانية الإعادة"), type: "bool" },
+    { name: "has_success_criteria", label: t("معايير نجاح واضحة"), type: "bool" },
   ] },
-  { title: "تجربة المستخدم", fields: [
-    { name: "users_participated", label: "شارك المستخدمون في التصميم", type: "bool" },
-    { name: "ux_tests_done", label: "أجريت اختبارات تجربة المستخدم", type: "bool" },
-    { name: "has_improvement_loop", label: "توجد آلية تحسين مستمر", type: "bool" },
-    { name: "design_notes", label: "ملاحظات التصميم", type: "textarea" },
+  { title: t("تجربة المستخدم"), fields: [
+    { name: "users_participated", label: t("شارك المستخدمون في التصميم"), type: "bool" },
+    { name: "ux_tests_done", label: t("أجريت اختبارات تجربة المستخدم"), type: "bool" },
+    { name: "has_improvement_loop", label: t("توجد آلية تحسين مستمر"), type: "bool" },
+    { name: "design_notes", label: t("ملاحظات التصميم"), type: "textarea" },
   ] },
 ];
 export const DESIGN_LISTS = [
-  { name: "scenes", title: "قائمة المشاهد", addLabel: "إضافة مشهد", fields: [
-    { name: "title", label: "عنوان المشهد", cls: "col-md-4" }, { name: "description", label: "الوصف", max: 5000 }] },
+  { name: "scenes", title: t("قائمة المشاهد"), addLabel: t("إضافة مشهد"), fields: [
+    { name: "title", label: t("عنوان المشهد"), cls: "col-md-4" }, { name: "description", label: t("الوصف"), max: 5000 }] },
 ];
 
 export const TECHNICAL = [
-  { title: "التقنية والتطوير", fields: [
-    { name: "technology_id", label: "التقنية", type: "ref", ref: "technology" },
-    { name: "engine_id", label: "محرك أو أداة التطوير", type: "ref", ref: "dev_engine" },
-    { name: "engine_version", label: "إصدار المحرك", max: 50, ltr: true },
-    { name: "programming_language", label: "لغة البرمجة", max: 100, ltr: true },
-    { name: "scenario_version", label: "إصدار السيناريو", max: 50, ltr: true },
-    { name: "supported_os", label: "أنظمة التشغيل المدعومة", max: 200 },
+  { title: t("التقنية والتطوير"), fields: [
+    { name: "technology_id", label: t("التقنية"), type: "ref", ref: "technology" },
+    { name: "engine_id", label: t("محرك أو أداة التطوير"), type: "ref", ref: "dev_engine" },
+    { name: "engine_version", label: t("إصدار المحرك"), max: 50, ltr: true },
+    { name: "programming_language", label: t("لغة البرمجة"), max: 100, ltr: true },
+    { name: "scenario_version", label: t("إصدار السيناريو"), max: 50, ltr: true },
+    { name: "supported_os", label: t("أنظمة التشغيل المدعومة"), max: 200 },
   ] },
-  { title: "الأجهزة والمواصفات", fields: [
-    { name: "headset_type", label: "نوع النظارة", max: 200 },
-    { name: "required_devices", label: "الأجهزة المطلوبة (وصف)", max: 500 },
-    { name: "devices_available", label: "عدد الأجهزة المتاحة", type: "int" },
-    { name: "min_specs", label: "الحد الأدنى للمواصفات", type: "textarea", rows: 2, max: 5000 },
-    { name: "recommended_specs", label: "المواصفات الموصى بها", type: "textarea", rows: 2, max: 5000 },
-    { name: "works_offline", label: "يعمل دون اتصال", type: "bool" },
-    { name: "needs_network", label: "يحتاج إلى شبكة", type: "bool" },
-    { name: "multi_user", label: "متعدد المستخدمين", type: "bool" },
-    { name: "supports_arabic", label: "يدعم العربية", type: "bool" },
-    { name: "supports_english", label: "يدعم الإنجليزية", type: "bool" },
+  { title: t("الأجهزة والمواصفات"), fields: [
+    { name: "headset_type", label: t("نوع النظارة"), max: 200 },
+    { name: "required_devices", label: t("الأجهزة المطلوبة (وصف)"), max: 500 },
+    { name: "devices_available", label: t("عدد الأجهزة المتاحة"), type: "int" },
+    { name: "min_specs", label: t("الحد الأدنى للمواصفات"), type: "textarea", rows: 2, max: 5000 },
+    { name: "recommended_specs", label: t("المواصفات الموصى بها"), type: "textarea", rows: 2, max: 5000 },
+    { name: "works_offline", label: t("يعمل دون اتصال"), type: "bool" },
+    { name: "needs_network", label: t("يحتاج إلى شبكة"), type: "bool" },
+    { name: "multi_user", label: t("متعدد المستخدمين"), type: "bool" },
+    { name: "supports_arabic", label: t("يدعم العربية"), type: "bool" },
+    { name: "supports_english", label: t("يدعم الإنجليزية"), type: "bool" },
   ] },
-  { title: "الملفات والتوثيق", fields: [
-    { name: "has_source_files", label: "تتوفر الملفات المصدرية", type: "bool" },
-    { name: "has_code_repository", label: "يوجد مستودع للشفرة", type: "bool" },
-    { name: "has_technical_docs", label: "يوجد توثيق فني", type: "bool" },
-    { name: "has_operation_manual", label: "يوجد دليل تشغيل", type: "bool" },
-    { name: "has_maintenance_manual", label: "يوجد دليل صيانة", type: "bool" },
-    { name: "source_location", label: "مكان حفظ الملفات المصدرية المعتمد", max: 500, wide: true,
-      hint: "لا ترفع الملفات المصدرية الكبيرة إلى النظام، سجل موقعها المعتمد فقط." },
+  { title: t("الملفات والتوثيق"), fields: [
+    { name: "has_source_files", label: t("تتوفر الملفات المصدرية"), type: "bool" },
+    { name: "has_code_repository", label: t("يوجد مستودع للشفرة"), type: "bool" },
+    { name: "has_technical_docs", label: t("يوجد توثيق فني"), type: "bool" },
+    { name: "has_operation_manual", label: t("يوجد دليل تشغيل"), type: "bool" },
+    { name: "has_maintenance_manual", label: t("يوجد دليل صيانة"), type: "bool" },
+    { name: "source_location", label: t("مكان حفظ الملفات المصدرية المعتمد"), max: 500, wide: true,
+      hint: t("لا ترفع الملفات المصدرية الكبيرة إلى النظام، سجل موقعها المعتمد فقط.") },
   ] },
-  { title: "الدعم والصيانة", fields: [
-    { name: "last_update_date", label: "تاريخ آخر تحديث", type: "date" },
-    { name: "last_test_date", label: "تاريخ آخر اختبار", type: "date" },
-    { name: "license_status", label: "حالة الترخيص", max: 200 },
-    { name: "support_status", label: "حالة الدعم الفني", max: 200 },
-    { name: "backup_status", label: "حالة النسخ الاحتياطي", max: 200 },
-    { name: "third_party_dependency", label: "يعتمد على طرف خارجي", type: "bool" },
-    { name: "internally_modifiable", label: "قابل للتعديل داخليا", type: "bool" },
-    { name: "technical_issues", label: "المشكلات الفنية", type: "textarea" },
-    { name: "technical_notes", label: "ملاحظات فنية", type: "textarea" },
+  { title: t("الدعم والصيانة"), fields: [
+    { name: "last_update_date", label: t("تاريخ آخر تحديث"), type: "date" },
+    { name: "last_test_date", label: t("تاريخ آخر اختبار"), type: "date" },
+    { name: "license_status", label: t("حالة الترخيص"), max: 200 },
+    { name: "support_status", label: t("حالة الدعم الفني"), max: 200 },
+    { name: "backup_status", label: t("حالة النسخ الاحتياطي"), max: 200 },
+    { name: "third_party_dependency", label: t("يعتمد على طرف خارجي"), type: "bool" },
+    { name: "internally_modifiable", label: t("قابل للتعديل داخليا"), type: "bool" },
+    { name: "technical_issues", label: t("المشكلات الفنية"), type: "textarea" },
+    { name: "technical_notes", label: t("ملاحظات فنية"), type: "textarea" },
   ] },
 ];
 export const TECHNICAL_LISTS = [
-  { name: "devices", title: "الأجهزة المستخدمة", addLabel: "إضافة جهاز", fields: [
-    { name: "device_id", label: "من القائمة", type: "ref", ref: "device" },
-    { name: "device_text", label: "أو نص حر" },
-    { name: "quantity", label: "العدد", type: "int", cls: "col-md-2" }] },
+  { name: "devices", title: t("الأجهزة المستخدمة"), addLabel: t("إضافة جهاز"), fields: [
+    { name: "device_id", label: t("من القائمة"), type: "ref", ref: "device" },
+    { name: "device_text", label: t("أو نص حر") },
+    { name: "quantity", label: t("العدد"), type: "int", cls: "col-md-2" }] },
 ];
 
 export const USAGE = [
-  { title: "ملف التشغيل", fields: [
-    { name: "run_locations", label: "أماكن التشغيل", max: 500, wide: true },
-    { name: "has_run_schedule", label: "يوجد جدول تشغيل", type: "bool" },
-    { name: "usage_rate_note", label: "وصف معدل الاستخدام", max: 300 },
-    { name: "low_usage_reasons", label: "أسباب ضعف الاستخدام", type: "textarea", rows: 2 },
-    { name: "stop_reasons", label: "أسباب التوقف", type: "textarea", rows: 2 },
-    { name: "operational_notes", label: "ملاحظات تشغيلية", type: "textarea", rows: 2 },
+  { title: t("ملف التشغيل"), fields: [
+    { name: "run_locations", label: t("أماكن التشغيل"), max: 500, wide: true },
+    { name: "has_run_schedule", label: t("يوجد جدول تشغيل"), type: "bool" },
+    { name: "usage_rate_note", label: t("وصف معدل الاستخدام"), max: 300 },
+    { name: "low_usage_reasons", label: t("أسباب ضعف الاستخدام"), type: "textarea", rows: 2 },
+    { name: "stop_reasons", label: t("أسباب التوقف"), type: "textarea", rows: 2 },
+    { name: "operational_notes", label: t("ملاحظات تشغيلية"), type: "textarea", rows: 2 },
   ] },
 ];
 export const USAGE_RECORD = [
   { title: "", fields: [
-    { name: "record_type", label: "نوع السجل", type: "enum", req: true, options: [["monthly", "إحصائية شهرية"], ["session", "جلسة تدريبية"]] },
-    { name: "period_start", label: "بداية الفترة أو تاريخ الجلسة", type: "date", req: true },
-    { name: "period_end", label: "نهاية الفترة", type: "date" },
-    { name: "runs_count", label: "عدد مرات التشغيل", type: "int" },
-    { name: "sessions_count", label: "عدد الجلسات", type: "int" },
-    { name: "trainees_count", label: "عدد المتدربين", type: "int" },
-    { name: "trainers_count", label: "عدد المدربين", type: "int" },
-    { name: "training_hours", label: "الساعات التدريبية", type: "dec" },
-    { name: "courses_count", label: "عدد الدورات", type: "int" },
-    { name: "location", label: "مكان التشغيل", max: 200 },
-    { name: "notes", label: "ملاحظات", type: "textarea", rows: 2, max: 5000 },
+    { name: "record_type", label: t("نوع السجل"), type: "enum", req: true, options: [["monthly", t("إحصائية شهرية")], ["session", t("جلسة تدريبية")]] },
+    { name: "period_start", label: t("بداية الفترة أو تاريخ الجلسة"), type: "date", req: true },
+    { name: "period_end", label: t("نهاية الفترة"), type: "date" },
+    { name: "runs_count", label: t("عدد مرات التشغيل"), type: "int" },
+    { name: "sessions_count", label: t("عدد الجلسات"), type: "int" },
+    { name: "trainees_count", label: t("عدد المتدربين"), type: "int" },
+    { name: "trainers_count", label: t("عدد المدربين"), type: "int" },
+    { name: "training_hours", label: t("الساعات التدريبية"), type: "dec" },
+    { name: "courses_count", label: t("عدد الدورات"), type: "int" },
+    { name: "location", label: t("مكان التشغيل"), max: 200 },
+    { name: "notes", label: t("ملاحظات"), type: "textarea", rows: 2, max: 5000 },
   ] },
 ];
 
 export const RESULTS = [
-  { title: "أدوات التقييم", fields: [
-    { name: "has_assessment", label: "يوجد تقييم للمتدربين", type: "bool" },
-    { name: "has_pre_test", label: "يوجد اختبار قبلي", type: "bool" },
-    { name: "has_post_test", label: "يوجد اختبار بعدي", type: "bool" },
-    { name: "has_transfer_measure", label: "يقاس انتقال أثر التدريب", type: "bool" },
-    { name: "assessment_tool_type", label: "نوع أداة التقييم", max: 200 },
-    { name: "assessed_count", label: "عدد المتدربين الذين تم تقييمهم", type: "int" },
+  { title: t("أدوات التقييم"), fields: [
+    { name: "has_assessment", label: t("يوجد تقييم للمتدربين"), type: "bool" },
+    { name: "has_pre_test", label: t("يوجد اختبار قبلي"), type: "bool" },
+    { name: "has_post_test", label: t("يوجد اختبار بعدي"), type: "bool" },
+    { name: "has_transfer_measure", label: t("يقاس انتقال أثر التدريب"), type: "bool" },
+    { name: "assessment_tool_type", label: t("نوع أداة التقييم"), max: 200 },
+    { name: "assessed_count", label: t("عدد المتدربين الذين تم تقييمهم"), type: "int" },
   ] },
-  { title: "النتائج المقاسة (%)", fields: [
-    { name: "pre_test_avg", label: "متوسط الاختبار القبلي", type: "dec", maxv: 100 },
-    { name: "post_test_avg", label: "متوسط الاختبار البعدي", type: "dec", maxv: 100 },
-    { name: "pass_rate", label: "نسبة النجاح", type: "dec", maxv: 100 },
-    { name: "objectives_rate", label: "نسبة تحقق الأهداف", type: "dec", maxv: 100 },
-    { name: "trainee_satisfaction", label: "رضا المتدربين", type: "dec", maxv: 100 },
-    { name: "trainer_satisfaction", label: "رضا المدربين", type: "dec", maxv: 100 },
-    { name: "beneficiary_satisfaction", label: "رضا الجهة المستفيدة", type: "dec", maxv: 100 },
+  { title: t("النتائج المقاسة (%)"), fields: [
+    { name: "pre_test_avg", label: t("متوسط الاختبار القبلي"), type: "dec", maxv: 100 },
+    { name: "post_test_avg", label: t("متوسط الاختبار البعدي"), type: "dec", maxv: 100 },
+    { name: "pass_rate", label: t("نسبة النجاح"), type: "dec", maxv: 100 },
+    { name: "objectives_rate", label: t("نسبة تحقق الأهداف"), type: "dec", maxv: 100 },
+    { name: "trainee_satisfaction", label: t("رضا المتدربين"), type: "dec", maxv: 100 },
+    { name: "trainer_satisfaction", label: t("رضا المدربين"), type: "dec", maxv: 100 },
+    { name: "beneficiary_satisfaction", label: t("رضا الجهة المستفيدة"), type: "dec", maxv: 100 },
   ] },
-  { title: "مصدر البيانات والأدلة", fields: [
-    { name: "data_source", label: "مصدر البيانات", max: 300, hint: "إلزامي عند إدخال أي نتيجة مقاسة" },
-    { name: "measurement_period", label: "فترة القياس", max: 100 },
-    { name: "sample_size", label: "حجم العينة", type: "int" },
-    { name: "measurement_date", label: "تاريخ القياس", type: "date" },
-    { name: "field_results", label: "النتائج الميدانية", type: "textarea", rows: 2 },
-    { name: "evidence", label: "الأدلة الداعمة", type: "textarea", rows: 2 },
-    { name: "results_notes", label: "ملاحظات", type: "textarea", rows: 2 },
+  { title: t("مصدر البيانات والأدلة"), fields: [
+    { name: "data_source", label: t("مصدر البيانات"), max: 300, hint: t("إلزامي عند إدخال أي نتيجة مقاسة") },
+    { name: "measurement_period", label: t("فترة القياس"), max: 100 },
+    { name: "sample_size", label: t("حجم العينة"), type: "int" },
+    { name: "measurement_date", label: t("تاريخ القياس"), type: "date" },
+    { name: "field_results", label: t("النتائج الميدانية"), type: "textarea", rows: 2 },
+    { name: "evidence", label: t("الأدلة الداعمة"), type: "textarea", rows: 2 },
+    { name: "results_notes", label: t("ملاحظات"), type: "textarea", rows: 2 },
   ] },
 ];
-export const IMPACT_KIND = { output: "مخرج", outcome: "نتيجة", impact: "أثر" };
+export const IMPACT_KIND = { output: t("مخرج"), outcome: t("نتيجة"), impact: t("أثر") };
 export const IMPACT_AREA = {
-  operational: "تشغيلي", institutional: "مؤسسي", strategic: "استراتيجي",
-  financial_saving: "وفر مالي", time_saving: "وفر في الوقت", other: "أخرى",
+  operational: t("تشغيلي"), institutional: t("مؤسسي"), strategic: t("استراتيجي"),
+  financial_saving: t("وفر مالي"), time_saving: t("وفر في الوقت"), other: t("أخرى"),
 };
 export const IMPACT = [
   { title: "", fields: [
-    { name: "record_kind", label: "النوع", type: "enum", req: true, options: Object.entries(IMPACT_KIND) },
-    { name: "impact_area", label: "المجال", type: "enum", req: true, options: Object.entries(IMPACT_AREA) },
-    { name: "value_amount", label: "القيمة", type: "dec", min: -1e12 },
-    { name: "value_unit", label: "وحدة القيمة", max: 50 },
-    { name: "description", label: "الوصف", type: "textarea", req: true, rows: 2, max: 5000 },
-    { name: "evidence", label: "الدليل", type: "textarea", req: true, rows: 2, max: 5000, hint: "لا يقبل تسجيل أي أثر دون دليل." },
-    { name: "data_source", label: "مصدر البيانات", max: 300 },
-    { name: "measurement_period", label: "فترة القياس", max: 100 },
-    { name: "sample_size", label: "حجم العينة", type: "int" },
-    { name: "measurement_date", label: "تاريخ القياس", type: "date" },
-    { name: "notes", label: "ملاحظات", type: "textarea", rows: 2, max: 5000 },
+    { name: "record_kind", label: t("النوع"), type: "enum", req: true, options: Object.entries(IMPACT_KIND) },
+    { name: "impact_area", label: t("المجال"), type: "enum", req: true, options: Object.entries(IMPACT_AREA) },
+    { name: "value_amount", label: t("القيمة"), type: "dec", min: -1e12 },
+    { name: "value_unit", label: t("وحدة القيمة"), max: 50 },
+    { name: "description", label: t("الوصف"), type: "textarea", req: true, rows: 2, max: 5000 },
+    { name: "evidence", label: t("الدليل"), type: "textarea", req: true, rows: 2, max: 5000, hint: t("لا يقبل تسجيل أي أثر دون دليل.") },
+    { name: "data_source", label: t("مصدر البيانات"), max: 300 },
+    { name: "measurement_period", label: t("فترة القياس"), max: 100 },
+    { name: "sample_size", label: t("حجم العينة"), type: "int" },
+    { name: "measurement_date", label: t("تاريخ القياس"), type: "date" },
+    { name: "notes", label: t("ملاحظات"), type: "textarea", rows: 2, max: 5000 },
   ] },
 ];
 
 export const TABS = [
-  { id: "basic", label: "البيانات الأساسية", icon: "file-text", groups: BASIC },
-  { id: "administrative", label: "البيانات الإدارية", icon: "building-2", groups: ADMIN },
-  { id: "training", label: "البيانات التدريبية", icon: "graduation-cap", groups: TRAINING, lists: TRAINING_LISTS },
-  { id: "design", label: "التصميم والمحتوى", icon: "pen-tool", groups: DESIGN, lists: DESIGN_LISTS },
-  { id: "technical", label: "البيانات الفنية", icon: "cpu", groups: TECHNICAL, lists: TECHNICAL_LISTS },
-  { id: "usage", label: "الاستخدام والتشغيل", icon: "activity", groups: USAGE },
-  { id: "results", label: "النتائج والأثر", icon: "award", groups: RESULTS },
-  { id: "evaluation", label: "تقييم الوضع الراهن", icon: "gauge", lazy: true },
-  { id: "improvements", label: "الفجوات وفرص التحسين", icon: "trending-up", lazy: true },
-  { id: "attachments", label: "المرفقات", icon: "paperclip" },
-  { id: "review", label: "الاكتمال والمراجعة", icon: "badge-check", special: true },
+  { id: "basic", label: t("البيانات الأساسية"), icon: "file-text", groups: BASIC },
+  { id: "administrative", label: t("البيانات الإدارية"), icon: "building-2", groups: ADMIN },
+  { id: "training", label: t("البيانات التدريبية"), icon: "graduation-cap", groups: TRAINING, lists: TRAINING_LISTS },
+  { id: "design", label: t("التصميم والمحتوى"), icon: "pen-tool", groups: DESIGN, lists: DESIGN_LISTS },
+  { id: "technical", label: t("البيانات الفنية"), icon: "cpu", groups: TECHNICAL, lists: TECHNICAL_LISTS },
+  { id: "usage", label: t("الاستخدام والتشغيل"), icon: "activity", groups: USAGE },
+  { id: "results", label: t("النتائج والأثر"), icon: "award", groups: RESULTS },
+  { id: "evaluation", label: t("تقييم الوضع الراهن"), icon: "gauge", lazy: true },
+  { id: "improvements", label: t("الفجوات وفرص التحسين"), icon: "trending-up", lazy: true },
+  { id: "attachments", label: t("المرفقات"), icon: "paperclip" },
+  { id: "review", label: t("الاكتمال والمراجعة"), icon: "badge-check", special: true },
 ];

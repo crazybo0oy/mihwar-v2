@@ -1,29 +1,30 @@
+import { t, tn } from "./i18n.js";
 // Declarative form builder used by the scenario card: render fields, collect values, show errors.
 // Field: { name, label, type, ref?, level?, options?, req?, wide?, hint?, min?, max?, step? }
 // type: text | textarea | date | int | dec | bool | ref | dept | enum
 import { esc } from "./ui.js";
 
-export const BOOL_OPTS = [["", "غير محدد"], ["true", "نعم"], ["false", "لا"]];
+export const BOOL_OPTS = [["", t("غير محدد")], ["true", t("نعم")], ["false", t("لا")]];
 
 function optionList(f, value, lookups) {
   const v = value === null || value === undefined ? "" : String(value);
   let opts = [];
   if (f.type === "ref") {
-    opts = (lookups.options[f.ref] || []).map((o) => [o.id, o.name_ar, o.parent_id]);
+    opts = (lookups.options[f.ref] || []).map((o) => [o.id, tn(o), o.parent_id]);
     if (v && !opts.some((o) => o[0] === v)) {
       const r = lookups.refs[v];
-      opts.push([v, r ? `${r.name_ar} (غير فعال)` : "قيمة غير متاحة", null]);
+      opts.push([v, r ? `${tn(r)} ${t("(غير فعال)")}` : t("قيمة غير متاحة"), null]);
     }
   } else if (f.type === "dept") {
-    opts = lookups.departments.filter((d) => d.level_code === f.level).map((d) => [d.id, d.name_ar, d.parent_id]);
+    opts = lookups.departments.filter((d) => d.level_code === f.level).map((d) => [d.id, tn(d), d.parent_id]);
     if (v && !opts.some((o) => o[0] === v)) {
       const r = lookups.deptLabels[v];
-      opts.push([v, r ? `${r.name_ar} (غير فعال)` : "قيمة غير متاحة", null]);
+      opts.push([v, r ? `${tn(r)} ${t("(غير فعال)")}` : t("قيمة غير متاحة"), null]);
     }
   } else if (f.type === "enum") {
     opts = f.options;
   }
-  const first = f.type === "bool" ? "" : '<option value="">— اختر —</option>';
+  const first = f.type === "bool" ? "" : `<option value="">${t("— اختر —")}</option>`;
   const list = f.type === "bool" ? BOOL_OPTS : opts;
   return first + list.map(([id, label, parent]) =>
     `<option value="${esc(id)}" ${parent ? `data-parent="${esc(parent)}"` : ""} ${String(id) === v ? "selected" : ""}>${esc(label)}</option>`).join("");
@@ -58,14 +59,14 @@ export function fieldHtml(f, value, lookups, { prefix = "", readonly = false } =
   }
   const col = f.type === "textarea" || f.wide ? "col-12" : f.type === "bool" ? "col-sm-6 col-lg-3" : "col-md-6 col-lg-4";
   return `<div class="${col} mh-field" data-field="${f.name}">
-    <label class="form-label" for="${id}">${esc(f.label)}${f.req ? ' <span class="text-danger" aria-hidden="true">*</span>' : ""}</label>
+    <label class="form-label" for="${id}">${esc(t(f.label))}${f.req ? ' <span class="text-danger" aria-hidden="true">*</span>' : ""}</label>
     ${control}${f.hint ? `<div class="form-text">${esc(f.hint)}</div>` : ""}
     <div class="invalid-feedback"></div></div>`;
 }
 
 export function groupsHtml(groups, data, lookups, opts) {
   return groups.map((g) => `
-    <fieldset class="mh-fieldset"><legend>${esc(g.title)}</legend>
+    <fieldset class="mh-fieldset"><legend>${esc(t(g.title))}</legend>
       <div class="row g-3">${g.fields.map((f) => fieldHtml(f, data[f.name], lookups, opts)).join("")}</div>
     </fieldset>`).join("");
 }
@@ -89,9 +90,9 @@ export function collect(root, groups) {
 // ---- repeating child lists (objectives, skills, scenes, devices...) ----
 export function listHtml(list, items, lookups, readonly) {
   const rows = (items || []).map((it, i) => listRow(list, it, lookups, readonly, i)).join("");
-  return `<fieldset class="mh-fieldset" data-list="${list.name}"><legend>${esc(list.title)}</legend>
+  return `<fieldset class="mh-fieldset" data-list="${list.name}"><legend>${esc(t(list.title))}</legend>
     <div class="mh-list-rows">${rows}</div>
-    <div class="mh-list-empty text-muted small ${items && items.length ? "mh-hidden" : ""}">لم تتم إضافة عناصر.</div>
+    <div class="mh-list-empty text-muted small ${items && items.length ? "mh-hidden" : ""}">${t("لم تتم إضافة عناصر.")}</div>
     ${readonly ? "" : `<button type="button" class="btn btn-sm btn-outline-primary mt-2" data-add="${list.name}"><i data-lucide="plus"></i> ${esc(list.addLabel)}</button>`}
   </fieldset>`;
 }
@@ -104,7 +105,7 @@ export function listRow(list, item, lookups, readonly) {
     return html.replace(/class="col-[^"]*/, `class="col ${f.cls || ""}`);
   }).join("");
   return `<div class="row g-2 align-items-end mh-list-row">${cells}
-    ${readonly ? "" : `<div class="col-auto"><button type="button" class="btn btn-sm btn-outline-danger" data-remove aria-label="حذف العنصر"><i data-lucide="trash-2"></i></button></div>`}
+    ${readonly ? "" : `<div class="col-auto"><button type="button" class="btn btn-sm btn-outline-danger" data-remove aria-label="${t("حذف العنصر")}"><i data-lucide="trash-2"></i></button></div>`}
   </div>`;
 }
 

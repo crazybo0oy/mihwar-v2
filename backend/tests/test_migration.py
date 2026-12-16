@@ -59,4 +59,8 @@ def test_export_then_load_into_empty_database_round_trip(admin, db, new_client):
     b_users = before["data/users.csv"].decode("utf-8-sig").splitlines()
     a_users = after["data/users.csv"].decode("utf-8-sig").splitlines()
     assert len(a_users) == len(b_users) and a_users[0] == b_users[0]
-    assert after["data/audit_logs.csv"].startswith(before["data/audit_logs.csv"][:200])
+    # rows are exported in primary-key (random UUID) order, so the new session's entries can land
+    # anywhere: every earlier audit row must still be there, unchanged
+    b_audit = before["data/audit_logs.csv"].decode("utf-8-sig").splitlines()
+    a_audit = set(after["data/audit_logs.csv"].decode("utf-8-sig").splitlines())
+    assert b_audit[0] in a_audit and all(line in a_audit for line in b_audit)

@@ -1,6 +1,8 @@
 from datetime import datetime
 from uuid import UUID
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -17,6 +19,11 @@ class ChangePasswordIn(BaseModel):
 class RoleBrief(BaseModel):
     code: str
     name_ar: str
+    name_en: str | None = None
+
+
+class LanguageIn(BaseModel):
+    language: Literal["ar", "en"]
 
 
 class MeOut(BaseModel):
@@ -32,3 +39,4 @@ class MeOut(BaseModel):
     last_login_at: datetime | None
     session_idle_minutes: int
     csrf_token: str
+    preferred_language: str = "ar"

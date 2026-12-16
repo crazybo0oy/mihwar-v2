@@ -2,7 +2,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, String, Text, Uuid
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import AuditMixin, Base, UUIDPrimaryKey, utcnow
@@ -10,6 +10,7 @@ from app.models.base import AuditMixin, Base, UUIDPrimaryKey, utcnow
 
 class User(UUIDPrimaryKey, AuditMixin, Base):
     __tablename__ = "users"
+    __table_args__ = (CheckConstraint("preferred_language IN ('ar','en')", name="lang"),)
 
     username: Mapped[str] = mapped_column(String(60), unique=True, nullable=False)  # stored lower-case
     full_name: Mapped[str] = mapped_column(String(150), nullable=False)
@@ -20,6 +21,7 @@ class User(UUIDPrimaryKey, AuditMixin, Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     must_change_password: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    preferred_language: Mapped[str] = mapped_column(String(2), nullable=False, default="ar", server_default="ar")
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

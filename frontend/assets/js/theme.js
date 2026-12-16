@@ -1,3 +1,4 @@
+import { t } from "./i18n.js";
 // Applies the administrator's UI customisation (colours, font, logo, menu names) from /api/ui-config.
 // Only CSSOM setProperty is used (no inline <style>), so the strict CSP stays intact.
 import { api } from "./api.js";
@@ -33,11 +34,11 @@ export function applyTheme(cfg) {
     if (cfg.has_logo) {
       const img = document.createElement("img");
       img.src = "/api/branding/logo?v=" + Date.now();
-      img.alt = "الشعار المعتمد";
+      img.alt = t("الشعار المعتمد");
       mark.replaceChildren(img);
       mark.classList.add("has-logo");
     } else {
-      mark.textContent = "م";
+      mark.textContent = t("م");
       mark.classList.remove("has-logo");
     }
   });

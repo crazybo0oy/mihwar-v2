@@ -58,7 +58,7 @@
 | `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
 | `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
 
-قيود CHECK: priority IN ('urgent','high','medium','low'); status IN ('new','in_progress','submitted','returned','completed','cancelled')
+قيود CHECK: status IN ('new','in_progress','submitted','returned','completed','cancelled'); priority IN ('urgent','high','medium','low')
 
 ## `attachments` – المرفقات (الملفات خارج مجلد الويب وتنزل عبر API فقط)
 
@@ -285,7 +285,7 @@
 | `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
 | `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
 
-قيود CHECK: kpi_type IN ('process','output','quality','outcome'); frequency IN ('monthly','quarterly','semiannual','annual'); unit IN ('percent','days','count'); direction IN ('higher','lower')
+قيود CHECK: kpi_type IN ('process','output','quality','outcome'); direction IN ('higher','lower'); frequency IN ('monthly','quarterly','semiannual','annual'); unit IN ('percent','days','count')
 
 ## `kpi_records` – قياسات المؤشرات المحفوظة لكل فترة: البسط والمقام والنتيجة والمستهدف ونسبة التحقيق
 
@@ -822,7 +822,7 @@
 | `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
 | `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
 
-قيود CHECK: period_end >= period_start; record_type IN ('monthly','session')
+قيود CHECK: record_type IN ('monthly','session'); period_end >= period_start
 
 ## `scenarios` – السيناريوهات: البيانات الأساسية (التبويب 1)
 
@@ -918,6 +918,7 @@
 | `password_hash` | VARCHAR(255) | نعم |  |  | تجزئة Argon2id لكلمة المرور (لا تعرض أبدا) |
 | `password_changed_at` | TIMESTAMP WITH TIME ZONE | لا |  |  |  |
 | `must_change_password` | BOOLEAN | نعم |  |  | إلزام بتغيير كلمة المرور عند الدخول |
+| `preferred_language` | VARCHAR(2) | نعم |  |  | لغة الواجهة المفضلة: ar أو en (الافتراضي ar) |
 | `is_active` | BOOLEAN | نعم |  |  |  |
 | `is_demo` | BOOLEAN | نعم |  |  | علامة البيانات التجريبية |
 | `last_login_at` | TIMESTAMP WITH TIME ZONE | لا |  |  |  |
@@ -931,6 +932,8 @@
 | `created_by` | UUID | لا |  | users.id | منشئ السجل |
 | `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
 | `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
+
+قيود CHECK: preferred_language IN ('ar','en')
 
 ## `workflow_history` – سجل مسار العمل: إرسال، إعادة، رفع للاعتماد، اعتماد، إعادة فتح مع الملاحظة ونسبة الاكتمال
 
