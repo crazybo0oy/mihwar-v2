@@ -1,80 +1,189 @@
+// Executive dashboard (section 6): 12 cards, 10 charts, 7 filters. Every figure comes from /api/dashboard,
+// which computes it from the database on each request; the page refreshes itself every minute and when
+// the tab becomes visible again. In demo display mode the server returns the manual demo values instead,
+// and a clear warning banner is shown.
 import { api } from "../assets/js/api.js";
-import { esc, fmtDateTime, icons } from "../assets/js/ui.js";
-import { statCard } from "../components/stat-card.js";
+import { esc, fmtNumber, icons } from "../assets/js/ui.js";
 
-let chart = null;
+const charts = [];
+let timer = null;
+let onVisible = null;
+let state = {};
+const KEY = "mh-dash-filters";
+
+function clearCharts() { charts.splice(0).forEach((c) => c.destroy()); }
 
 export function destroy() {
-  if (chart) { chart.destroy(); chart = null; }
+  clearCharts();
+  if (timer) { clearInterval(timer); timer = null; }
+  if (onVisible) { document.removeEventListener("visibilitychange", onVisible); onVisible = null; }
 }
 
-export async function render(el, { ctx }) {
-  const status = await api("/system/status");
-  const roles = ctx.has("users.view", "users.manage") ? await api("/roles") : null;
-  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dubai", hour: "numeric", hour12: false }).format(new Date()));
-  const greet = hour < 12 ? "صباح الخير" : "مساء الخير";
+function palette() {
+  const css = getComputedStyle(document.documentElement);
+  const v = (n, d) => css.getPropertyValue(n).trim() || d;
+  return [v("--mh-blue", "#153550"), v("--mh-gold", "#BFA16A"), v("--mh-red", "#802D40"), "#3E7CB1", "#6C8EAD",
+    "#8FA998", "#C9B37E", "#5B5F97", "#A3485A", "#2E5E4E", "#9AA5B1", "#D8C9A3"];
+}
 
-  el.innerHTML = `
-    <div class="mh-page-head">
-      <div><h1>لوحة المعلومات</h1><p>${greet}، ${esc(ctx.me.full_name)}. آخر تحديث: ${fmtDateTime(status.server_time)} (توقيت الإمارات)</p></div>
-    </div>
+const FONT = () => ({ family: getComputedStyle(document.documentElement).getPropertyValue("--mh-font").trim() || "IBM Plex Sans Arabic" });
 
-    <div class="alert alert-light border d-flex gap-2 align-items-start" role="note">
-      <i data-lucide="info" class="text-primary flex-shrink-0"></i>
-      <div class="small">تعرض هذه اللوحة في المرحلة الأولى مؤشرات تشغيل النظام الفعلية. بطاقات السيناريوهات ورسومها البيانية تضاف بعد تطوير سجل السيناريوهات، وتحتسب من قاعدة البيانات مباشرة دون أي قيم ثابتة.</div>
-    </div>
+function cardValue(key, c) {
+  if (!c || c.value === null || c.value === undefined) return "غير متوفر";
+  return c.unit === "percent" || key === "inventory_pct" ? `${fmtNumber(c.value)}٪` : fmtNumber(c.value);
+}
 
-    <h2 class="h6 text-muted mb-2">حالة النظام</h2>
-    <div class="row g-3 mb-4">
-      <div class="col-sm-6 col-xl-3">${statCard({ label: "المستخدمون الفعالون", value: status.users_active, icon: "users", hint: `من أصل ${status.users_total} مستخدم` })}</div>
-      <div class="col-sm-6 col-xl-3">${statCard({ label: "الجلسات النشطة الآن", value: status.active_sessions, icon: "monitor-check" })}</div>
-      <div class="col-sm-6 col-xl-3">${statCard({ label: "عمليات الدخول خلال 7 أيام", value: status.logins_last_7_days, icon: "log-in" })}</div>
-      <div class="col-sm-6 col-xl-3">${statCard({ label: "محاولات دخول فاشلة خلال 7 أيام", value: status.failed_logins_last_7_days, icon: "shield-alert", alert: status.failed_logins_last_7_days > 0 })}</div>
-    </div>
-
-    <div class="row g-3">
-      <div class="col-lg-7">
-        <div class="mh-card h-100">
-          <div class="mh-card-head"><h2>توزيع المستخدمين حسب الدور</h2></div>
-          <div class="mh-card-body">${roles ? '<div class="mh-chart-box"><canvas id="mh-roles-chart" aria-label="رسم بياني لتوزيع المستخدمين حسب الدور" role="img"></canvas></div>' : '<p class="text-muted mb-0">يتطلب عرض هذا الرسم صلاحية الاطلاع على المستخدمين.</p>'}</div>
-        </div>
-      </div>
-      <div class="col-lg-5">
-        <div class="mh-card h-100">
-          <div class="mh-card-head"><h2>معلومات التشغيل</h2></div>
-          <div class="mh-card-body">
-            <table class="table table-sm mb-0 small"><tbody>
-              <tr><th class="fw-normal text-muted w-50">إصدار النظام</th><td>${esc(status.version)}</td></tr>
-              <tr><th class="fw-normal text-muted w-50">بيئة التشغيل</th><td>${esc({ development: "تطوير", production: "إنتاج", test: "اختبار" }[status.environment] || status.environment)}</td></tr>
-              <tr><th class="fw-normal text-muted w-50">قاعدة البيانات</th><td>${(status.database_ok ? '<span class="mh-badge ok">متصلة</span>' : '<span class="mh-badge danger">غير متصلة</span>') + " PostgreSQL " + esc(status.database_version || "")}</td></tr>
-              <tr><th class="fw-normal text-muted w-50">إصدار مخطط البيانات</th><td>${esc(status.migration_revision || "غير متوفر")}</td></tr>
-              <tr><th class="fw-normal text-muted w-50">عدد الأدوار</th><td>${status.roles_total}</td></tr>
-              <tr><th class="fw-normal text-muted w-50">سجلات التدقيق</th><td>${status.audit_entries_total}</td></tr>
-              <tr><th class="fw-normal text-muted w-50">المنطقة الزمنية للعرض</th><td>${esc(status.display_timezone)}</td></tr>
-            </tbody></table>
+function filterBar(o) {
+  const sel = (name, label, items) => `
+    <div class="col-sm-6 col-lg-3 col-xxl">
+      <label class="form-label small mb-1" for="df-${name}">${label}</label>
+      <select class="form-select form-select-sm" id="df-${name}" name="${name}">
+        <option value="">الكل</option>
+        ${items.map((i) => `<option value="${esc(i.id)}" ${String(state[name] || "") === String(i.id) ? "selected" : ""}>${esc(i.name)}${i.active === false ? " (معطل)" : ""}</option>`).join("")}
+      </select>
+    </div>`;
+  return `
+    <form class="mh-card mb-3" id="dash-filters" aria-label="فلاتر لوحة المعلومات">
+      <div class="mh-card-body">
+        <div class="row g-2 align-items-end">
+          <div class="col-sm-6 col-lg-3 col-xxl">
+            <label class="form-label small mb-1" for="df-date_from">الفترة: من</label>
+            <input type="date" class="form-control form-control-sm" id="df-date_from" name="date_from" value="${esc(state.date_from || "")}">
+          </div>
+          <div class="col-sm-6 col-lg-3 col-xxl">
+            <label class="form-label small mb-1" for="df-date_to">إلى</label>
+            <input type="date" class="form-control form-control-sm" id="df-date_to" name="date_to" value="${esc(state.date_to || "")}">
+          </div>
+          ${sel("beneficiary_id", "الجهة المستفيدة", o.beneficiaries)}
+          ${sel("category_id", "نوع السيناريو", o.categories)}
+          ${sel("status_id", "حالة السيناريو", o.statuses)}
+          ${o.assignees.length ? sel("assignee_id", "الموظف المسؤول", o.assignees) : ""}
+          ${sel("technology_id", "تقنية التطوير", o.technologies)}
+          ${sel("priority_id", "أولوية التطوير", o.priorities)}
+          <div class="col-auto">
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="df-clear"><i data-lucide="x"></i> مسح الفلاتر</button>
           </div>
         </div>
       </div>
-    </div>`;
-  icons(el);
+    </form>`;
+}
 
-  if (roles && window.Chart) {
-    const css = getComputedStyle(document.documentElement);
-    chart = new window.Chart(el.querySelector("#mh-roles-chart"), {
-      type: "bar",
-      data: {
-        labels: roles.map((r) => r.name_ar),
-        datasets: [{ label: "عدد المستخدمين", data: roles.map((r) => r.user_count),
-          backgroundColor: css.getPropertyValue("--mh-blue").trim() || "#153550", borderRadius: 6, maxBarThickness: 42 }],
+function drawChart(canvas, def, items) {
+  const colors = palette();
+  const type = def.type || "bar";
+  let data;
+  if (def.key === "staff_progress") {
+    data = { labels: items.map((i) => i.label), datasets: [
+      { label: "مكتملة", data: items.map((i) => i.completed), backgroundColor: colors[0], stack: "s" },
+      { label: "مفتوحة", data: items.map((i) => i.open), backgroundColor: colors[1], stack: "s" }] };
+  } else {
+    const multi = type === "pie" || type === "doughnut";
+    data = { labels: items.map((i) => i.label), datasets: [{ label: def.title, data: items.map((i) => i.value),
+      backgroundColor: multi ? items.map((_, i) => colors[i % colors.length]) : colors[0],
+      borderColor: type === "line" ? colors[0] : undefined, tension: 0.25, fill: false, borderRadius: type === "bar" ? 6 : 0,
+      maxBarThickness: 46 }] };
+  }
+  const font = FONT();
+  const round = type === "pie" || type === "doughnut";
+  const c = new window.Chart(canvas, {
+    type,
+    data,
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: { duration: 250 },
+      plugins: {
+        legend: { display: round || def.key === "staff_progress", position: "bottom", rtl: true, labels: { font } },
+        tooltip: { rtl: true, bodyFont: font, titleFont: font },
       },
-      options: {
-        indexAxis: "y", responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { display: false }, tooltip: { rtl: true, bodyFont: { family: "IBM Plex Sans Arabic" }, titleFont: { family: "IBM Plex Sans Arabic" } } },
-        scales: {
-          x: { beginAtZero: true, ticks: { precision: 0, font: { family: "IBM Plex Sans Arabic" } } },
-          y: { position: "right", ticks: { font: { family: "IBM Plex Sans Arabic" } } },
-        },
+      scales: round ? {} : {
+        x: { stacked: def.key === "staff_progress", ticks: { font, precision: 0 } },
+        y: { stacked: def.key === "staff_progress", beginAtZero: true, position: "right", ticks: { font, precision: 0 } },
       },
+    },
+  });
+  charts.push(c);
+}
+
+async function load(el) {
+  const d = await api("/dashboard", { query: state });
+  clearCharts();
+  el.querySelector("#dash-title").textContent = d.layout.headings.dashboard_title;
+  el.querySelector("#dash-intro").textContent = d.layout.headings.dashboard_intro;
+  const visibleCards = d.layout.cards.filter((c) => c.visible);
+  const visibleCharts = d.layout.charts.filter((c) => c.visible);
+  const body = el.querySelector("#dash-body");
+  body.innerHTML = `
+    ${d.demo_mode ? `<div class="alert mh-demo-banner d-flex gap-2 align-items-start" role="alert" id="dash-demo-banner">
+      <i data-lucide="triangle-alert" class="flex-shrink-0"></i>
+      <div><strong>وضع العرض التجريبي مفعل.</strong> الأرقام المعروضة في هذه اللوحة أرقام يدوية لأغراض العرض فقط، وليست بيانات فعلية.
+      مؤشرات الأداء والتقارير تبقى محسوبة من البيانات الفعلية.</div></div>` : ""}
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 small text-muted">
+      <span>${d.demo_mode ? "بيانات عرض يدوية" : `النطاق: ${d.scope === "all" ? "جميع السيناريوهات" : "السيناريوهات المكلف بها"} – ${fmtNumber(d.count)} سيناريو بعد الفلاتر`}</span>
+      <span id="dash-updated">آخر تحديث: ${new Intl.DateTimeFormat("ar-AE-u-nu-latn", { timeZone: "Asia/Dubai", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date())}</span>
+    </div>
+    <div class="row g-3 mb-4" id="dash-cards">
+      ${visibleCards.map((c) => `
+        <div class="col-sm-6 col-xl-3" data-card="${esc(c.key)}">
+          <div class="mh-stat ${c.key === "needs_update" && d.cards[c.key] && d.cards[c.key].value ? "is-alert" : ""}">
+            <div class="mh-stat-icon"><i data-lucide="${esc(d.icons[c.key] || "square")}"></i></div>
+            <div><div class="mh-stat-value">${cardValue(c.key, d.cards[c.key])}</div>
+            <div class="mh-stat-label">${esc(c.title)}</div>
+            ${d.cards[c.key] && d.cards[c.key].hint ? `<div class="small text-muted">${esc(d.cards[c.key].hint)}</div>` : ""}</div>
+          </div>
+        </div>`).join("") || '<div class="col-12 text-muted">جميع البطاقات مخفية من إعدادات الواجهة.</div>'}
+    </div>
+    <div class="row g-3" id="dash-charts">
+      ${visibleCharts.map((c) => {
+        const items = d.charts[c.key] || [];
+        return `<div class="col-lg-6" data-chart="${esc(c.key)}">
+          <div class="mh-card h-100">
+            <div class="mh-card-head"><h2>${esc(c.title)}</h2></div>
+            <div class="mh-card-body">${items.length
+              ? `<div class="mh-chart-box"><canvas aria-label="${esc(c.title)}" role="img"></canvas></div>`
+              : '<p class="text-muted mb-0 py-4 text-center">غير متوفر – لا توجد بيانات مسجلة لهذا الرسم.</p>'}</div>
+          </div></div>`;
+      }).join("")}
+    </div>`;
+  icons(body);
+  if (window.Chart) {
+    visibleCharts.forEach((c) => {
+      const canvas = body.querySelector(`[data-chart="${c.key}"] canvas`);
+      if (canvas) drawChart(canvas, c, d.charts[c.key]);
     });
   }
+  return d;
+}
+
+export async function render(el, { ctx }) {
+  try { state = JSON.parse(sessionStorage.getItem(KEY) || "{}"); } catch { state = {}; }
+  const opts = await api("/dashboard/filter-options");
+  if (!opts.assignees.length) delete state.assignee_id;
+  el.innerHTML = `
+    <div class="mh-page-head">
+      <div><h1 id="dash-title">لوحة المعلومات</h1><p id="dash-intro"></p></div>
+      <div class="d-flex gap-2">
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="dash-refresh"><i data-lucide="refresh-cw"></i> تحديث</button>
+        ${ctx.has("reports.view") ? '<a class="btn btn-outline-primary btn-sm" href="#/reports"><i data-lucide="chart-column"></i> التقارير</a>' : ""}
+      </div>
+    </div>
+    ${filterBar(opts)}
+    <div id="dash-body"><div class="mh-loading" role="status">جار التحميل...</div></div>`;
+  icons(el);
+  const form = el.querySelector("#dash-filters");
+  const apply = () => {
+    state = {};
+    new FormData(form).forEach((v, k) => { if (v) state[k] = v; });
+    if (state.date_from && state.date_to && state.date_to < state.date_from) return;
+    sessionStorage.setItem(KEY, JSON.stringify(state));
+    load(el);
+  };
+  form.addEventListener("change", apply);
+  form.addEventListener("submit", (e) => { e.preventDefault(); apply(); });
+  el.querySelector("#df-clear").addEventListener("click", () => { form.reset(); form.querySelectorAll("input,select").forEach((i) => { i.value = ""; }); apply(); });
+  el.querySelector("#dash-refresh").addEventListener("click", () => load(el));
+  await load(el);
+  if (!el.isConnected) return; // the user already navigated away
+  // Automatic refresh: every minute and whenever the user comes back to the tab.
+  timer = setInterval(() => { if (!document.hidden) load(el).catch(() => {}); }, 60000);
+  onVisible = () => { if (!document.hidden) load(el).catch(() => {}); };
+  document.addEventListener("visibilitychange", onVisible);
 }

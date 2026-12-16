@@ -83,3 +83,36 @@ export async function upload(path, formData) {
   }
   return data;
 }
+
+// Download a generated file (report export, template, full export) as a blob so errors show as messages.
+export async function download(path, query) {
+  let url = "/api" + path;
+  if (query) {
+    const qs = new URLSearchParams();
+    Object.entries(query).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== "") qs.append(k, v); });
+    if (qs.toString()) url += "?" + qs.toString();
+  }
+  let res;
+  try {
+    res = await fetch(url, { credentials: "same-origin" });
+  } catch {
+    throw new ApiError(0, "network", "تعذر الاتصال بالخادم. تحقق من تشغيل النظام.");
+  }
+  if (!res.ok) {
+    let data = null;
+    try { data = await res.json(); } catch { data = null; }
+    const err = (data && data.error) || {};
+    throw new ApiError(res.status, err.code || "http_error", err.message || "تعذر تنزيل الملف.");
+  }
+  const disp = res.headers.get("Content-Disposition") || "";
+  const m = disp.match(/filename\*=UTF-8''([^;]+)/);
+  const name = m ? decodeURIComponent(m[1]) : "mihwar-download";
+  const blob = await res.blob();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  return name;
+}

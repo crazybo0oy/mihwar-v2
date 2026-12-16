@@ -100,3 +100,34 @@
 | GET | `/improvements/opportunities` | عرض السيناريوهات | الفرص لكل السيناريوهات: `view` (open/overdue/urgent)، `priority_id`، `status`، `gap_type_id`، `q`، `sort` مع العدادات |
 | GET | `/improvements/gaps` | عرض السيناريوهات | الفجوات: `gap_type_id`، `severity`، `q` |
 | GET | `/improvements/recommendations` | عرض السيناريوهات | التوصيات الحالية وتوزيعها |
+
+## نقاط المرحلة الخامسة
+فلاتر اللوحة والتقارير (معاملات استعلام اختيارية): `date_from`، `date_to`، `category_id`، `status_id`، `data_status`، `beneficiary_id`، `technology_id`، `priority_id`، `assignee_id`، `scenario_id`.
+
+| الطريقة | المسار | الصلاحية | الوصف |
+|---|---|---|---|
+| GET | `/dashboard` | `dashboard.view` | البطاقات الاثنتا عشرة والرسوم العشرة بعد الفلاتر، وترتيب العناصر وعناوينها. في وضع العرض التجريبي تعاد القيم اليدوية مع `demo_mode: true` |
+| GET | `/dashboard/filter-options` | `dashboard.view` أو `reports.view` | خيارات الفلاتر (الموظفون لمن يرى جميع السيناريوهات فقط) |
+| GET | `/kpis` | `kpis.view` | المؤشرات الأربعة عشر بالبسط والمقام والنتيجة والمستهدف ونسبة التحقيق وآخر قياس محفوظ |
+| PUT | `/kpis/{id}` | `kpis.manage` | تعديل بيانات البطاقة الوصفية فقط؛ إرسال `value` أو `numerator` يرفض بـ 422 |
+| POST | `/kpis/records` | `kpis.manage` ورؤية جميع السيناريوهات | حفظ القيم المحسوبة لفترة منتهية `{period_start, period_end, kpi_id?, notes}` |
+| GET | `/kpis/{id}/history` | `kpis.view` | قياسات المؤشر المحفوظة |
+| GET | `/reports` | `reports.view` | قائمة التقارير الثلاثة والعشرين |
+| GET | `/reports/{code}` | `reports.view` | التقرير: `title`، `generated_at`، `period`، `filters`، `columns`، `rows`، `summary` |
+| GET | `/reports/{code}/export?fmt=xlsx\|csv` | `reports.export` | ملف Excel أو CSV؛ يسجل في سجل التدقيق |
+| POST | `/reports/{code}/print-log` | `reports.export` | تسجيل الطباعة/PDF في سجل التدقيق |
+| GET | `/ui-config` | عامة (صفحة الدخول) | الألوان والخط والعناوين وأسماء القوائم والهوية ووجود الشعار وحالة وضع العرض |
+| GET | `/branding/logo` | عامة | الشعار المعتمد إن وجد |
+| GET/PUT | `/settings/ui` | `settings.manage` | تخصيص الواجهة `{config, version}`؛ تحقق صارم من الألوان (#RRGGBB) والخطوط ونوع كل رسم |
+| POST | `/settings/ui/reset` | `settings.manage` | استعادة التصميم الافتراضي وإزالة الشعار |
+| PUT | `/settings/identity` | `settings.manage` | اسم النظام والنصوص التعريفية |
+| POST/DELETE | `/settings/logo` | `settings.manage` | رفع شعار PNG/JPG حتى 1 ميجابايت أو إزالته |
+| GET/PUT | `/settings/demo-mode` | `demo.manage` | وضع العرض التجريبي `{enabled, cards:{key: number}, charts:{key:[{label, value}]}, version}` |
+| GET | `/data/import/template` | `data.import` | قالب Excel الموحد |
+| POST | `/data/imports` | `data.import` | رفع xlsx/csv (حتى 5 ميجابايت و2000 صف) وإنشاء معاينة دون استيراد |
+| GET | `/data/imports[/{id}]` | `data.import` | سجل العمليات أو معاينة عملية |
+| PUT | `/data/imports/{id}/rows/{row}` | `data.import` | تصحيح صف `{values}` أو استبعاده `{skip}` مع `version` |
+| POST | `/data/imports/{id}/commit` | `data.import` | تأكيد الاستيراد (الصفوف الصالحة غير المستبعدة فقط) |
+| POST | `/data/imports/{id}/cancel` | `data.import` | إلغاء دون استيراد |
+| GET | `/data/imports/{id}/errors.csv` | `data.import` | الصفوف الخاطئة والمكررة لتصحيحها |
+| GET | `/data/export` | `data.export` | تصدير كامل ZIP (CSV لكل جدول + manifest.json) |

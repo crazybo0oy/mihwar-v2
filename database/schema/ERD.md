@@ -74,6 +74,18 @@ erDiagram
         VARCHAR note
         UUID id PK
     }
+    dashboard_settings {
+        VARCHAR key PK
+        TEXT value
+        TIMESTAMP_WITH_TIME_ZONE updated_at
+        INTEGER version
+    }
+    demo_dashboard_settings {
+        VARCHAR key PK
+        TEXT value
+        TIMESTAMP_WITH_TIME_ZONE updated_at
+        INTEGER version
+    }
     departments {
         VARCHAR code
         VARCHAR name_ar
@@ -123,6 +135,23 @@ erDiagram
         TIMESTAMP_WITH_TIME_ZONE evaluated_at
         UUID id PK
     }
+    import_batches {
+        VARCHAR file_name
+        VARCHAR status
+        INTEGER total_rows
+        INTEGER valid_rows
+        INTEGER error_rows
+        INTEGER duplicate_rows
+        INTEGER imported_rows
+        TEXT payload
+        TEXT result_summary
+        TIMESTAMP_WITH_TIME_ZONE committed_at
+        UUID id PK
+        TIMESTAMP_WITH_TIME_ZONE created_at
+        TIMESTAMP_WITH_TIME_ZONE updated_at
+        TIMESTAMP_WITH_TIME_ZONE archived_at
+        INTEGER version
+    }
     improvement_opportunities {
         UUID scenario_id FK
         UUID gap_id FK
@@ -145,6 +174,42 @@ erDiagram
         TIMESTAMP_WITH_TIME_ZONE updated_at
         TIMESTAMP_WITH_TIME_ZONE archived_at
         INTEGER version
+    }
+    kpi_definitions {
+        VARCHAR code
+        VARCHAR name_ar
+        TEXT description
+        VARCHAR kpi_type
+        TEXT formula
+        VARCHAR unit
+        VARCHAR data_source
+        VARCHAR frequency
+        VARCHAR direction
+        NUMERIC baseline
+        NUMERIC target
+        VARCHAR owner
+        TEXT notes
+        INTEGER sort_order
+        BOOLEAN is_system
+        UUID id PK
+        TIMESTAMP_WITH_TIME_ZONE created_at
+        TIMESTAMP_WITH_TIME_ZONE updated_at
+        TIMESTAMP_WITH_TIME_ZONE archived_at
+        INTEGER version
+    }
+    kpi_records {
+        UUID kpi_id FK
+        DATE period_start
+        DATE period_end
+        NUMERIC numerator
+        NUMERIC denominator
+        NUMERIC value
+        NUMERIC target
+        NUMERIC achievement_pct
+        TEXT notes
+        TIMESTAMP_WITH_TIME_ZONE recorded_at
+        UUID recorded_by FK
+        UUID id PK
     }
     login_attempts {
         VARCHAR username
@@ -636,6 +701,8 @@ erDiagram
     scenario_gaps ||--o{ improvement_opportunities : "gap_id"
     reference_data ||--o{ improvement_opportunities : "priority_id"
     attachments ||--o{ improvement_opportunities : "attachment_id"
+    kpi_definitions ||--o{ kpi_records : "kpi_id"
+    users ||--o{ kpi_records : "recorded_by"
     users ||--o{ notifications : "user_id"
     reference_data ||--o{ reference_data : "parent_id"
     scenarios ||--o{ review_comments : "scenario_id"

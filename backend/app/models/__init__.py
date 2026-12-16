@@ -15,3 +15,6 @@ from app.models.evaluation import (  # noqa: F401
     EvaluationCriteriaSet, EvaluationCriterion, EvaluationCriterionVersion, EvaluationScore, ImprovementOpportunity,
     ScenarioEvaluation, ScenarioGap, ScenarioRecommendation,
 )
+from app.models.insights import (  # noqa: F401
+    DashboardSetting, DemoDashboardSetting, ImportBatch, KpiDefinition, KpiRecord,
+)

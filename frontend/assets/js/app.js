@@ -1,6 +1,7 @@
 // MIHWAR application shell: session, menu, router, notifications.
 import { api, setCsrfToken } from "./api.js";
-import { CURRENT_PHASE, MENU } from "./menu.js";
+import { CURRENT_PHASE, MENU, applyMenuLabels } from "./menu.js";
+import { loadTheme } from "./theme.js";
 import { esc, fmtDateTime, icons, toast } from "./ui.js";
 
 import * as dashboard from "../../pages/dashboard.js";
@@ -17,9 +18,12 @@ import * as assignments from "../../pages/assignments.js";
 import * as review from "../../pages/review.js";
 import * as evaluation from "../../pages/evaluation.js";
 import * as improvements from "../../pages/improvements.js";
+import * as kpis from "../../pages/kpis.js";
+import * as reports from "../../pages/reports.js";
+import * as settings from "../../pages/settings.js";
 
 const PAGES = { dashboard, users, audit, profile, scenarios, "scenario-new": scenarioNew, scenario, documents, reference, assignments, review,
-  evaluation, improvements };
+  evaluation, improvements, kpis, reports, settings };
 // Routes reachable by link but not listed in the menu.
 const HIDDEN_ROUTES = { scenario: { id: "scenario", perms: ["scenarios.view_all", "scenarios.view_assigned"], phase: 2, menu: "scenarios" } };
 
@@ -101,8 +105,12 @@ async function route() {
   const hidden = HIDDEN_ROUTES[id];
   renderMenu(hidden ? hidden.menu : id);
   if (currentPage && currentPage.destroy) currentPage.destroy();
-  const el = view();
+  // Each navigation renders into a fresh container, so a slow page that finishes after the user has
+  // already moved on writes into a detached element instead of overwriting the new page.
+  const el = document.createElement("div");
+  el.className = "mh-page";
   el.innerHTML = '<div class="mh-loading" role="status">جار التحميل...</div>';
+  view().replaceChildren(el);
 
   const item = MENU.find((m) => m.id === id) || hidden;
   let page;
@@ -123,7 +131,7 @@ async function route() {
     el.innerHTML = `<div class="alert alert-danger">${esc(e.message || "تعذر تحميل الصفحة.")}</div>`;
   }
   icons(el);
-  el.focus({ preventScroll: true });
+  view().focus({ preventScroll: true });
 }
 
 // ---------- Notifications ----------
@@ -189,6 +197,11 @@ async function start() {
   }
   ctx.settings = await api("/public-settings").catch(() => ({}));
   applyIdentity(ctx.settings);
+  const theme = await loadTheme();
+  if (theme) {
+    applyMenuLabels(theme.menu_labels);
+    document.getElementById("mh-demo-flag").classList.toggle("mh-hidden", !theme.demo_mode);
+  }
   setupSidebar();
   document.getElementById("mh-logout").addEventListener("click", async () => {
     try { await api("/auth/logout", { method: "POST" }); } catch { /* ignore */ }

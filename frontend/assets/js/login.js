@@ -1,4 +1,7 @@
 import { api } from "./api.js";
+import { loadTheme } from "./theme.js";
+
+loadTheme();
 
 const form = document.getElementById("login-form");
 const alertBox = document.getElementById("login-alert");

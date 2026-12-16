@@ -58,7 +58,7 @@
 | `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
 | `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
 
-قيود CHECK: status IN ('new','in_progress','submitted','returned','completed','cancelled'); priority IN ('urgent','high','medium','low')
+قيود CHECK: priority IN ('urgent','high','medium','low'); status IN ('new','in_progress','submitted','returned','completed','cancelled')
 
 ## `attachments` – المرفقات (الملفات خارج مجلد الويب وتنزل عبر API فقط)
 
@@ -99,6 +99,26 @@
 | `changes` | TEXT | لا |  |  | القيم المتغيرة بصيغة JSON نصية (دون أسرار) |
 | `note` | VARCHAR(500) | لا |  |  |  |
 | `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+
+## `dashboard_settings` – تخصيص الواجهة ولوحة المعلومات (JSON في نص): الألوان والخط والعناوين وترتيب البطاقات والرسوم وأسماء القوائم
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `key` | VARCHAR(60) | نعم | PK |  |  |
+| `value` | TEXT | نعم |  |  |  |
+| `updated_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ آخر تعديل (UTC) |
+| `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
+| `version` | INTEGER | نعم |  |  | رقم الإصدار للتحكم في التعديل المتزامن |
+
+## `demo_dashboard_settings` – وضع العرض التجريبي: أرقام يدوية للوحة المعلومات فقط، معزولة عن البيانات الفعلية
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `key` | VARCHAR(60) | نعم | PK |  |  |
+| `value` | TEXT | نعم |  |  |  |
+| `updated_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ آخر تعديل (UTC) |
+| `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
+| `version` | INTEGER | نعم |  |  | رقم الإصدار للتحكم في التعديل المتزامن |
 
 ## `departments` – الهيكل التنظيمي: قطاع > إدارة > قسم
 
@@ -181,6 +201,31 @@
 
 قيود التفرد المركبة: evaluation_id, criterion_version_id
 
+## `import_batches` – عمليات الاستيراد من Excel/CSV: المعاينة والصفوف والأخطاء والتكرار والنتيجة
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `file_name` | VARCHAR(255) | نعم |  |  |  |
+| `status` | VARCHAR(10) | نعم |  |  |  |
+| `total_rows` | INTEGER | نعم |  |  |  |
+| `valid_rows` | INTEGER | نعم |  |  |  |
+| `error_rows` | INTEGER | نعم |  |  |  |
+| `duplicate_rows` | INTEGER | نعم |  |  |  |
+| `imported_rows` | INTEGER | لا |  |  |  |
+| `payload` | TEXT | نعم |  |  |  |
+| `result_summary` | TEXT | لا |  |  |  |
+| `committed_at` | TIMESTAMP WITH TIME ZONE | لا |  |  |  |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `updated_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ آخر تعديل (UTC) |
+| `archived_at` | TIMESTAMP WITH TIME ZONE | لا |  |  | تاريخ الأرشفة (حذف منطقي) |
+| `version` | INTEGER | نعم |  |  | رقم الإصدار للتحكم في التعديل المتزامن |
+| `created_by` | UUID | لا |  | users.id | منشئ السجل |
+| `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
+| `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
+
+قيود CHECK: status IN ('preview','committed','cancelled')
+
 ## `improvement_opportunities` – فرص التحسين: الإجراء والأولوية والمسؤول والموعد والتكلفة والموارد والحالة والنتائج والأدلة
 
 | العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
@@ -211,6 +256,55 @@
 | `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
 
 قيود CHECK: status IN ('proposed','approved','in_progress','completed','deferred','cancelled')
+
+## `kpi_definitions` – بطاقات مؤشرات الأداء الأربعة عشر (الوصف والمعادلة والمستهدف)؛ النتيجة لا تخزن هنا بل تحتسب آليا
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `code` | VARCHAR(40) | نعم | UQ |  |  |
+| `name_ar` | VARCHAR(250) | نعم |  |  |  |
+| `description` | TEXT | لا |  |  |  |
+| `kpi_type` | VARCHAR(10) | نعم |  |  |  |
+| `formula` | TEXT | نعم |  |  |  |
+| `unit` | VARCHAR(10) | نعم |  |  |  |
+| `data_source` | VARCHAR(300) | لا |  |  |  |
+| `frequency` | VARCHAR(12) | نعم |  |  |  |
+| `direction` | VARCHAR(6) | نعم |  |  |  |
+| `baseline` | NUMERIC(12, 2) | لا |  |  |  |
+| `target` | NUMERIC(12, 2) | لا |  |  |  |
+| `owner` | VARCHAR(200) | لا |  |  |  |
+| `notes` | TEXT | لا |  |  |  |
+| `sort_order` | INTEGER | نعم |  |  |  |
+| `is_system` | BOOLEAN | نعم |  |  |  |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `updated_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ آخر تعديل (UTC) |
+| `archived_at` | TIMESTAMP WITH TIME ZONE | لا |  |  | تاريخ الأرشفة (حذف منطقي) |
+| `version` | INTEGER | نعم |  |  | رقم الإصدار للتحكم في التعديل المتزامن |
+| `created_by` | UUID | لا |  | users.id | منشئ السجل |
+| `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
+| `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
+
+قيود CHECK: kpi_type IN ('process','output','quality','outcome'); frequency IN ('monthly','quarterly','semiannual','annual'); unit IN ('percent','days','count'); direction IN ('higher','lower')
+
+## `kpi_records` – قياسات المؤشرات المحفوظة لكل فترة: البسط والمقام والنتيجة والمستهدف ونسبة التحقيق
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `kpi_id` | UUID | نعم |  | kpi_definitions.id |  |
+| `period_start` | DATE | نعم |  |  |  |
+| `period_end` | DATE | نعم |  |  |  |
+| `numerator` | NUMERIC(14, 2) | لا |  |  |  |
+| `denominator` | NUMERIC(14, 2) | لا |  |  |  |
+| `value` | NUMERIC(12, 2) | لا |  |  |  |
+| `target` | NUMERIC(12, 2) | لا |  |  |  |
+| `achievement_pct` | NUMERIC(7, 2) | لا |  |  |  |
+| `notes` | TEXT | لا |  |  |  |
+| `recorded_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  |  |
+| `recorded_by` | UUID | لا |  | users.id |  |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+
+قيود التفرد المركبة: kpi_id, period_start, period_end
 
 ## `login_attempts` – محاولات الدخول لتحديد المحاولات المتكررة
 
@@ -517,7 +611,7 @@
 | `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
 | `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
 
-قيود CHECK: record_kind IN ('output','outcome','impact'); impact_area IN ('operational','institutional','strategic','financial_saving','time_saving','other')
+قيود CHECK: impact_area IN ('operational','institutional','strategic','financial_saving','time_saving','other'); record_kind IN ('output','outcome','impact')
 
 ## `scenario_objectives` – الأهداف التدريبية
 

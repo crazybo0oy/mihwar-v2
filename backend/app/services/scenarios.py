@@ -56,9 +56,13 @@ def next_reference_no(db: Session) -> str:
         db.add(ReferenceCounter(counter_key=key, last_value=0))
         db.flush()
         counter = db.scalar(select(ReferenceCounter).where(ReferenceCounter.counter_key == key).with_for_update())
-    counter.last_value += 1
+    while True:  # skip numbers already taken by imported records that kept their original reference
+        counter.last_value += 1
+        ref = f"{prefix}-{year}-{counter.last_value:04d}"
+        if db.scalar(select(Scenario.id).where(Scenario.reference_no == ref)) is None:
+            break
     db.flush()
-    return f"{prefix}-{year}-{counter.last_value:04d}"
+    return ref
 
 
 # --------------------------------------------------------------------------------------------

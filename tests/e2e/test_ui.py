@@ -44,13 +44,16 @@ def test_03_first_login_forces_password_change(new_page):
     no_unexpected_errors(page)
 
 
-def test_04_dashboard_shows_live_status_and_chart(new_page):
+def test_04_dashboard_shows_live_figures_without_fake_values(new_page):
     page = new_page()
     login_ok(page, "admin", ADMIN_PW)
     expect(page.locator("h1")).to_have_text("لوحة المعلومات")
-    expect(page.locator(".mh-stat")).to_have_count(4)
-    expect(page.locator("#mh-roles-chart")).to_be_visible()
-    expect(page.locator("text=متصلة")).to_be_visible()
+    expect(page.locator("#dash-cards .mh-stat")).to_have_count(12)
+    # empty registry: counts are 0, percentages are "not available", charts say there is no data
+    expect(page.locator('[data-card="total"] .mh-stat-value')).to_have_text("0")
+    expect(page.locator('[data-card="inventory_pct"] .mh-stat-value')).to_have_text("غير متوفر")
+    expect(page.locator('[data-chart="by_status"]')).to_contain_text("لا توجد بيانات")
+    expect(page.locator("#dash-filters select")).to_have_count(6)
     no_unexpected_errors(page)
 
 
@@ -125,12 +128,14 @@ def test_08_notification_for_new_user(new_page):
     expect(page.locator("#mh-notif-count")).to_be_hidden()
 
 
-def test_09_placeholder_modules_are_explicit(new_page):
+def test_09_all_modules_delivered_no_placeholders(new_page):
     page = new_page()
     login_ok(page, "admin", ADMIN_PW)
+    expect(page.locator("#mh-nav a")).to_have_count(14)
+    expect(page.locator("#mh-nav .badge-phase")).to_have_count(0)
     page.goto("/index.html#/kpis")
-    expect(page.locator(".mh-placeholder h2")).to_have_text("هذه الوحدة قيد التطوير")
-    expect(page.locator(".mh-placeholder")).to_contain_text("المرحلة الخامسة")
+    expect(page.locator("h1")).to_have_text("مؤشرات الأداء")
+    expect(page.locator(".mh-placeholder")).to_have_count(0)
 
 
 def test_10_role_permissions_editor_and_audit_log(new_page):

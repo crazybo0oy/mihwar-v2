@@ -1,0 +1,447 @@
+"""Scenario import from Excel / CSV (section 30).
+
+Flow: download template -> upload (preview batch: every row validated, duplicates flagged, nothing
+written to scenarios) -> correct rows in the preview -> confirm (only valid, non-duplicate rows are
+imported in one transaction) -> result kept in import_batches and the audit log.
+"""
+import csv
+import io
+import json
+import re
+from datetime import date, datetime
+
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Font, PatternFill
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core.errors import AppError, Conflict, NotFound
+from app.models.base import utcnow
+from app.models.identity import User
+from app.models.insights import ImportBatch
+from app.models.organization import ReferenceData
+from app.models.scenario import Scenario, ScenarioAdministrative, ScenarioTechnical
+from app.security.deps import CurrentUser
+from app.services import audit
+from app.services.scenarios import _search_text, next_reference_no, normalize
+
+MAX_BYTES = 5 * 1024 * 1024
+MAX_ROWS = 2000
+
+# key, Arabic header, kind, extra (ref category / required)
+COLUMNS = [
+    ("reference_no", "الرقم المرجعي", "ref_no", None),
+    ("name_ar", "اسم السيناريو بالعربية *", "text", 250),
+    ("name_en", "اسم السيناريو بالإنجليزية", "text", 250),
+    ("description", "وصف السيناريو", "text", 10000),
+    ("main_category_id", "التصنيف الرئيسي", "ref", "scenario_category"),
+    ("sub_category_id", "التصنيف الفرعي", "ref", "scenario_subcategory"),
+    ("training_type_id", "نوع التدريب", "ref", "training_type"),
+    ("simulation_type_id", "نوع المحاكاة", "ref", "simulation_type"),
+    ("operational_status_id", "الحالة التشغيلية", "ref", "operational_status"),
+    ("created_on", "تاريخ إنشاء السيناريو", "date", None),
+    ("first_run_date", "تاريخ التشغيل الأول", "date", None),
+    ("keywords", "الكلمات المفتاحية", "text", 500),
+    ("requesting_entity_id", "الجهة الطالبة", "ref", "entity"),
+    ("beneficiary_entity_id", "الجهة المستفيدة", "ref", "entity"),
+    ("owner_name", "مالك السيناريو", "text", 150),
+    ("development_type", "نوع التطوير (داخلي/خارجي/مشترك)", "devtype", None),
+    ("developer_entity", "الجهة المطورة", "text", 200),
+    ("estimated_cost", "التكلفة التقديرية", "money", None),
+    ("actual_cost", "التكلفة الفعلية", "money", None),
+    ("technology_id", "تقنية التدريب الافتراضي", "ref", "technology"),
+    ("engine_id", "محرك التطوير", "ref", "dev_engine"),
+    ("engine_version", "إصدار المحرك", "text", 50),
+    ("supported_os", "نظام التشغيل المدعوم", "text", 200),
+    ("headset_type", "نوع نظارات الواقع الافتراضي", "text", 200),
+    ("has_source_files", "تتوفر ملفات مصدرية (نعم/لا)", "bool", None),
+    ("source_location", "موقع حفظ الملفات المصدرية", "text", 500),
+    ("has_technical_docs", "تتوفر وثائق فنية (نعم/لا)", "bool", None),
+    ("has_operation_manual", "يتوفر دليل تشغيل (نعم/لا)", "bool", None),
+    ("has_maintenance_manual", "يتوفر دليل صيانة (نعم/لا)", "bool", None),
+]
+BASIC = {"name_ar", "name_en", "description", "main_category_id", "sub_category_id", "training_type_id",
+         "simulation_type_id", "operational_status_id", "created_on", "first_run_date", "keywords"}
+ADMIN = {"requesting_entity_id", "beneficiary_entity_id", "owner_name", "development_type", "developer_entity",
+         "estimated_cost", "actual_cost"}
+TECH = {"technology_id", "engine_id", "engine_version", "supported_os", "headset_type", "has_source_files",
+        "source_location", "has_technical_docs", "has_operation_manual", "has_maintenance_manual"}
+HEADERS = {normalize(h.replace("*", "").split("(")[0]): k for k, h, *_ in COLUMNS}
+LABEL = {k: h.replace(" *", "") for k, h, *_ in COLUMNS}
+DEVTYPE = {"داخلي": "internal", "خارجي": "external", "مشترك": "joint", "internal": "internal",
+           "external": "external", "joint": "joint"}
+TRUE = {"نعم", "yes", "true", "1", "y", "صح"}
+FALSE = {"لا", "no", "false", "0", "n", "خطا"}
+REF_NO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{2,29}$")
+
+
+# ------------------------------------------------------------------ template
+def template(db: Session) -> bytes:
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "السيناريوهات"
+    ws.sheet_view.rightToLeft = True
+    ws.append([h for _, h, *_ in COLUMNS])
+    for i, _ in enumerate(COLUMNS, start=1):
+        c = ws.cell(1, i)
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="102B46")
+        ws.column_dimensions[c.column_letter].width = 24
+    ws.freeze_panes = "A2"
+    lists = wb.create_sheet("القوائم المعتمدة")
+    lists.sheet_view.rightToLeft = True
+    col = 1
+    for key, header, kind, cat in COLUMNS:
+        if kind != "ref":
+            continue
+        lists.cell(1, col, header).font = Font(bold=True)
+        names = db.scalars(select(ReferenceData.name_ar).where(
+            ReferenceData.category == cat, ReferenceData.is_active.is_(True), ReferenceData.archived_at.is_(None))
+            .order_by(ReferenceData.sort_order, ReferenceData.name_ar))
+        for r, n in enumerate(names, start=2):
+            lists.cell(r, col, n)
+        lists.column_dimensions[lists.cell(1, col).column_letter].width = 28
+        col += 1
+    info = wb.create_sheet("التعليمات")
+    info.sheet_view.rightToLeft = True
+    for line in [
+        "قالب استيراد السيناريوهات – نظام محور",
+        "1. أدخل سيناريو واحدا في كل صف من ورقة «السيناريوهات» دون تغيير عناوين الأعمدة.",
+        "2. الحقل الإلزامي الوحيد هو اسم السيناريو بالعربية.",
+        "3. اترك الرقم المرجعي فارغا ليولده النظام، أو أدخل رقما سابقا للمحافظة عليه عند نقل الحصر.",
+        "4. الحقول المرجعية تقبل الأسماء الواردة في ورقة «القوائم المعتمدة» فقط.",
+        "5. التواريخ بصيغة YYYY-MM-DD أو DD/MM/YYYY، والحقول المنطقية بنعم أو لا، والتكاليف أرقام.",
+        "6. يعرض النظام معاينة بالأخطاء والسجلات المكررة قبل الاستيراد، ولا يستورد شيئا إلا بعد تأكيدك.",
+        "7. لا تدخل بيانات سرية أو شخصية حساسة في بيئة التطوير.",
+    ]:
+        info.append([line])
+    info.column_dimensions["A"].width = 110
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+# ------------------------------------------------------------------ parsing
+def _cell_text(v):
+    if v is None:
+        return ""
+    if isinstance(v, datetime):
+        return v.date().isoformat()
+    if isinstance(v, date):
+        return v.isoformat()
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v).strip()
+
+
+def parse(content: bytes, filename: str) -> list[dict]:
+    if len(content) > MAX_BYTES:
+        raise AppError("حجم الملف يتجاوز 5 ميجابايت.", code="file_too_large", status_code=422)
+    name = (filename or "").lower()
+    if name.endswith(".xlsx"):
+        if not content.startswith(b"PK"):
+            raise AppError("الملف ليس ملف Excel صالحا.", code="bad_file_type", status_code=422)
+        try:
+            wb = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+        except Exception:  # noqa: BLE001
+            raise AppError("تعذر قراءة ملف Excel.", code="bad_file", status_code=422) from None
+        ws = wb.worksheets[0]
+        table = [[_cell_text(c) for c in row] for row in ws.iter_rows(values_only=True)]
+    elif name.endswith(".csv"):
+        try:
+            text = content.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            raise AppError("يجب أن يكون ملف CSV بترميز UTF-8.", code="bad_encoding", status_code=422) from None
+        table = [[c.strip() for c in row] for row in csv.reader(io.StringIO(text))]
+    else:
+        raise AppError("الصيغ المقبولة: xlsx أو csv.", code="bad_file_type", status_code=422)
+    if not table:
+        raise AppError("الملف فارغ.", code="empty_file", status_code=422)
+    header = [HEADERS.get(normalize(h.replace("*", "").split("(")[0])) for h in table[0]]
+    if "name_ar" not in header:
+        raise AppError("لم يتم العثور على عمود «اسم السيناريو بالعربية». استخدم القالب المعتمد.",
+                       code="bad_template", status_code=422)
+    rows = []
+    for i, raw in enumerate(table[1:], start=2):
+        if not any(x for x in raw):
+            continue
+        values = {k: "" for k, *_ in COLUMNS}
+        for j, key in enumerate(header):
+            if key and j < len(raw):
+                values[key] = raw[j]
+        rows.append({"row_no": i, "values": values})
+    if not rows:
+        raise AppError("لا توجد صفوف بيانات في الملف.", code="empty_file", status_code=422)
+    if len(rows) > MAX_ROWS:
+        raise AppError(f"الحد الأعلى {MAX_ROWS} صف في الملف الواحد.", code="too_many_rows", status_code=422)
+    return rows
+
+
+# ------------------------------------------------------------------ validation
+class _Ctx:
+    def __init__(self, db: Session):
+        self.refs: dict[str, dict[str, ReferenceData]] = {}
+        for r in db.scalars(select(ReferenceData).where(ReferenceData.archived_at.is_(None))):
+            d = self.refs.setdefault(r.category, {})
+            d[normalize(r.name_ar)] = r
+            if r.name_en:
+                d.setdefault(normalize(r.name_en), r)
+            d.setdefault(normalize(r.code), r)
+        self.existing_refs = {x.upper(): x for x in db.scalars(select(Scenario.reference_no))}
+        self.existing_names = {}
+        for ref, nm in db.execute(select(Scenario.reference_no, Scenario.name_ar).where(Scenario.archived_at.is_(None))):
+            self.existing_names.setdefault(normalize(nm), ref)
+
+
+def _date(s: str):
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%Y/%m/%d", "%d-%m-%Y"):
+        try:
+            return datetime.strptime(s, fmt).date()
+        except ValueError:
+            pass
+    return None
+
+
+def validate_row(ctx: _Ctx, values: dict) -> tuple[dict, list[str], list[str]]:
+    clean, errors, warnings = {}, [], []
+    for key, header, kind, extra in COLUMNS:
+        raw = (values.get(key) or "").strip()
+        label = LABEL[key]
+        if not raw:
+            if key == "name_ar":
+                errors.append("اسم السيناريو بالعربية إلزامي.")
+            clean[key] = None
+            continue
+        if kind == "text":
+            if len(raw) > extra:
+                errors.append(f"«{label}» يتجاوز {extra} حرفا.")
+            elif key == "name_ar" and len(raw) < 2:
+                errors.append("اسم السيناريو قصير جدا.")
+            clean[key] = raw[:extra]
+        elif kind == "ref_no":
+            if not REF_NO.match(raw):
+                errors.append("صيغة الرقم المرجعي غير صحيحة.")
+            clean[key] = raw.upper()
+        elif kind == "ref":
+            item = ctx.refs.get(extra, {}).get(normalize(raw))
+            if item is None:
+                errors.append(f"«{raw}» ليس خيارا معتمدا في «{label}».")
+                clean[key] = None
+            elif not item.is_active:
+                errors.append(f"الخيار «{item.name_ar}» معطل في «{label}».")
+                clean[key] = None
+            else:
+                clean[key] = str(item.id)
+        elif kind == "date":
+            d = _date(raw)
+            if d is None:
+                errors.append(f"تاريخ غير صحيح في «{label}».")
+            elif d > date.today():
+                errors.append(f"«{label}» في المستقبل.")
+            clean[key] = d.isoformat() if d else None
+        elif kind == "money":
+            try:
+                n = float(raw.replace(",", ""))
+                if n < 0:
+                    raise ValueError
+                clean[key] = round(n, 2)
+            except ValueError:
+                errors.append(f"«{label}» يجب أن يكون رقما موجبا.")
+                clean[key] = None
+        elif kind == "bool":
+            low = normalize(raw)
+            if low in TRUE:
+                clean[key] = True
+            elif low in FALSE:
+                clean[key] = False
+            else:
+                errors.append(f"«{label}» يقبل نعم أو لا.")
+                clean[key] = None
+        elif kind == "devtype":
+            v = DEVTYPE.get(raw.strip().lower())
+            if v is None:
+                errors.append("نوع التطوير: داخلي أو خارجي أو مشترك.")
+            clean[key] = v
+    sub, main = clean.get("sub_category_id"), clean.get("main_category_id")
+    if sub:
+        sub_item = next((r for r in ctx.refs.get("scenario_subcategory", {}).values() if str(r.id) == sub), None)
+        if sub_item and sub_item.parent_id and main and str(sub_item.parent_id) != main:
+            errors.append("التصنيف الفرعي لا يتبع التصنيف الرئيسي المختار.")
+    missing = [LABEL[k] for k in ("main_category_id", "operational_status_id", "beneficiary_entity_id", "technology_id")
+               if not clean.get(k) and not (values.get(k) or "").strip()]
+    if missing:
+        warnings.append("حقول مهمة فارغة (يمكن استكمالها بعد الاستيراد): " + "، ".join(missing))
+    return clean, errors, warnings
+
+
+def _evaluate(db: Session, rows: list[dict]) -> list[dict]:
+    ctx = _Ctx(db)
+    seen_refs, seen_names = {}, {}
+    out = []
+    for r in rows:
+        clean, errors, warnings = validate_row(ctx, r["values"])
+        dup = None
+        ref = clean.get("reference_no")
+        nm = normalize(clean.get("name_ar") or "")
+        if ref and ref in ctx.existing_refs:
+            dup = f"الرقم المرجعي موجود مسبقا ({ctx.existing_refs[ref]})."
+        elif nm and nm in ctx.existing_names:
+            dup = f"يوجد سيناريو بالاسم نفسه ({ctx.existing_names[nm]})."
+        elif ref and ref in seen_refs:
+            dup = f"الرقم المرجعي مكرر في الملف (الصف {seen_refs[ref]})."
+        elif nm and nm in seen_names:
+            dup = f"الاسم مكرر في الملف (الصف {seen_names[nm]})."
+        if ref:
+            seen_refs.setdefault(ref, r["row_no"])
+        if nm:
+            seen_names.setdefault(nm, r["row_no"])
+        status = "error" if errors else ("duplicate" if dup else "valid")
+        out.append({"row_no": r["row_no"], "values": r["values"], "errors": errors, "warnings": warnings,
+                    "duplicate": dup, "status": status, "skip": r.get("skip", False)})
+    return out
+
+
+def _counts(b: ImportBatch, rows: list[dict]) -> None:
+    b.total_rows = len(rows)
+    b.valid_rows = sum(1 for r in rows if r["status"] == "valid" and not r["skip"])
+    b.error_rows = sum(1 for r in rows if r["status"] == "error")
+    b.duplicate_rows = sum(1 for r in rows if r["status"] == "duplicate")
+
+
+def batch_out(db: Session, b: ImportBatch, with_rows: bool = True) -> dict:
+    u = db.get(User, b.created_by) if b.created_by else None
+    d = {"id": str(b.id), "file_name": b.file_name, "status": b.status, "total_rows": b.total_rows,
+         "valid_rows": b.valid_rows, "error_rows": b.error_rows, "duplicate_rows": b.duplicate_rows,
+         "imported_rows": b.imported_rows, "created_at": b.created_at.isoformat(), "created_by_name": u.full_name if u else None,
+         "committed_at": b.committed_at.isoformat() if b.committed_at else None,
+         "result": json.loads(b.result_summary) if b.result_summary else None, "version": b.version}
+    if with_rows:
+        d["rows"] = json.loads(b.payload or "[]")
+        d["columns"] = [{"key": k, "label": LABEL[k], "kind": kind} for k, _, kind, _ in COLUMNS]
+    return d
+
+
+def preview(db: Session, content: bytes, filename: str, cu: CurrentUser, ip: str | None) -> ImportBatch:
+    rows = _evaluate(db, parse(content, filename))
+    b = ImportBatch(file_name=(filename or "import")[-200:], status="preview", payload=json.dumps(rows, ensure_ascii=False),
+                    created_by=cu.id, updated_by=cu.id, imported_rows=0)
+    _counts(b, rows)
+    db.add(b)
+    db.flush()
+    audit.record(db, "upload", user=cu.user, entity_type="import_batch", entity_id=b.id, entity_label=b.file_name, ip=ip,
+                 note=f"معاينة: {b.total_rows} صف، {b.valid_rows} صالح، {b.error_rows} بأخطاء، {b.duplicate_rows} مكرر")
+    db.commit()
+    return b
+
+
+def get_batch(db: Session, batch_id) -> ImportBatch:
+    b = db.get(ImportBatch, batch_id)
+    if b is None or b.archived_at is not None:
+        raise NotFound("عملية الاستيراد غير موجودة.")
+    return b
+
+
+def _editable(b: ImportBatch, version: int) -> None:
+    if b.status != "preview":
+        raise Conflict("انتهت هذه العملية ولا يمكن تعديلها.", code="batch_closed")
+    if b.version != version:
+        raise Conflict("عدّل مستخدم آخر هذه المعاينة. حدّثها وأعد المحاولة.", code="version_conflict")
+
+
+def update_row(db: Session, b: ImportBatch, row_no: int, values: dict | None, skip: bool | None, version: int,
+               cu: CurrentUser) -> ImportBatch:
+    _editable(b, version)
+    rows = json.loads(b.payload)
+    target = next((r for r in rows if r["row_no"] == row_no), None)
+    if target is None:
+        raise NotFound("الصف غير موجود.")
+    if values is not None:
+        allowed = {k for k, *_ in COLUMNS}
+        target["values"] = {k: str(values.get(k, target["values"].get(k, "")) or "")[:10000] for k in allowed}
+    if skip is not None:
+        target["skip"] = bool(skip)
+    rows = _evaluate(db, rows)
+    b.payload = json.dumps(rows, ensure_ascii=False)
+    _counts(b, rows)
+    b.updated_by = cu.id
+    db.commit()
+    return b
+
+
+def commit(db: Session, b: ImportBatch, version: int, cu: CurrentUser, ip: str | None) -> ImportBatch:
+    _editable(b, version)
+    rows = _evaluate(db, json.loads(b.payload))  # re-check against the database as it is now
+    ctx = _Ctx(db)
+    created = []
+    for r in rows:
+        if r["status"] != "valid" or r["skip"]:
+            continue
+        clean, _, _ = validate_row(ctx, r["values"])
+        basic = {k: clean[k] for k in BASIC}
+        for k in ("created_on", "first_run_date"):
+            basic[k] = date.fromisoformat(basic[k]) if basic[k] else None
+        ref = clean.get("reference_no") or next_reference_no(db)
+        s = Scenario(reference_no=ref, created_by=cu.id, updated_by=cu.id, **basic)
+        s.search_text = _search_text(s)
+        if any(clean[k] is not None for k in ADMIN | TECH):
+            s.data_status = "in_progress"
+        db.add(s)
+        db.flush()
+        adm = {k: clean[k] for k in ADMIN}
+        if any(v is not None for v in adm.values()):
+            db.add(ScenarioAdministrative(scenario_id=s.id, created_by=cu.id, updated_by=cu.id, **adm))
+        tec = {k: clean[k] for k in TECH}
+        if any(v is not None for v in tec.values()):
+            db.add(ScenarioTechnical(scenario_id=s.id, created_by=cu.id, updated_by=cu.id, **tec))
+        db.flush()
+        audit.record(db, "create", user=cu.user, ip=ip, entity_type="scenario", entity_id=s.id,
+                     entity_label=f"{s.reference_no} – {s.name_ar}", note=f"استيراد من {b.file_name} (الصف {r['row_no']})")
+        r["imported_as"] = s.reference_no
+        created.append(s.reference_no)
+    b.payload = json.dumps(rows, ensure_ascii=False)
+    _counts(b, rows)
+    b.imported_rows = len(created)
+    b.status = "committed"
+    b.committed_at = utcnow()
+    b.updated_by = cu.id
+    summary = {"imported": len(created), "skipped_errors": b.error_rows, "skipped_duplicates": b.duplicate_rows,
+               "skipped_by_user": sum(1 for r in rows if r["skip"] and r["status"] == "valid"),
+               "reference_numbers": created}
+    b.result_summary = json.dumps(summary, ensure_ascii=False)
+    audit.record(db, "import", user=cu.user, entity_type="import_batch", entity_id=b.id, entity_label=b.file_name, ip=ip,
+                 note=f"تم استيراد {len(created)} سيناريو؛ تجاوز {b.error_rows} بأخطاء و{b.duplicate_rows} مكرر")
+    db.commit()
+    return b
+
+
+def cancel(db: Session, b: ImportBatch, version: int, cu: CurrentUser, ip: str | None) -> ImportBatch:
+    _editable(b, version)
+    b.status = "cancelled"
+    b.updated_by = cu.id
+    audit.record(db, "update", user=cu.user, entity_type="import_batch", entity_id=b.id, entity_label=b.file_name, ip=ip,
+                 note="إلغاء عملية الاستيراد دون استيراد أي سجل")
+    db.commit()
+    return b
+
+
+def list_batches(db: Session, limit: int = 50) -> list[dict]:
+    q = select(ImportBatch).where(ImportBatch.archived_at.is_(None)).order_by(ImportBatch.created_at.desc()).limit(limit)
+    return [batch_out(db, b, with_rows=False) for b in db.scalars(q)]
+
+
+def errors_csv(b: ImportBatch) -> bytes:
+    """Rows with errors or duplicates, with the original values, so the file can be fixed and re-uploaded."""
+    rows = json.loads(b.payload or "[]")
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["رقم الصف", "الحالة", "الأخطاء", "التكرار"] + [LABEL[k] for k, *_ in COLUMNS])
+    for r in rows:
+        if r["status"] == "valid":
+            continue
+        w.writerow([r["row_no"], "خطأ" if r["status"] == "error" else "مكرر", " | ".join(r["errors"]), r["duplicate"] or ""]
+                   + [r["values"].get(k, "") for k, *_ in COLUMNS])
+    return buf.getvalue().encode("utf-8-sig")
+
+
+def count_scenarios(db: Session) -> int:
+    return db.scalar(select(func.count()).select_from(Scenario)) or 0

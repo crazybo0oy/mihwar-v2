@@ -2,7 +2,7 @@
 // `phase`: development phase that delivers the module; items with phase > CURRENT_PHASE open
 // an explicit "under development" page instead of fake screens.
 
-export const CURRENT_PHASE = 4;
+export const CURRENT_PHASE = 5;
 
 export const MENU = [
   { id: "dashboard", label: "لوحة المعلومات", icon: "layout-dashboard", perms: ["dashboard.view"], phase: 1 },
@@ -17,9 +17,16 @@ export const MENU = [
   { id: "documents", label: "مكتبة الوثائق", icon: "folder-open", perms: ["documents.view"], phase: 2 },
   { id: "users", label: "المستخدمون والصلاحيات", icon: "users", perms: ["users.view", "users.manage"], phase: 1 },
   { id: "reference", label: "إدارة البيانات المرجعية", icon: "database", perms: ["reference.manage"], phase: 2 },
-  { id: "settings", label: "إعدادات النظام", icon: "settings", perms: ["settings.manage"], phase: 5 },
+  { id: "settings", label: "إعدادات النظام", icon: "settings", perms: ["settings.manage", "demo.manage", "data.import", "data.export"], phase: 5 },
   { id: "audit", label: "سجل التدقيق الإلكتروني", icon: "shield-check", perms: ["audit.view"], phase: 1 },
 ];
+
+MENU.forEach((m) => { m.defaultLabel = m.label; });
+
+// Administrator-defined menu names (Settings > menu names); empty means the default name.
+export function applyMenuLabels(labels) {
+  MENU.forEach((m) => { m.label = (labels && labels[m.id]) || m.defaultLabel; });
+}
 
 export const PHASE_NAMES = {
   2: "المرحلة الثانية: سجل السيناريوهات",
