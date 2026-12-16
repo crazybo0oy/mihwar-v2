@@ -35,6 +35,13 @@
 | إزالة الحسابات التجريبية | `docker compose exec backend python -m app.cli remove-demo` |
 | عرض سجلات الخادم | `docker compose logs backend --tail 100` |
 
+## الترقية إلى إصدار جديد (مثل 0.2.0)
+1. شغل `stop_mihwar.bat`.
+2. خذ نسخة من ملف `.env` ومجلد `storage` (يحتويان كلمات المرور والمرفقات).
+3. استبدل ملفات المجلد بملفات الإصدار الجديد، مع إبقاء `.env` ومجلد `storage` كما هما. لا تحذف وحدة تخزين Docker (البيانات محفوظة فيها).
+4. شغل `start_mihwar.bat`: يبني صورة الخادم الجديدة ويطبق ترحيل قاعدة البيانات تلقائيا، ثم يفتح المتصفح.
+5. لإضافة 20 سيناريو تجريبيا للعرض (اختياري): `docker compose exec backend python -m app.cli seed-demo`، ولإزالتها: `docker compose exec backend python -m app.cli remove-demo`.
+
 ## حل المشكلات
 | المشكلة | الحل |
 |---|---|

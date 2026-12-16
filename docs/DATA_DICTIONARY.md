@@ -4,6 +4,29 @@
 
 الأنواع المستخدمة قابلة للترحيل إلى Oracle: UUID ← RAW(16)/CHAR(36)، VARCHAR ← VARCHAR2، TEXT ← CLOB، BOOLEAN ← NUMBER(1)، TIMESTAMP WITH TIME ZONE ← TIMESTAMP WITH TIME ZONE.
 
+## `attachments` – المرفقات (الملفات خارج مجلد الويب وتنزل عبر API فقط)
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `scenario_id` | UUID | نعم |  | scenarios.id |  |
+| `document_type_id` | UUID | لا |  | reference_data.id |  |
+| `original_name` | VARCHAR(255) | نعم |  |  |  |
+| `stored_path` | VARCHAR(300) | نعم |  |  | مسار نسبي داخل مجلد التخزين المحمي |
+| `content_type` | VARCHAR(120) | نعم |  |  |  |
+| `extension` | VARCHAR(10) | نعم |  |  |  |
+| `size_bytes` | BIGINT | نعم |  |  |  |
+| `sha256` | VARCHAR(64) | نعم |  |  | بصمة الملف للتحقق من سلامته |
+| `description` | VARCHAR(500) | لا |  |  |  |
+| `is_cover` | BOOLEAN | نعم |  |  |  |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `updated_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ آخر تعديل (UTC) |
+| `archived_at` | TIMESTAMP WITH TIME ZONE | لا |  |  | تاريخ الأرشفة (حذف منطقي) |
+| `version` | INTEGER | نعم |  |  | رقم الإصدار للتحكم في التعديل المتزامن |
+| `created_by` | UUID | لا |  | users.id | منشئ السجل |
+| `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
+| `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
+
 ## `audit_logs` – سجل التدقيق الإلكتروني (إلحاق فقط)
 
 | العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
@@ -80,6 +103,13 @@
 | `sort_order` | INTEGER | نعم |  |  |  |
 | `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
 
+## `reference_counters` – عدادات الأرقام المرجعية (قفل صف عند الإصدار)
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `counter_key` | VARCHAR(50) | نعم | PK |  |  |
+| `last_value` | INTEGER | نعم |  |  |  |
+
 ## `reference_data` – القوائم المرجعية القابلة للإدارة
 
 | العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
@@ -93,6 +123,7 @@
 | `sort_order` | INTEGER | نعم |  |  |  |
 | `is_active` | BOOLEAN | نعم |  |  |  |
 | `is_system` | BOOLEAN | نعم |  |  |  |
+| `is_demo` | BOOLEAN | نعم |  |  | علامة البيانات التجريبية |
 | `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
 | `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
 | `updated_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ آخر تعديل (UTC) |
@@ -131,6 +162,348 @@
 | `created_by` | UUID | لا |  | users.id | منشئ السجل |
 | `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
 | `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
+
+## `scenario_admin_details` – البيانات الإدارية (التبويب 2)
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `scenario_id` | UUID | نعم | PK | scenarios.id |  |
+| `requesting_entity_id` | UUID | لا |  | reference_data.id |  |
+| `beneficiary_entity_id` | UUID | لا |  | reference_data.id |  |
+| `sector_id` | UUID | لا |  | departments.id |  |
+| `department_id` | UUID | لا |  | departments.id |  |
+| `section_id` | UUID | لا |  | departments.id |  |
+| `owner_name` | VARCHAR(150) | لا |  |  |  |
+| `responsible_name` | VARCHAR(150) | لا |  |  |  |
+| `project_manager` | VARCHAR(150) | لا |  |  |  |
+| `team_members` | TEXT | لا |  |  |  |
+| `developer_entity` | VARCHAR(200) | لا |  |  |  |
+| `responsible_programmer` | VARCHAR(150) | لا |  |  |  |
+| `subject_expert` | VARCHAR(150) | لا |  |  |  |
+| `development_type` | VARCHAR(20) | لا |  |  |  |
+| `developer_company` | VARCHAR(200) | لا |  |  |  |
+| `contract_no` | VARCHAR(100) | لا |  |  |  |
+| `estimated_cost` | NUMERIC(14, 2) | لا |  |  |  |
+| `actual_cost` | NUMERIC(14, 2) | لا |  |  |  |
+| `funding_source` | VARCHAR(200) | لا |  |  |  |
+| `ip_status` | VARCHAR(200) | لا |  |  |  |
+| `admin_notes` | TEXT | لا |  |  |  |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `updated_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ آخر تعديل (UTC) |
+| `archived_at` | TIMESTAMP WITH TIME ZONE | لا |  |  | تاريخ الأرشفة (حذف منطقي) |
+| `version` | INTEGER | نعم |  |  | رقم الإصدار للتحكم في التعديل المتزامن |
+| `created_by` | UUID | لا |  | users.id | منشئ السجل |
+| `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
+| `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
+
+قيود CHECK: development_type IN ('internal','external','joint')
+
+## `scenario_courses` – الدورات المرتبطة
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `scenario_id` | UUID | نعم |  | scenarios.id |  |
+| `course_id` | UUID | لا |  | reference_data.id |  |
+| `course_text` | VARCHAR(250) | لا |  |  |  |
+| `sort_order` | INTEGER | نعم |  |  |  |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+
+## `scenario_design_details` – التصميم والمحتوى (التبويب 4)
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `scenario_id` | UUID | نعم | PK | scenarios.id |  |
+| `has_id_document` | BOOLEAN | لا |  |  |  |
+| `has_tna_document` | BOOLEAN | لا |  |  |  |
+| `has_measurable_objectives` | BOOLEAN | لا |  |  |  |
+| `has_storyboard` | BOOLEAN | لا |  |  |  |
+| `scenes_count` | INTEGER | لا |  |  |  |
+| `scenes_description` | TEXT | لا |  |  |  |
+| `interaction_types` | VARCHAR(500) | لا |  |  |  |
+| `interactivity_level` | VARCHAR(10) | لا |  |  |  |
+| `has_decision_points` | BOOLEAN | لا |  |  |  |
+| `has_multiple_paths` | BOOLEAN | لا |  |  |  |
+| `has_feedback` | BOOLEAN | لا |  |  |  |
+| `has_scoring` | BOOLEAN | لا |  |  |  |
+| `has_difficulty_levels` | BOOLEAN | لا |  |  |  |
+| `allows_retry` | BOOLEAN | لا |  |  |  |
+| `has_success_criteria` | BOOLEAN | لا |  |  |  |
+| `users_participated` | BOOLEAN | لا |  |  |  |
+| `ux_tests_done` | BOOLEAN | لا |  |  |  |
+| `has_improvement_loop` | BOOLEAN | لا |  |  |  |
+| `design_notes` | TEXT | لا |  |  |  |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `updated_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ آخر تعديل (UTC) |
+| `archived_at` | TIMESTAMP WITH TIME ZONE | لا |  |  | تاريخ الأرشفة (حذف منطقي) |
+| `version` | INTEGER | نعم |  |  | رقم الإصدار للتحكم في التعديل المتزامن |
+| `created_by` | UUID | لا |  | users.id | منشئ السجل |
+| `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
+| `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
+
+قيود CHECK: interactivity_level IN ('low','medium','high')
+
+## `scenario_devices` – الأجهزة المستخدمة
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `scenario_id` | UUID | نعم |  | scenarios.id |  |
+| `device_id` | UUID | لا |  | reference_data.id |  |
+| `device_text` | VARCHAR(250) | لا |  |  |  |
+| `quantity` | INTEGER | لا |  |  |  |
+| `sort_order` | INTEGER | نعم |  |  |  |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+
+## `scenario_impact_records` – المخرجات والنتائج والأثر مع الأدلة
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `scenario_id` | UUID | نعم |  | scenarios.id |  |
+| `record_kind` | VARCHAR(10) | نعم |  |  |  |
+| `impact_area` | VARCHAR(20) | نعم |  |  |  |
+| `description` | TEXT | نعم |  |  |  |
+| `value_amount` | NUMERIC(14, 2) | لا |  |  |  |
+| `value_unit` | VARCHAR(50) | لا |  |  |  |
+| `evidence` | TEXT | نعم |  |  | الدليل الداعم (إلزامي في سجلات الأثر) |
+| `data_source` | VARCHAR(300) | لا |  |  |  |
+| `measurement_period` | VARCHAR(100) | لا |  |  |  |
+| `sample_size` | INTEGER | لا |  |  |  |
+| `measurement_date` | DATE | لا |  |  |  |
+| `notes` | TEXT | لا |  |  |  |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `updated_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ آخر تعديل (UTC) |
+| `archived_at` | TIMESTAMP WITH TIME ZONE | لا |  |  | تاريخ الأرشفة (حذف منطقي) |
+| `version` | INTEGER | نعم |  |  | رقم الإصدار للتحكم في التعديل المتزامن |
+| `created_by` | UUID | لا |  | users.id | منشئ السجل |
+| `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
+| `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
+
+قيود CHECK: record_kind IN ('output','outcome','impact'); impact_area IN ('operational','institutional','strategic','financial_saving','time_saving','other')
+
+## `scenario_objectives` – الأهداف التدريبية
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `scenario_id` | UUID | نعم |  | scenarios.id |  |
+| `objective_text` | TEXT | نعم |  |  |  |
+| `is_measurable` | BOOLEAN | لا |  |  |  |
+| `sort_order` | INTEGER | نعم |  |  |  |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+
+## `scenario_scenes` – مشاهد السيناريو
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `scenario_id` | UUID | نعم |  | scenarios.id |  |
+| `title` | VARCHAR(250) | نعم |  |  |  |
+| `description` | TEXT | لا |  |  |  |
+| `sort_order` | INTEGER | نعم |  |  |  |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+
+## `scenario_skills` – المهارات المستهدفة
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `scenario_id` | UUID | نعم |  | scenarios.id |  |
+| `skill_id` | UUID | لا |  | reference_data.id |  |
+| `skill_text` | VARCHAR(250) | لا |  |  |  |
+| `sort_order` | INTEGER | نعم |  |  |  |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+
+## `scenario_technical_details` – البيانات الفنية (التبويب 5)
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `scenario_id` | UUID | نعم | PK | scenarios.id |  |
+| `technology_id` | UUID | لا |  | reference_data.id |  |
+| `engine_id` | UUID | لا |  | reference_data.id |  |
+| `programming_language` | VARCHAR(100) | لا |  |  |  |
+| `engine_version` | VARCHAR(50) | لا |  |  |  |
+| `scenario_version` | VARCHAR(50) | لا |  |  |  |
+| `supported_os` | VARCHAR(200) | لا |  |  |  |
+| `required_devices` | VARCHAR(500) | لا |  |  |  |
+| `headset_type` | VARCHAR(200) | لا |  |  |  |
+| `min_specs` | TEXT | لا |  |  |  |
+| `recommended_specs` | TEXT | لا |  |  |  |
+| `devices_available` | INTEGER | لا |  |  |  |
+| `works_offline` | BOOLEAN | لا |  |  |  |
+| `needs_network` | BOOLEAN | لا |  |  |  |
+| `multi_user` | BOOLEAN | لا |  |  |  |
+| `supports_arabic` | BOOLEAN | لا |  |  |  |
+| `supports_english` | BOOLEAN | لا |  |  |  |
+| `has_source_files` | BOOLEAN | لا |  |  |  |
+| `source_location` | VARCHAR(500) | لا |  |  |  |
+| `has_code_repository` | BOOLEAN | لا |  |  |  |
+| `has_technical_docs` | BOOLEAN | لا |  |  |  |
+| `has_operation_manual` | BOOLEAN | لا |  |  |  |
+| `has_maintenance_manual` | BOOLEAN | لا |  |  |  |
+| `last_update_date` | DATE | لا |  |  |  |
+| `last_test_date` | DATE | لا |  |  |  |
+| `license_status` | VARCHAR(200) | لا |  |  |  |
+| `third_party_dependency` | BOOLEAN | لا |  |  |  |
+| `internally_modifiable` | BOOLEAN | لا |  |  |  |
+| `support_status` | VARCHAR(200) | لا |  |  |  |
+| `backup_status` | VARCHAR(200) | لا |  |  |  |
+| `technical_issues` | TEXT | لا |  |  |  |
+| `technical_notes` | TEXT | لا |  |  |  |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `updated_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ آخر تعديل (UTC) |
+| `archived_at` | TIMESTAMP WITH TIME ZONE | لا |  |  | تاريخ الأرشفة (حذف منطقي) |
+| `version` | INTEGER | نعم |  |  | رقم الإصدار للتحكم في التعديل المتزامن |
+| `created_by` | UUID | لا |  | users.id | منشئ السجل |
+| `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
+| `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
+
+## `scenario_training_details` – البيانات التدريبية (التبويب 3)
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `scenario_id` | UUID | نعم | PK | scenarios.id |  |
+| `training_need` | TEXT | لا |  |  |  |
+| `problem_addressed` | TEXT | لا |  |  |  |
+| `current_performance` | TEXT | لا |  |  |  |
+| `required_performance` | TEXT | لا |  |  |  |
+| `target_group_id` | UUID | لا |  | reference_data.id |  |
+| `target_job_level` | VARCHAR(150) | لا |  |  |  |
+| `training_program` | VARCHAR(250) | لا |  |  |  |
+| `course_type` | VARCHAR(150) | لا |  |  |  |
+| `knowledge_targeted` | TEXT | لا |  |  |  |
+| `behaviors_targeted` | TEXT | لا |  |  |  |
+| `duration_hours` | NUMERIC(7, 2) | لا |  |  |  |
+| `trainees_per_session` | INTEGER | لا |  |  |  |
+| `prerequisites` | TEXT | لا |  |  |  |
+| `delivery_method` | VARCHAR(200) | لا |  |  |  |
+| `trainer_role` | TEXT | لا |  |  |  |
+| `trainee_role` | TEXT | لا |  |  |  |
+| `has_trainer_guide` | BOOLEAN | لا |  |  |  |
+| `has_trainee_guide` | BOOLEAN | لا |  |  |  |
+| `has_approved_reference` | BOOLEAN | لا |  |  |  |
+| `has_sop` | BOOLEAN | لا |  |  |  |
+| `training_notes` | TEXT | لا |  |  |  |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `updated_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ آخر تعديل (UTC) |
+| `archived_at` | TIMESTAMP WITH TIME ZONE | لا |  |  | تاريخ الأرشفة (حذف منطقي) |
+| `version` | INTEGER | نعم |  |  | رقم الإصدار للتحكم في التعديل المتزامن |
+| `created_by` | UUID | لا |  | users.id | منشئ السجل |
+| `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
+| `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
+
+## `scenario_training_results` – النتائج التدريبية (التبويب 7)
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `scenario_id` | UUID | نعم | PK | scenarios.id |  |
+| `has_assessment` | BOOLEAN | لا |  |  |  |
+| `assessment_tool_type` | VARCHAR(200) | لا |  |  |  |
+| `has_pre_test` | BOOLEAN | لا |  |  |  |
+| `has_post_test` | BOOLEAN | لا |  |  |  |
+| `assessed_count` | INTEGER | لا |  |  |  |
+| `pre_test_avg` | NUMERIC(5, 2) | لا |  |  |  |
+| `post_test_avg` | NUMERIC(5, 2) | لا |  |  |  |
+| `pass_rate` | NUMERIC(5, 2) | لا |  |  |  |
+| `objectives_rate` | NUMERIC(5, 2) | لا |  |  |  |
+| `trainee_satisfaction` | NUMERIC(5, 2) | لا |  |  |  |
+| `trainer_satisfaction` | NUMERIC(5, 2) | لا |  |  |  |
+| `beneficiary_satisfaction` | NUMERIC(5, 2) | لا |  |  |  |
+| `has_transfer_measure` | BOOLEAN | لا |  |  |  |
+| `field_results` | TEXT | لا |  |  |  |
+| `evidence` | TEXT | لا |  |  | الدليل الداعم (إلزامي في سجلات الأثر) |
+| `data_source` | VARCHAR(300) | لا |  |  |  |
+| `measurement_period` | VARCHAR(100) | لا |  |  |  |
+| `sample_size` | INTEGER | لا |  |  |  |
+| `measurement_date` | DATE | لا |  |  |  |
+| `results_notes` | TEXT | لا |  |  |  |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `updated_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ آخر تعديل (UTC) |
+| `archived_at` | TIMESTAMP WITH TIME ZONE | لا |  |  | تاريخ الأرشفة (حذف منطقي) |
+| `version` | INTEGER | نعم |  |  | رقم الإصدار للتحكم في التعديل المتزامن |
+| `created_by` | UUID | لا |  | users.id | منشئ السجل |
+| `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
+| `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
+
+## `scenario_usage_profiles` – ملف الاستخدام والتشغيل (التبويب 6)
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `scenario_id` | UUID | نعم | PK | scenarios.id |  |
+| `run_locations` | VARCHAR(500) | لا |  |  |  |
+| `has_run_schedule` | BOOLEAN | لا |  |  |  |
+| `usage_rate_note` | VARCHAR(300) | لا |  |  |  |
+| `low_usage_reasons` | TEXT | لا |  |  |  |
+| `stop_reasons` | TEXT | لا |  |  |  |
+| `operational_notes` | TEXT | لا |  |  |  |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `updated_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ آخر تعديل (UTC) |
+| `archived_at` | TIMESTAMP WITH TIME ZONE | لا |  |  | تاريخ الأرشفة (حذف منطقي) |
+| `version` | INTEGER | نعم |  |  | رقم الإصدار للتحكم في التعديل المتزامن |
+| `created_by` | UUID | لا |  | users.id | منشئ السجل |
+| `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
+| `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
+
+## `scenario_usage_records` – سجلات الاستخدام الشهرية والجلسات
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `scenario_id` | UUID | نعم |  | scenarios.id |  |
+| `record_type` | VARCHAR(10) | نعم |  |  |  |
+| `period_start` | DATE | نعم |  |  |  |
+| `period_end` | DATE | نعم |  |  |  |
+| `runs_count` | INTEGER | لا |  |  |  |
+| `sessions_count` | INTEGER | لا |  |  |  |
+| `trainees_count` | INTEGER | لا |  |  |  |
+| `trainers_count` | INTEGER | لا |  |  |  |
+| `training_hours` | NUMERIC(9, 2) | لا |  |  |  |
+| `courses_count` | INTEGER | لا |  |  |  |
+| `location` | VARCHAR(200) | لا |  |  |  |
+| `notes` | TEXT | لا |  |  |  |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `updated_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ آخر تعديل (UTC) |
+| `archived_at` | TIMESTAMP WITH TIME ZONE | لا |  |  | تاريخ الأرشفة (حذف منطقي) |
+| `version` | INTEGER | نعم |  |  | رقم الإصدار للتحكم في التعديل المتزامن |
+| `created_by` | UUID | لا |  | users.id | منشئ السجل |
+| `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
+| `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
+
+قيود CHECK: period_end >= period_start; record_type IN ('monthly','session')
+
+## `scenarios` – السيناريوهات: البيانات الأساسية (التبويب 1)
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `reference_no` | VARCHAR(30) | نعم | UQ |  | الرقم المرجعي الفريد PREFIX-YYYY-NNNN |
+| `name_ar` | VARCHAR(250) | نعم |  |  |  |
+| `name_en` | VARCHAR(250) | لا |  |  |  |
+| `description` | TEXT | لا |  |  |  |
+| `main_category_id` | UUID | لا |  | reference_data.id |  |
+| `sub_category_id` | UUID | لا |  | reference_data.id |  |
+| `training_type_id` | UUID | لا |  | reference_data.id |  |
+| `simulation_type_id` | UUID | لا |  | reference_data.id |  |
+| `operational_status_id` | UUID | لا |  | reference_data.id |  |
+| `created_on` | DATE | لا |  |  |  |
+| `dev_start_date` | DATE | لا |  |  |  |
+| `dev_end_date` | DATE | لا |  |  |  |
+| `first_run_date` | DATE | لا |  |  |  |
+| `keywords` | VARCHAR(500) | لا |  |  |  |
+| `general_notes` | TEXT | لا |  |  |  |
+| `data_status` | VARCHAR(20) | نعم |  |  | حالة البيانات: not_started / in_progress / pending_review / returned / approved |
+| `search_text` | VARCHAR(2000) | لا |  |  | نص بحث مطبع (عربي دون همزات وتشكيل) |
+| `is_demo` | BOOLEAN | نعم |  |  | علامة البيانات التجريبية |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `updated_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ آخر تعديل (UTC) |
+| `archived_at` | TIMESTAMP WITH TIME ZONE | لا |  |  | تاريخ الأرشفة (حذف منطقي) |
+| `version` | INTEGER | نعم |  |  | رقم الإصدار للتحكم في التعديل المتزامن |
+| `created_by` | UUID | لا |  | users.id | منشئ السجل |
+| `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
+| `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
+
+قيود CHECK: data_status IN ('not_started','in_progress','pending_review','returned','approved')
 
 ## `system_settings` – إعدادات النظام والهوية
 

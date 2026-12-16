@@ -7,7 +7,7 @@ from functools import lru_cache
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.2.0"
 
 
 class Settings(BaseSettings):
@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     initial_admin_full_name: str = "مدير النظام"
 
     storage_dir: str = "/app/storage"
+    upload_max_mb: int = 20
 
     @field_validator("environment")
     @classmethod

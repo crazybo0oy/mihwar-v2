@@ -1,7 +1,7 @@
 """Demo data (clearly flagged with is_demo) – separate from real data.
 
-Phase 1 covers demo organization units and one test account per role.
-Scenario, assignment, usage and evaluation demo data are added in later phases.
+Phase 1: demo organization units and one test account per role.
+Phase 2: 20 demo scenarios with demo reference items, usage and impact records.
 """
 import secrets
 import string
@@ -15,6 +15,7 @@ from app.models.organization import Department
 from app.models.system import Notification
 from app.security.passwords import hash_password, password_policy_errors
 from app.services import audit
+from app.services.demo_scenarios import remove_demo_scenarios, seed_demo_scenarios
 
 DEMO_DEPARTMENTS = [
     ("DEMO-SEC-1", "القطاع التجريبي الأول", "sector", None),
@@ -76,7 +77,8 @@ def seed_demo(db: Session, password: str | None = None) -> tuple[list[str], str]
         db.execute(delete(UserRole).where(UserRole.user_id == u.id))
         db.add(UserRole(user_id=u.id, role_id=roles[role_code].id))
         created.append(uname)
-    audit.record(db, "demo_seed", username="system", note=f"demo accounts: {len(created)}")
+    scenarios = seed_demo_scenarios(db)
+    audit.record(db, "demo_seed", username="system", note=f"demo accounts: {len(created)}, scenarios: {scenarios}")
     db.commit()
     return created, password
 
@@ -98,6 +100,8 @@ def remove_demo(db: Session) -> dict:
     for d in deps:
         d.is_active = False
         d.archived_at = now
-    audit.record(db, "demo_remove", username="system", note=f"users={len(users)} departments={len(deps)}")
+    extra = remove_demo_scenarios(db)
+    audit.record(db, "demo_remove", username="system",
+                 note=f"users={len(users)} departments={len(deps)} scenarios={extra['scenarios']}")
     db.commit()
-    return {"users": len(users), "departments": len(deps)}
+    return {"users": len(users), "departments": len(deps), **extra}

@@ -23,7 +23,8 @@ export async function api(path, { method = "GET", body, query } = {}) {
   if (query) {
     const qs = new URLSearchParams();
     Object.entries(query).forEach(([k, v]) => {
-      if (v !== undefined && v !== null && v !== "") qs.append(k, v);
+      if (Array.isArray(v)) v.forEach((x) => qs.append(k, x));
+      else if (v !== undefined && v !== null && v !== "") qs.append(k, v);
     });
     const s = qs.toString();
     if (s) url += "?" + s;
@@ -56,7 +57,29 @@ export async function api(path, { method = "GET", body, query } = {}) {
 
 export function validationMessage(err) {
   if (err.details && err.details.length) {
-    return err.message + " " + err.details.map((d) => d.message).join("، ");
+    return err.message + " " + err.details.map((d) => String(d.message || "").replace(/^Value error, /, "")).join("، ");
   }
   return err.message;
+}
+
+// Multipart upload (attachments). Same error handling as api().
+export async function upload(path, formData) {
+  let res;
+  try {
+    res = await fetch("/api" + path, {
+      method: "POST", body: formData, credentials: "same-origin",
+      headers: { Accept: "application/json", "X-CSRF-Token": csrfToken || readCookie("mihwar_csrf") || "" },
+    });
+  } catch {
+    throw new ApiError(0, "network", "تعذر الاتصال بالخادم. تحقق من تشغيل النظام.");
+  }
+  let data = null;
+  try { data = await res.json(); } catch { data = null; }
+  if (!res.ok) {
+    const err = (data && data.error) || {};
+    if (res.status === 413 && !err.message) throw new ApiError(413, "file_too_large", "حجم الملف يتجاوز الحد المسموح.");
+    if (res.status === 401) window.location.replace("login.html?reason=auth");
+    throw new ApiError(res.status, err.code || "http_error", err.message || "حدث خطأ غير متوقع.", err.details);
+  }
+  return data;
 }

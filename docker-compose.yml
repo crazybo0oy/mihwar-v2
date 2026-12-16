@@ -23,7 +23,7 @@ services:
 
   backend:
     build: ./backend
-    image: mihwar-backend:0.1.0
+    image: mihwar-backend:0.2.0
     restart: unless-stopped
     depends_on:
       db:
@@ -37,9 +37,10 @@ services:
       MIHWAR_INITIAL_ADMIN_USERNAME: ${MIHWAR_INITIAL_ADMIN_USERNAME:-admin}
       MIHWAR_INITIAL_ADMIN_PASSWORD: ${MIHWAR_INITIAL_ADMIN_PASSWORD:-}
       MIHWAR_STORAGE_DIR: /app/storage
+      MIHWAR_UPLOAD_MAX_MB: ${MIHWAR_UPLOAD_MAX_MB:-20}
     volumes:
-      - ./storage/uploads:/app/storage/uploads
-      - ./storage/reports:/app/storage/reports
+      - ${MIHWAR_STORAGE_PATH:-./storage}/uploads:/app/storage/uploads
+      - ${MIHWAR_STORAGE_PATH:-./storage}/reports:/app/storage/reports
     networks: [internal]
 
   web:

@@ -8,10 +8,9 @@ from app.core.config import APP_VERSION, get_settings
 from app.core.database import get_db
 from app.models.base import utcnow
 from app.models.identity import LoginAttempt, Role, User, UserSession
-from app.models.organization import Department
 from app.models.system import AuditLog, SystemSetting
-from app.schemas.system import DepartmentOut, SystemStatusOut
-from app.security.deps import CurrentUser, get_current_user, require_permission
+from app.schemas.system import SystemStatusOut
+from app.security.deps import CurrentUser, require_permission
 
 router = APIRouter(tags=["النظام"])
 
@@ -60,9 +59,3 @@ def system_status(_: CurrentUser = Depends(require_permission("dashboard.view"))
         audit_entries_total=db.scalar(select(func.count()).select_from(AuditLog)) or 0,
         migration_revision=revision,
     )
-
-
-@router.get("/departments", response_model=list[DepartmentOut], summary="الهيكل التنظيمي")
-def list_departments(_: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
-    q = select(Department).where(Department.archived_at.is_(None)).order_by(Department.level_code, Department.name_ar)
-    return list(db.scalars(q))

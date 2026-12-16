@@ -8,8 +8,15 @@ import * as users from "../../pages/users.js";
 import * as audit from "../../pages/audit.js";
 import * as profile from "../../pages/profile.js";
 import * as placeholder from "../../pages/placeholder.js";
+import * as scenarios from "../../pages/scenarios.js";
+import * as scenarioNew from "../../pages/scenario-new.js";
+import * as scenario from "../../pages/scenario.js";
+import * as documents from "../../pages/documents.js";
+import * as reference from "../../pages/reference.js";
 
-const PAGES = { dashboard, users, audit, profile };
+const PAGES = { dashboard, users, audit, profile, scenarios, "scenario-new": scenarioNew, scenario, documents, reference };
+// Routes reachable by link but not listed in the menu.
+const HIDDEN_ROUTES = { scenario: { id: "scenario", perms: ["scenarios.view_all", "scenarios.view_assigned"], phase: 2, menu: "scenarios" } };
 
 export const ctx = {
   me: null,
@@ -59,8 +66,24 @@ function parseRoute() {
 }
 
 let currentPage = null;
+let lastHash = location.hash;
+const pageDirty = () => !!(currentPage && currentPage.isDirty && currentPage.isDirty());
+const LEAVE_MSG = "لديك تعديلات غير محفوظة. هل تريد مغادرة الصفحة دون حفظ؟";
+
+// Unsaved-changes guard for in-app navigation and for closing/reloading the tab.
+function onHashChange() {
+  if (pageDirty() && !window.confirm(LEAVE_MSG)) {
+    history.replaceState(null, "", lastHash);
+    return;
+  }
+  route();
+}
+window.addEventListener("beforeunload", (e) => {
+  if (pageDirty()) { e.preventDefault(); e.returnValue = ""; }
+});
 
 async function route() {
+  lastHash = location.hash;
   const { id: rawId, params } = parseRoute();
   let id = rawId;
   if (ctx.me.must_change_password && id !== "profile") {
@@ -70,12 +93,13 @@ async function route() {
   const items = visibleMenu();
   if (!id) id = items.length ? items[0].id : "profile";
   document.body.classList.remove("mh-nav-open");
-  renderMenu(id);
+  const hidden = HIDDEN_ROUTES[id];
+  renderMenu(hidden ? hidden.menu : id);
   if (currentPage && currentPage.destroy) currentPage.destroy();
   const el = view();
   el.innerHTML = '<div class="mh-loading" role="status">جار التحميل...</div>';
 
-  const item = MENU.find((m) => m.id === id);
+  const item = MENU.find((m) => m.id === id) || hidden;
   let page;
   if (id === "profile") page = profile;
   else if (!item || !ctx.has(...item.perms)) {
@@ -166,7 +190,7 @@ async function start() {
     location.replace("login.html?reason=logout");
   });
   icons();
-  window.addEventListener("hashchange", route);
+  window.addEventListener("hashchange", onHashChange);
   await route();
   if (!ctx.me.must_change_password) {
     loadNotifications();

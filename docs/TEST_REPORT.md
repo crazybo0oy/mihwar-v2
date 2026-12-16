@@ -1,15 +1,15 @@
-# تقرير الاختبارات – المرحلة الأولى
+# تقرير الاختبارات – المرحلة الثانية (الإصدار 0.2.0)
 
-- تاريخ التنفيذ: 15 ديسمبر 2026.
-- البيئة: حاوية Linux (Ubuntu 24.04)، Python 3.13 للاختبارات المحلية، PostgreSQL 16، Docker Engine 29، Chromium 158 (Playwright 1.63).
+- تاريخ التنفيذ: 16 ديسمبر 2026.
+- البيئة: حاوية Linux (Ubuntu 24.04)، Python 3.13 للاختبارات المحلية، PostgreSQL 16، Docker Engine 29، Chromium (Playwright 1.63).
 - جميع النتائج أدناه من تنفيذ فعلي. لا يذكر هنا أي اختبار لم ينفذ.
 
 ## الملخص
 | المجموعة | المنفذة | الناجحة | الفاشلة |
 |---|---|---|---|
-| اختبارات الخادم الخلفي (Pytest على PostgreSQL حقيقية) | 46 | 46 | 0 |
-| اختبارات الواجهة ومسارات الاستخدام (Playwright على النظام كاملا داخل Docker) | 12 | 12 | 0 |
-| فحوص يدوية بالأوامر (Docker Compose) | 6 | 6 | 0 |
+| اختبارات الخادم الخلفي (Pytest على PostgreSQL حقيقية) | 63 | 63 | 0 |
+| اختبارات الواجهة ومسارات الاستخدام (Playwright على النظام كاملا داخل Docker) | 18 | 18 | 0 |
+| فحوص يدوية بالأوامر | 4 | 4 | 0 |
 
 ## اختبارات الخادم الخلفي
 | النتيجة | الاختبار |
@@ -50,6 +50,23 @@
 | ✔ | `tests/test_rbac.py::test_admin_role_permissions_are_locked` |
 | ✔ | `tests/test_rbac.py::test_unknown_permission_rejected` |
 | ✔ | `tests/test_rbac.py::test_notifications_are_private` |
+| ✔ | `tests/test_scenarios.py::test_reference_numbers_are_sequential` |
+| ✔ | `tests/test_scenarios.py::test_system_reference_options_seeded` |
+| ✔ | `tests/test_scenarios.py::test_card_and_tab_saves_are_independent` |
+| ✔ | `tests/test_scenarios.py::test_version_conflict` |
+| ✔ | `tests/test_scenarios.py::test_validation_rules` |
+| ✔ | `tests/test_scenarios.py::test_section_permissions` |
+| ✔ | `tests/test_scenarios.py::test_archive_and_restore` |
+| ✔ | `tests/test_scenarios.py::test_search_and_filters` |
+| ✔ | `tests/test_scenarios.py::test_reference_deactivation_keeps_history` |
+| ✔ | `tests/test_scenarios.py::test_reference_management_requires_permission` |
+| ✔ | `tests/test_scenarios.py::test_departments_hierarchy` |
+| ✔ | `tests/test_scenarios.py::test_usage_records_and_summary` |
+| ✔ | `tests/test_scenarios.py::test_impact_records` |
+| ✔ | `tests/test_scenarios.py::test_attachment_upload_and_download` |
+| ✔ | `tests/test_scenarios.py::test_attachment_rejections` |
+| ✔ | `tests/test_scenarios.py::test_attachment_permissions` |
+| ✔ | `tests/test_scenarios.py::test_demo_scenarios_seed_and_remove` |
 | ✔ | `tests/test_users.py::test_create_and_get_user` |
 | ✔ | `tests/test_users.py::test_username_is_normalised_and_unique` |
 | ✔ | `tests/test_users.py::test_validation_errors` |
@@ -62,37 +79,41 @@
 | ✔ | `tests/test_users.py::test_data_persists_across_engine_restart` |
 
 ## اختبارات الواجهة (Playwright)
-تشغل عبر `database/scripts/run_e2e.sh` على بيئة Docker مؤقتة بقاعدة بيانات جديدة.
+تشغل عبر `database/scripts/run_e2e.sh test_ui.py test_ui_phase2.py` على بيئة Docker مؤقتة بقاعدة بيانات جديدة ومجلد مرفقات مؤقت.
 
-| النتيجة | الاختبار |
-|---|---|
-| ✔ | `test_01_login_page_is_arabic_rtl` |
-| ✔ | `test_02_wrong_password_shows_generic_error` |
-| ✔ | `test_03_first_login_forces_password_change` |
-| ✔ | `test_04_dashboard_shows_live_status_and_chart` |
-| ✔ | `test_05_admin_creates_user_through_ui` |
-| ✔ | `test_06_edit_user_and_concurrent_edit_conflict` |
-| ✔ | `test_07_viewer_sees_only_permitted_menu_and_is_blocked_server_side` |
-| ✔ | `test_08_notification_for_new_user` |
-| ✔ | `test_09_placeholder_modules_are_explicit` |
-| ✔ | `test_10_role_permissions_editor_and_audit_log` |
-| ✔ | `test_11_sidebar_collapse_and_mobile_menu` |
-| ✔ | `test_12_logout_ends_session` |
+| النتيجة | الملف | الاختبار |
+|---|---|---|
+| ✔ | `test_ui.py` | `test_01_login_page_is_arabic_rtl` |
+| ✔ | `test_ui.py` | `test_02_wrong_password_shows_generic_error` |
+| ✔ | `test_ui.py` | `test_03_first_login_forces_password_change` |
+| ✔ | `test_ui.py` | `test_04_dashboard_shows_live_status_and_chart` |
+| ✔ | `test_ui.py` | `test_05_admin_creates_user_through_ui` |
+| ✔ | `test_ui.py` | `test_06_edit_user_and_concurrent_edit_conflict` |
+| ✔ | `test_ui.py` | `test_07_viewer_sees_only_permitted_menu_and_is_blocked_server_side` |
+| ✔ | `test_ui.py` | `test_08_notification_for_new_user` |
+| ✔ | `test_ui.py` | `test_09_placeholder_modules_are_explicit` |
+| ✔ | `test_ui.py` | `test_10_role_permissions_editor_and_audit_log` |
+| ✔ | `test_ui.py` | `test_11_sidebar_collapse_and_mobile_menu` |
+| ✔ | `test_ui.py` | `test_12_logout_ends_session` |
+| ✔ | `test_ui_phase2.py` | `test_p2_01_create_scenario_and_save_tabs` |
+| ✔ | `test_ui_phase2.py` | `test_p2_02_usage_record_and_validation` |
+| ✔ | `test_ui_phase2.py` | `test_p2_03_attachment_upload_and_library` |
+| ✔ | `test_ui_phase2.py` | `test_p2_04_search_and_reference_data` |
+| ✔ | `test_ui_phase2.py` | `test_p2_05_viewer_card_is_read_only` |
+| ✔ | `test_ui_phase2.py` | `test_p2_06_archive_and_restore` |
 
-## فحوص التشغيل اليدوية
+## فحوص التشغيل اليدوية (المرحلة الثانية)
 | النتيجة | الفحص |
 |---|---|
-| ✔ | `docker compose up` يبني الصور ويشغل الخدمات الثلاث ويصل الخادم إلى حالة healthy |
-| ✔ | الترحيل والتهيئة وإنشاء المدير الأول تنفذ تلقائيا عند بدء الحاوية |
-| ✔ | استمرار البيانات: إنشاء مستخدم، ثم `docker compose down` و`up` (دون حذف وحدة التخزين)، ثم الدخول بالمستخدم نفسه بنجاح |
-| ✔ | منفذ قاعدة البيانات 5432 غير منشور خارج شبكة Docker، والمنفذ 8080 مربوط بـ 127.0.0.1 فقط |
-| ✔ | ترويسات الأمان (CSP، X-Frame-Options، nosniff، Referrer-Policy) تعاد من Nginx، والملفات المخفية مثل `.env` ترفض بـ 403 |
-| ✔ | ترحيل Alembic `0001` صعودا ونزولا ثم صعودا، و`alembic check` لا يجد فروقات بين النماذج والقاعدة |
+| ✔ | ترحيل Alembic `0002` صعودا ونزولا ثم صعودا، و`alembic check` لا يجد فروقات |
+| ✔ | بناء صورة الخادم `mihwar-backend:0.2.0` وتشغيل الحاويات الثلاث حتى حالة healthy |
+| ✔ | `python -m app.cli seed-demo` داخل الحاوية ينشئ 20 سيناريو تجريبيا، والشاشات تعرضها دون أخطاء في وحدة التحكم (لقطات الشاشة 08–16) |
+| ✔ | أسماء الجداول والأعمدة الجديدة ≤ 30 حرفا |
 
 ## ما لم يختبر في هذه المرحلة
-- تشغيل `start_mihwar.bat` و`stop_mihwar.bat` فعليا على Windows 11: كتبت وراجعت يدويا لكن بيئة التطوير Linux، فلم تنفذ على Windows بعد. يلزم تجربتها على جهاز المستخدم.
-- النشر على خادم Linux VPS مع HTTPS: مخطط للمرحلة السادسة.
-- النسخ الاحتياطي والاستعادة: مخطط للمرحلة السادسة.
+- تشغيل الإصدار 0.2.0 على Windows 11 فعليا: المرحلة الأولى تعمل على جهاز المستخدم، ويلزم التحقق من الترقية (انظر دليل التثبيت، قسم الترقية).
+- رفع ملفات بالحجم الأقصى (20 ميجابايت) عبر Nginx: اختبر الحد في الخادم بحد 1 ميجابايت داخل الاختبارات، ولم يختبر ملف 20 ميجابايت فعلي.
+- النشر على خادم Linux VPS مع HTTPS والنسخ الاحتياطي: المرحلة السادسة.
 
 ## المشكلات المتبقية
-لا توجد أخطاء حرجة معروفة في مسارات المرحلة الأولى. راجع `docs/KNOWN_ISSUES.md` للقيود.
+لا توجد أخطاء حرجة معروفة في مسارات المرحلتين الأولى والثانية. راجع `docs/KNOWN_ISSUES.md`.

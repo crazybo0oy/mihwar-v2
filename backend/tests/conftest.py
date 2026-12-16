@@ -5,6 +5,7 @@ Set MIHWAR_TEST_DATABASE_URL, e.g.
 The schema is rebuilt with Alembic at session start and every table is truncated per test.
 """
 import os
+import tempfile
 
 import pytest
 
@@ -22,6 +23,8 @@ os.environ.update({
     "MIHWAR_INITIAL_ADMIN_PASSWORD": "Initial-Pass-2026",
     "MIHWAR_LOGIN_MAX_FAILURES": "5",
     "MIHWAR_LOGIN_IP_MAX_FAILURES": "1000",
+    "MIHWAR_STORAGE_DIR": tempfile.mkdtemp(prefix="mihwar-test-storage-"),
+    "MIHWAR_UPLOAD_MAX_MB": "1",
 })
 
 from alembic import command  # noqa: E402

@@ -22,6 +22,14 @@ DESCRIPTIONS = {
     "login_attempts": "محاولات الدخول لتحديد المحاولات المتكررة", "departments": "الهيكل التنظيمي: قطاع > إدارة > قسم",
     "reference_data": "القوائم المرجعية القابلة للإدارة", "system_settings": "إعدادات النظام والهوية",
     "notifications": "إشعارات المستخدمين", "audit_logs": "سجل التدقيق الإلكتروني (إلحاق فقط)",
+    "reference_counters": "عدادات الأرقام المرجعية (قفل صف عند الإصدار)", "scenarios": "السيناريوهات: البيانات الأساسية (التبويب 1)",
+    "scenario_admin_details": "البيانات الإدارية (التبويب 2)", "scenario_training_details": "البيانات التدريبية (التبويب 3)",
+    "scenario_design_details": "التصميم والمحتوى (التبويب 4)", "scenario_technical_details": "البيانات الفنية (التبويب 5)",
+    "scenario_usage_profiles": "ملف الاستخدام والتشغيل (التبويب 6)", "scenario_usage_records": "سجلات الاستخدام الشهرية والجلسات",
+    "scenario_training_results": "النتائج التدريبية (التبويب 7)", "scenario_impact_records": "المخرجات والنتائج والأثر مع الأدلة",
+    "scenario_objectives": "الأهداف التدريبية", "scenario_skills": "المهارات المستهدفة", "scenario_courses": "الدورات المرتبطة",
+    "scenario_scenes": "مشاهد السيناريو", "scenario_devices": "الأجهزة المستخدمة",
+    "attachments": "المرفقات (الملفات خارج مجلد الويب وتنزل عبر API فقط)",
 }
 COLUMN_NOTES = {
     "id": "المعرف الفريد UUID", "created_at": "تاريخ الإنشاء (UTC)", "created_by": "منشئ السجل",
@@ -32,6 +40,10 @@ COLUMN_NOTES = {
     "must_change_password": "إلزام بتغيير كلمة المرور عند الدخول", "failed_login_count": "عدد المحاولات الفاشلة المتتالية",
     "locked_until": "نهاية القفل المؤقت", "changes": "القيم المتغيرة بصيغة JSON نصية (دون أسرار)",
     "level_code": "المستوى: sector / department / section", "category": "فئة القائمة المرجعية",
+    "reference_no": "الرقم المرجعي الفريد PREFIX-YYYY-NNNN", "search_text": "نص بحث مطبع (عربي دون همزات وتشكيل)",
+    "data_status": "حالة البيانات: not_started / in_progress / pending_review / returned / approved",
+    "stored_path": "مسار نسبي داخل مجلد التخزين المحمي", "sha256": "بصمة الملف للتحقق من سلامته",
+    "evidence": "الدليل الداعم (إلزامي في سجلات الأثر)",
 }
 
 

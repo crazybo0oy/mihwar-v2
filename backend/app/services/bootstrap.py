@@ -6,10 +6,12 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.models.identity import Permission, Role, RolePermission, User, UserRole
+from app.models.organization import ReferenceData
 from app.models.system import SystemSetting
 from app.security.catalog import ADMIN_ROLE, PERMISSIONS, ROLES
 from app.security.passwords import hash_password, password_policy_errors
 from app.services import audit
+from app.services.reference_catalog import SYSTEM_OPTIONS
 
 log = logging.getLogger("mihwar")
 
@@ -92,9 +94,21 @@ def ensure_initial_admin(db: Session) -> str | None:
     return username
 
 
+def sync_reference_data(db: Session) -> None:
+    """Insert missing system options only; never overwrite an administrator's edits."""
+    existing = set(db.execute(select(ReferenceData.category, ReferenceData.code)).all())
+    for category, options in SYSTEM_OPTIONS.items():
+        for i, (code, name_ar, name_en) in enumerate(options):
+            if (category, code) not in existing:
+                db.add(ReferenceData(category=category, code=code, name_ar=name_ar, name_en=name_en,
+                                     sort_order=(i + 1) * 10, is_system=True))
+    db.flush()
+
+
 def bootstrap(db: Session) -> str | None:
     sync_rbac(db)
     sync_settings(db)
+    sync_reference_data(db)
     admin = ensure_initial_admin(db)
     db.commit()
     return admin

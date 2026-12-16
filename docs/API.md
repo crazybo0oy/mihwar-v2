@@ -36,3 +36,26 @@
 | POST | `/notifications/read-all` | مستخدم مسجل | تحديد الكل كمقروء |
 | GET | `/audit-logs` | `audit.view` | تصفية `action`، `username`، `entity_type`، `succeeded`، `date_from`، `date_to` (بتوقيت الإمارات) |
 | GET | `/audit-logs/actions` | `audit.view` | أنواع العمليات المسجلة |
+
+## نقاط المرحلة الثانية
+| الطريقة | المسار | الصلاحية | الوصف |
+|---|---|---|---|
+| GET | `/scenarios` | `scenarios.view_all` أو `view_assigned` | السجل: `q`، `operational_status_id`، `main_category_id`، `technology_id`، `engine_id`، `beneficiary_entity_id`، `data_status`، `year`، `status` (current/archived/all لمن يملك الأرشفة)، `sort`، `page` |
+| POST | `/scenarios` | `scenarios.create` | إنشاء بالبيانات الأساسية؛ يعيد `{id, reference_no}` |
+| GET | `/scenarios/{id}` | عرض السيناريو | البطاقة كاملة: `basic`، `sections`، سجلات الاستخدام وملخصها، سجلات الأثر، تسميات المراجع، الصلاحيات الفعلية لكل تبويب |
+| PUT | `/scenarios/{id}/basic` | `scenarios.edit` | حفظ التبويب 1 (يتطلب `version`) |
+| PUT | `/scenarios/{id}/{administrative,training,design,usage,results}` | `scenarios.edit` أو `edit_admin_training` | حفظ تبويب مستقل (`version` = 0 لأول حفظ) |
+| PUT | `/scenarios/{id}/technical` | `scenarios.edit` أو `edit_technical` | حفظ التبويب الفني |
+| POST | `/scenarios/{id}/archive` و`/restore` | `scenarios.archive` | أرشفة واستعادة `{version}` |
+| POST/PUT | `/scenarios/{id}/usage-records[/{rid}]` | كالتبويب 6 | إضافة وتعديل سجل استخدام؛ `.../{rid}/archive` للحذف المنطقي |
+| POST/PUT | `/scenarios/{id}/impact-records[/{rid}]` | كالتبويب 7 | إضافة وتعديل سجل أثر (الدليل إلزامي)؛ `.../{rid}/archive` |
+| GET | `/scenarios/{id}/attachments` | `documents.view` | مرفقات السيناريو |
+| POST | `/scenarios/{id}/attachments` | `documents.upload` | multipart: `file`، `document_type_id`، `description`، `is_cover` |
+| GET | `/attachments/{id}/download` | `documents.view` | تنزيل محمي (`inline=1` للصور فقط) |
+| POST | `/attachments/{id}/archive` | الرافع أو `scenarios.edit` | حذف منطقي |
+| GET | `/documents` | `documents.view` | مكتبة الوثائق: `q`، `document_type_id`، `extension` |
+| GET | `/reference/categories` | مستخدم مسجل | القوائم المرجعية وعدد عناصرها |
+| GET | `/reference/options?category=...` | مستخدم مسجل | الخيارات الفعالة لنماذج الإدخال |
+| GET/POST/PUT | `/reference/items` | `reference.manage` | إدارة العناصر؛ التعطيل عبر `is_active=false` |
+| GET | `/departments` | مستخدم مسجل | الهيكل التنظيمي (`include_inactive`) |
+| POST/PUT | `/departments[/{id}]` | `reference.manage` | إضافة وتعديل جهة (قطاع > إدارة > قسم) |
