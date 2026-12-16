@@ -40,4 +40,4 @@ database/scripts/run_ops_tests.sh
 
 ## شبكات تفحص TLS
 إن كانت الشبكة المؤسسية تعترض اتصالات HTTPS، مرر شهادة الجهة عند البناء دون تخزينها في الصورة:
-`docker build --secret id=extra_ca,src=corp-ca.pem -t mihwar-backend:1.0.0 backend`
+`docker build --secret id=extra_ca,src=corp-ca.pem -t mihwar-backend:1.0.1 backend`

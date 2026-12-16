@@ -31,7 +31,8 @@ Write-Host "[..] Safety backup of the current state"
 Write-Host "[..] Stopping application (database stays up)"
 docker compose stop web backend
 docker compose cp (Join-Path $From "database.dump") db:/tmp/mihwar-restore.dump
-docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS \"$POSTGRES_DB\" WITH (FORCE)" -c "CREATE DATABASE \"$POSTGRES_DB\" OWNER \"$POSTGRES_USER\"" && pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --exit-on-error /tmp/mihwar-restore.dump; rc=$?; rm -f /tmp/mihwar-restore.dump; exit $rc'
+# No double quotes inside native arguments: Windows PowerShell 5.1 strips them.
+docker compose exec -T db sh -c 'dropdb -U $POSTGRES_USER --if-exists --force $POSTGRES_DB && createdb -U $POSTGRES_USER -O $POSTGRES_USER $POSTGRES_DB && pg_restore -U $POSTGRES_USER -d $POSTGRES_DB --no-owner --exit-on-error /tmp/mihwar-restore.dump; rc=$?; rm -f /tmp/mihwar-restore.dump; exit $rc'
 if ($LASTEXITCODE -ne 0) { throw "Database restore failed. The safety backup is in backups\before-restore." }
 
 Write-Host "[..] Restoring files"

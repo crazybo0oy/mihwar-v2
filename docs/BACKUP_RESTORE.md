@@ -44,4 +44,4 @@ deployment/linux/restore.sh backups/mihwar-20261216-220000 --yes    # بلا س�
 | بقاء البيانات بعد إيقاف كامل وإعادة تشغيل | ناجح |
 | خدمة النسخ التلقائي (`backup-loop.sh --once`) | ناجح |
 
-ملفا `backup_mihwar.bat` و`restore_mihwar.bat` (PowerShell) لم يجربا على جهاز Windows فعلي داخل بيئة التطوير؛ يوصى بتجربة نسخ واستعادة واحدة بعد التثبيت (انظر KNOWN_ISSUES.md).
+`backup_mihwar.bat` جرب على Windows 11 فعلي (الإصدار 1.0.1). أمر الاستعادة جرب على قاعدة تجريبية هناك، و`restore_mihwar.bat` كاملا لم يجرب تفاعليا بعد؛ يوصى بتجربة استعادة واحدة (انظر KNOWN_ISSUES.md).
