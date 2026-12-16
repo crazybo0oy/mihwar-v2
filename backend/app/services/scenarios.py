@@ -22,7 +22,7 @@ from app.models.scenario import (
 )
 from app.models.system import SystemSetting
 from app.security.deps import CurrentUser
-from app.services import access, audit
+from app.services import access, audit, completeness, workflow
 
 # --------------------------------------------------------------------------------------------
 # Search normalisation (portable: computed in Python, stored in scenarios.search_text)
@@ -201,6 +201,7 @@ def update_basic(db: Session, s: Scenario, data, cu: CurrentUser, ip: str | None
     s.updated_by = cu.id
     _touch_data_status(s)
     db.flush()
+    workflow.mark_section_activity(db, s, "basic", cu)
     changes = audit.diff(before, row_dict(s))
     changes.pop("version", None), changes.pop("updated_at", None), changes.pop("updated_by", None)
     if changes:
@@ -253,6 +254,7 @@ def save_section(db: Session, s: Scenario, section: str, data, cu: CurrentUser, 
 
     db.flush()
     _touch_scenario(db, s, cu)
+    workflow.mark_section_activity(db, s, section, cu)
 
     changes = audit.diff(before, row_dict(row))
     for k in ("version", "updated_at", "updated_by"):
@@ -326,6 +328,7 @@ def add_usage_record(db: Session, s: Scenario, data, cu: CurrentUser, ip: str | 
     db.add(r)
     db.flush()
     _touch_scenario(db, s, cu)
+    workflow.mark_section_activity(db, s, "usage", cu)
     audit.record(db, "create", user=cu.user, ip=ip, entity_type="usage_record", entity_id=r.id,
                  entity_label=s.reference_no, changes={"after": row_dict(r)})
     db.commit()
@@ -343,6 +346,7 @@ def update_usage_record(db: Session, s: Scenario, r: ScenarioUsageRecord, data, 
     changes = audit.diff(before, row_dict(r))
     for k in ("version", "updated_at", "updated_by"):
         changes.pop(k, None)
+    workflow.mark_section_activity(db, s, "usage", cu)
     audit.record(db, "update", user=cu.user, ip=ip, entity_type="usage_record", entity_id=r.id,
                  entity_label=s.reference_no, changes=changes)
     db.commit()
@@ -354,6 +358,7 @@ def archive_child(db: Session, s: Scenario, obj, version: int, entity_type: str,
     access.ensure_edit_section(cu, s, section)
     _check_version(obj.version, version)
     obj.archived_at, obj.archived_by, obj.updated_by = utcnow(), cu.id, cu.id
+    workflow.mark_section_activity(db, s, section, cu)
     audit.record(db, "archive", user=cu.user, ip=ip, entity_type=entity_type, entity_id=obj.id,
                  entity_label=s.reference_no)
     db.commit()
@@ -365,6 +370,7 @@ def add_impact(db: Session, s: Scenario, data, cu: CurrentUser, ip: str | None) 
     db.add(r)
     db.flush()
     _touch_scenario(db, s, cu)
+    workflow.mark_section_activity(db, s, "results", cu)
     audit.record(db, "create", user=cu.user, ip=ip, entity_type="impact_record", entity_id=r.id,
                  entity_label=s.reference_no, changes={"after": row_dict(r)})
     db.commit()
@@ -382,6 +388,7 @@ def update_impact(db: Session, s: Scenario, r: ScenarioImpactRecord, data, cu: C
     changes = audit.diff(before, row_dict(r))
     for k in ("version", "updated_at", "updated_by"):
         changes.pop(k, None)
+    workflow.mark_section_activity(db, s, "results", cu)
     audit.record(db, "update", user=cu.user, ip=ip, entity_type="impact_record", entity_id=r.id,
                  entity_label=s.reference_no, changes=changes)
     db.commit()
@@ -460,9 +467,18 @@ def build_card(db: Session, s: Scenario, cu: CurrentUser) -> dict:
         "permissions": {
             **{sec: access.can_edit_section(cu, s, sec) for sec in access.SECTION_PERMS},
             "archive": cu.has("scenarios.archive") and access.can_view(cu, s),
-            "upload": cu.has("documents.upload") and s.archived_at is None,
+            "upload": cu.has("documents.upload") and s.archived_at is None and s.data_status != "approved",
             "view_documents": cu.has("documents.view"),
         },
+        "edit_block_reasons": {sec: access.edit_block_reason(cu, s, sec) for sec in access.SECTION_PERMS},
+        "workflow": {
+            "actions": workflow.allowed_actions(db, cu, s),
+            "history": workflow.history(db, s),
+            "comments": workflow.comments(db, s),
+            "my_sections": sorted(access.assigned_sections(cu, s)),
+            "assignments": workflow.list_assignments(db, scenario_id=s.id, page_size=100)[0],
+        },
+        "completeness": completeness.compute(db, s),
     }
 
 

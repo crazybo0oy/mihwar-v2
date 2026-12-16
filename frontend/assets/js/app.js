@@ -13,8 +13,10 @@ import * as scenarioNew from "../../pages/scenario-new.js";
 import * as scenario from "../../pages/scenario.js";
 import * as documents from "../../pages/documents.js";
 import * as reference from "../../pages/reference.js";
+import * as assignments from "../../pages/assignments.js";
+import * as review from "../../pages/review.js";
 
-const PAGES = { dashboard, users, audit, profile, scenarios, "scenario-new": scenarioNew, scenario, documents, reference };
+const PAGES = { dashboard, users, audit, profile, scenarios, "scenario-new": scenarioNew, scenario, documents, reference, assignments, review };
 // Routes reachable by link but not listed in the menu.
 const HIDDEN_ROUTES = { scenario: { id: "scenario", perms: ["scenarios.view_all", "scenarios.view_assigned"], phase: 2, menu: "scenarios" } };
 

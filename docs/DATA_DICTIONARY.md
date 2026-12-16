@@ -4,6 +4,62 @@
 
 الأنواع المستخدمة قابلة للترحيل إلى Oracle: UUID ← RAW(16)/CHAR(36)، VARCHAR ← VARCHAR2، TEXT ← CLOB، BOOLEAN ← NUMBER(1)، TIMESTAMP WITH TIME ZONE ← TIMESTAMP WITH TIME ZONE.
 
+## `approvals` – اعتمادات البطاقة وإلغاؤها عند إعادة الفتح
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `scenario_id` | UUID | نعم |  | scenarios.id |  |
+| `approved_by` | UUID | نعم |  | users.id |  |
+| `approved_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  |  |
+| `comment` | TEXT | لا |  |  |  |
+| `completeness_pct` | INTEGER | لا |  |  |  |
+| `verification_pct` | INTEGER | لا |  |  |  |
+| `revoked_at` | TIMESTAMP WITH TIME ZONE | لا |  |  |  |
+| `revoked_by` | UUID | لا |  | users.id |  |
+| `revoke_reason` | TEXT | لا |  |  |  |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+
+## `assignment_sections` – أقسام البطاقة المخصصة لكل تكليف
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `assignment_id` | UUID | نعم |  | assignments.id |  |
+| `section_code` | VARCHAR(20) | نعم |  |  |  |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+
+قيود CHECK: section_code IN ('basic','administrative','training','design','technical','usage','results','attachments','review')
+
+قيود التفرد المركبة: assignment_id, section_code
+
+## `assignments` – التكليفات: رقم ASG-YYYY-NNNN، المكلف، الموعد، الأولوية، الحالة، الملاحظات
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `assignment_no` | VARCHAR(30) | نعم | UQ |  |  |
+| `scenario_id` | UUID | نعم |  | scenarios.id |  |
+| `assignee_id` | UUID | نعم |  | users.id |  |
+| `description` | TEXT | لا |  |  |  |
+| `assigned_on` | DATE | نعم |  |  |  |
+| `due_date` | DATE | لا |  |  |  |
+| `priority` | VARCHAR(10) | نعم |  |  |  |
+| `status` | VARCHAR(12) | نعم |  |  |  |
+| `employee_notes` | TEXT | لا |  |  |  |
+| `reviewer_notes` | TEXT | لا |  |  |  |
+| `completed_at` | TIMESTAMP WITH TIME ZONE | لا |  |  |  |
+| `due_soon_sent_at` | TIMESTAMP WITH TIME ZONE | لا |  |  |  |
+| `overdue_sent_at` | TIMESTAMP WITH TIME ZONE | لا |  |  |  |
+| `is_demo` | BOOLEAN | نعم |  |  | علامة البيانات التجريبية |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `updated_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ آخر تعديل (UTC) |
+| `archived_at` | TIMESTAMP WITH TIME ZONE | لا |  |  | تاريخ الأرشفة (حذف منطقي) |
+| `version` | INTEGER | نعم |  |  | رقم الإصدار للتحكم في التعديل المتزامن |
+| `created_by` | UUID | لا |  | users.id | منشئ السجل |
+| `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
+| `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
+
+قيود CHECK: priority IN ('urgent','high','medium','low'); status IN ('new','in_progress','submitted','returned','completed','cancelled')
+
 ## `attachments` – المرفقات (الملفات خارج مجلد الويب وتنزل عبر API فقط)
 
 | العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
@@ -135,6 +191,27 @@
 
 قيود التفرد المركبة: category, code
 
+## `review_comments` – ملاحظات المراجعة على قسم أو حقل، مع حالة المعالجة
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `scenario_id` | UUID | نعم |  | scenarios.id |  |
+| `section_code` | VARCHAR(20) | لا |  |  |  |
+| `field_name` | VARCHAR(60) | لا |  |  |  |
+| `comment` | TEXT | نعم |  |  |  |
+| `resolved_at` | TIMESTAMP WITH TIME ZONE | لا |  |  |  |
+| `resolved_by` | UUID | لا |  | users.id |  |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `updated_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ آخر تعديل (UTC) |
+| `archived_at` | TIMESTAMP WITH TIME ZONE | لا |  |  | تاريخ الأرشفة (حذف منطقي) |
+| `version` | INTEGER | نعم |  |  | رقم الإصدار للتحكم في التعديل المتزامن |
+| `created_by` | UUID | لا |  | users.id | منشئ السجل |
+| `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
+| `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
+
+قيود CHECK: section_code IS NULL OR section_code IN ('basic','administrative','training','design','technical','usage','results','attachments','review')
+
 ## `role_permissions` – ربط الأدوار بالصلاحيات
 
 | العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
@@ -254,6 +331,23 @@
 | `sort_order` | INTEGER | نعم |  |  |  |
 | `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
 | `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+
+## `scenario_field_flags` – حقول مؤشرة بأنها غير متوفرة أو لا تنطبق، مع السبب
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `scenario_id` | UUID | نعم |  | scenarios.id |  |
+| `section_code` | VARCHAR(20) | نعم |  |  |  |
+| `field_name` | VARCHAR(60) | نعم |  |  |  |
+| `flag` | VARCHAR(15) | نعم |  |  |  |
+| `note` | VARCHAR(500) | لا |  |  |  |
+| `set_by` | UUID | نعم |  | users.id |  |
+| `set_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  |  |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+
+قيود CHECK: flag IN ('not_available','not_applicable')
+
+قيود التفرد المركبة: scenario_id, section_code, field_name
 
 ## `scenario_impact_records` – المخرجات والنتائج والأثر مع الأدلة
 
@@ -505,6 +599,15 @@
 
 قيود CHECK: data_status IN ('not_started','in_progress','pending_review','returned','approved')
 
+## `section_verifications` – تحقق المراجع من قسم؛ يزول تلقائيا عند تعديل القسم
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `scenario_id` | UUID | نعم | PK | scenarios.id |  |
+| `section_code` | VARCHAR(20) | نعم | PK |  |  |
+| `verified_by` | UUID | نعم |  | users.id |  |
+| `verified_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  |  |
+
 ## `system_settings` – إعدادات النظام والهوية
 
 | العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
@@ -570,3 +673,19 @@
 | `created_by` | UUID | لا |  | users.id | منشئ السجل |
 | `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
 | `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
+
+## `workflow_history` – سجل مسار العمل: إرسال، إعادة، رفع للاعتماد، اعتماد، إعادة فتح مع الملاحظة ونسبة الاكتمال
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `scenario_id` | UUID | نعم |  | scenarios.id |  |
+| `action` | VARCHAR(10) | نعم |  |  |  |
+| `from_status` | VARCHAR(20) | نعم |  |  |  |
+| `to_status` | VARCHAR(20) | نعم |  |  |  |
+| `user_id` | UUID | نعم |  | users.id |  |
+| `comment` | TEXT | لا |  |  |  |
+| `completeness_pct` | INTEGER | لا |  |  |  |
+| `occurred_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  |  |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+
+قيود CHECK: action IN ('submit','return','forward','approve','reopen')

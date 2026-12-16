@@ -59,3 +59,23 @@
 | GET/POST/PUT | `/reference/items` | `reference.manage` | إدارة العناصر؛ التعطيل عبر `is_active=false` |
 | GET | `/departments` | مستخدم مسجل | الهيكل التنظيمي (`include_inactive`) |
 | POST/PUT | `/departments[/{id}]` | `reference.manage` | إضافة وتعديل جهة (قطاع > إدارة > قسم) |
+
+## نقاط المرحلة الثالثة
+| الطريقة | المسار | الصلاحية | الوصف |
+|---|---|---|---|
+| GET | `/assignments` | `assignments.manage` | كل التكليفات: `view` (open/overdue/done)، `q`، `status`، `assignee_id`، `scenario_id`، `sort`، `page` |
+| GET | `/assignments/mine` | مستخدم مسجل | مهامي مع العدادات (مفتوحة، متأخرة، مكتملة) |
+| GET | `/assignments/team` | `assignments.manage` | تقدم كل موظف: عدد المهام المفتوحة والمتأخرة والمكتملة ومتوسط التقدم |
+| GET | `/assignments/assignees` | `assignments.manage` | الموظفون القابلون للتكليف والأقسام المسموحة لكل منهم |
+| POST | `/assignments` | `assignments.manage` | توزيع تكليف `{scenario_id, assignee_id, sections[], due_date, priority, description}`؛ يرفض قسما لا تسمح به صلاحيات الموظف |
+| PUT | `/assignments/{id}` | `assignments.manage` | تعديل الموعد والأولوية والأقسام والحالة وملاحظات المراجع (`version`) |
+| PUT | `/assignments/{id}/mine` | المكلف نفسه | ملاحظات الموظف وبدء التنفيذ (`version`) |
+| POST | `/scenarios/{id}/workflow` | حسب الإجراء | `{action: submit/return/forward/approve/reopen, comment, version}`؛ السبب إلزامي للإعادة وإعادة الفتح؛ يعيد البطاقة |
+| GET | `/scenarios/{id}/completeness` | عرض السيناريو | نسب الاكتمال والتحقق لكل قسم وإجمالا والحقول الناقصة والمؤشرة |
+| POST | `/scenarios/{id}/field-flags` | تعديل القسم | تأشير حقل `{section, field, flag: not_available/not_applicable/null, note}` |
+| POST | `/scenarios/{id}/verifications` | `workflow.review` | تحقق المراجع من قسم أو إلغاؤه `{section, verified}` |
+| POST | `/scenarios/{id}/comments` | `workflow.review` أو `workflow.return` | ملاحظة مراجعة على قسم أو حقل |
+| POST | `/scenarios/{id}/comments/{cid}/resolve` | المكلف بالقسم أو المراجع | تأشير الملاحظة بأنها عولجت |
+| GET | `/review-queue` | `workflow.review` أو `workflow.approve` | قائمة المراجعة: `status` (pending_review/returned/approved) مع نسب الاكتمال والتحقق |
+
+البطاقة (`GET /scenarios/{id}`) تحمل أيضا `completeness` و`workflow` (الإجراءات المسموحة، السجل، الملاحظات، أقسامي، التكليفات) و`edit_block_reasons`.

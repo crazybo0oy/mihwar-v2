@@ -31,7 +31,7 @@ def test_p2_01_create_scenario_and_save_tabs(new_page):
     expect(page).to_have_url(re.compile(r"#/scenario\?id="))
     expect(page.locator("#c-head h1")).to_have_text("سيناريو اختبار الواجهة")
     expect(page.locator("#c-head")).to_contain_text(re.compile(r"MIH-SC-\d{4}-0001"))
-    expect(page.locator(".mh-tabs .nav-link")).to_have_count(10)
+    expect(page.locator(".mh-tabs .nav-link")).to_have_count(11)
 
     # Technical tab: edit, see unsaved marker, add a device row, save.
     page.click("#tab-technical")
@@ -137,7 +137,7 @@ def test_p2_06_archive_and_restore(new_page):
     page.click("#c-archive")
     page.click("#mh-confirm-ok")
     expect(page.locator("#c-head .alert-warning")).to_contain_text("مؤرشف")
-    expect(page.locator("#pane-basic")).to_contain_text("السيناريو مؤرشف")
+    expect(page.locator("#pane-basic")).to_contain_text("لا يمكن تعديل سيناريو مؤرشف")
     page.click("#c-restore")
     page.click("#mh-confirm-ok")
     expect(page.locator("#c-archive")).to_be_visible()

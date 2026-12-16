@@ -8,3 +8,6 @@ from app.models.scenario import (  # noqa: F401
     ScenarioImpactRecord, ScenarioObjective, ScenarioResults, ScenarioScene, ScenarioSkill, ScenarioTechnical,
     ScenarioTraining, ScenarioUsageProfile, ScenarioUsageRecord,
 )
+from app.models.workflow import (  # noqa: F401
+    Approval, Assignment, AssignmentSection, ReviewComment, ScenarioFieldFlag, SectionVerification, WorkflowHistory,
+)

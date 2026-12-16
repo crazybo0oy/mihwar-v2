@@ -2,7 +2,7 @@
 // `phase`: development phase that delivers the module; items with phase > CURRENT_PHASE open
 // an explicit "under development" page instead of fake screens.
 
-export const CURRENT_PHASE = 2;
+export const CURRENT_PHASE = 3;
 
 export const MENU = [
   { id: "dashboard", label: "لوحة المعلومات", icon: "layout-dashboard", perms: ["dashboard.view"], phase: 1 },

@@ -6,6 +6,7 @@ Usage (inside backend/ or the backend container):
   python -m app.cli reset-password USERNAME      # set a temporary password (prompted) and unlock
   python -m app.cli seed-demo [--password P]     # create flagged demo accounts (random password if omitted)
   python -m app.cli remove-demo                  # archive all demo records, real data untouched
+  python -m app.cli notify-due                   # send due-soon / overdue assignment notifications now
 """
 import argparse
 import getpass
@@ -47,6 +48,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--password", help="Demo password (random if omitted)")
     p.add_argument("--force", action="store_true", help="Allow in production environment")
     sub.add_parser("remove-demo")
+    sub.add_parser("notify-due")
     args = parser.parse_args(argv)
 
     db = get_session_factory()()
@@ -86,6 +88,9 @@ def main(argv: list[str] | None = None) -> None:
                 print("Generated demo password (shown once):", pw)
         elif args.cmd == "remove-demo":
             print("Archived demo records:", remove_demo(db))
+        elif args.cmd == "notify-due":
+            from app.services.workflow import run_due_notifications
+            print("Due-date notifications:", run_due_notifications(db, force=True))
     finally:
         db.close()
 

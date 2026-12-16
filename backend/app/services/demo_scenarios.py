@@ -195,3 +195,60 @@ def remove_demo_scenarios(db: Session) -> dict:
     for r in refs:
         r.is_active, r.archived_at = False, now
     return {"scenarios": len(scen), "reference_items": len(refs)}
+
+
+def seed_demo_assignments(db: Session, users: dict) -> int:
+    """Demo assignments in varied states, consistent with each demo scenario's data status (phase 3)."""
+    from app.models.workflow import Approval, Assignment, AssignmentSection, WorkflowHistory
+    from app.services.workflow import next_assignment_no, today_local
+
+    if db.scalar(select(Assignment.id).where(Assignment.is_demo.is_(True)).limit(1)):
+        for a in db.scalars(select(Assignment).where(Assignment.is_demo.is_(True))):
+            a.archived_at, a.archived_by = None, None
+        return 0
+    head, prog, emp, rev = users["demo.head"], users["demo.programmer"], users["demo.employee"], users["demo.reviewer"]
+    status_map = {"not_started": "new", "in_progress": "in_progress", "pending_review": "submitted",
+                  "returned": "returned", "approved": "completed"}
+    today = today_local()
+    scenarios = list(db.scalars(select(Scenario).where(Scenario.is_demo.is_(True), Scenario.archived_at.is_(None))
+                                .order_by(Scenario.reference_no)))
+    count = 0
+    for i, s in enumerate(scenarios[:14]):
+        st = status_map[s.data_status]
+        plans = [(prog, ["technical", "attachments"]), (emp, ["administrative", "training", "usage"])]
+        if i % 3 == 0:
+            plans.append((rev, ["review"]))
+        for j, (user, sections) in enumerate(plans):
+            due = today + timedelta(days=(i * 3 + j * 2) % 25 - 6)
+            a = Assignment(assignment_no=next_assignment_no(db), scenario_id=s.id, assignee_id=user.id,
+                           description="تكليف تجريبي لاستكمال بيانات السيناريو", assigned_on=today - timedelta(days=20),
+                           due_date=due, priority=["urgent", "high", "medium", "low"][(i + j) % 4], status=st,
+                           created_by=head.id, updated_by=head.id, is_demo=True,
+                           completed_at=utcnow() if st == "completed" else None,
+                           reviewer_notes="يرجى استكمال الحقول الناقصة (ملاحظة تجريبية)" if st == "returned" else None)
+            db.add(a)
+            db.flush()
+            for sec in sections:
+                db.add(AssignmentSection(assignment_id=a.id, section_code=sec))
+            count += 1
+        if s.data_status in ("pending_review", "returned", "approved"):
+            db.add(WorkflowHistory(scenario_id=s.id, action="submit", from_status="in_progress",
+                                   to_status="pending_review", user_id=emp.id, comment="إرسال تجريبي"))
+        if s.data_status == "returned":
+            db.add(WorkflowHistory(scenario_id=s.id, action="return", from_status="pending_review", to_status="returned",
+                                   user_id=rev.id, comment="يرجى استكمال الحقول الناقصة (ملاحظة تجريبية)"))
+        if s.data_status == "approved":
+            db.add(WorkflowHistory(scenario_id=s.id, action="approve", from_status="pending_review",
+                                   to_status="approved", user_id=head.id, comment="اعتماد تجريبي"))
+            db.add(Approval(scenario_id=s.id, approved_by=head.id, comment="اعتماد تجريبي"))
+    db.flush()
+    return count
+
+
+def remove_demo_assignments(db: Session) -> int:
+    from app.models.workflow import Assignment
+    now = utcnow()
+    rows = list(db.scalars(select(Assignment).where(Assignment.is_demo.is_(True), Assignment.archived_at.is_(None))))
+    for a in rows:
+        a.archived_at = now
+    return len(rows)

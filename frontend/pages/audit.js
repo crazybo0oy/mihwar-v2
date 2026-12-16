@@ -7,9 +7,12 @@ export const ACTION_LABELS = {
   role_change: "تغيير أدوار مستخدم", permission_change: "تغيير صلاحيات دور", password_change: "تغيير كلمة المرور",
   password_reset: "تعيين كلمة مرور مؤقتة", unlock: "إلغاء قفل حساب", demo_seed: "إنشاء بيانات تجريبية", demo_remove: "إزالة بيانات تجريبية",
   assignment: "توزيع تكليف", submit: "إرسال للمراجعة", return: "إعادة للتعديل", approve: "اعتماد البيانات",
-  upload: "رفع مرفق", export: "تصدير تقرير", settings_change: "تعديل إعدادات النظام", criteria_change: "تعديل معايير التقييم",
+  forward: "رفع للاعتماد", reopen: "إعادة فتح البطاقة", upload: "رفع مرفق", export: "تصدير تقرير", settings_change: "تعديل إعدادات النظام", criteria_change: "تعديل معايير التقييم",
 };
-const ENTITY_LABELS = { user: "مستخدم", role: "دور" };
+const ENTITY_LABELS = {
+  user: "مستخدم", role: "دور", scenario: "سيناريو", assignment: "تكليف", attachment: "مرفق", reference: "عنصر مرجعي",
+  department: "جهة تنظيمية", usage_record: "سجل استخدام", impact_record: "سجل أثر", review_comment: "ملاحظة مراجعة",
+};
 const NOTE_LABELS = {
   bad_password: "كلمة مرور غير صحيحة", bad_password_locked: "كلمة مرور غير صحيحة وتم قفل الحساب مؤقتا", unknown_user: "اسم مستخدم غير معروف",
   inactive_user: "حساب معطل أو مؤرشف", account_locked: "الحساب مقفل مؤقتا", ip_throttle: "تجاوز حد المحاولات من العنوان نفسه", wrong_current: "كلمة المرور الحالية غير صحيحة",

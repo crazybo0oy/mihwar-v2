@@ -11,6 +11,7 @@ import {
   IMPACT, IMPACT_AREA, IMPACT_KIND, REF_CATEGORIES, TABS, USAGE_RECORD,
 } from "./scenario-fields.js";
 import { fetchOptions, statusBadge } from "./scenarios.js";
+import { ASSIGN_STATUS, PRIORITY, SECTION_LABELS, WF_ACTIONS, assignmentModal, badge, dueText, progressBar } from "./workflow-common.js";
 
 let S = null; // page state
 
@@ -36,7 +37,7 @@ export async function render(el, { ctx, params }) {
       <div class="mh-tabs-scroll"><ul class="nav nav-tabs mh-tabs" role="tablist">
         ${TABS.map((t, i) => `<li class="nav-item" role="presentation">
           <button class="nav-link" type="button" role="tab" id="tab-${t.id}" data-tab="${t.id}" aria-controls="pane-${t.id}">
-            <span class="mh-tab-no">${i + 1}</span> ${esc(t.label)}<span class="mh-dirty-dot mh-hidden" title="تعديلات غير محفوظة" aria-label="تعديلات غير محفوظة"></span></button></li>`).join("")}
+            ${t.special ? '<i data-lucide="badge-check"></i>' : `<span class="mh-tab-no">${i + 1}</span>`} ${esc(t.label)}<span class="mh-mine-dot mh-hidden" title="مكلف به">●</span><span class="mh-dirty-dot mh-hidden" title="تعديلات غير محفوظة" aria-label="تعديلات غير محفوظة"></span></button></li>`).join("")}
       </ul></div>
       <div class="p-3">${TABS.map((t) => `<div class="mh-pane mh-hidden" role="tabpanel" id="pane-${t.id}" aria-labelledby="tab-${t.id}"></div>`).join("")}</div>
     </div>`;
@@ -71,7 +72,7 @@ function renderHead() {
           </div>
         </div>
       </div>
-      <div class="d-flex gap-2">
+      <div class="d-flex gap-2 flex-wrap">
         <a class="btn btn-outline-secondary" href="#/scenarios"><i data-lucide="arrow-right"></i> السجل</a>
         <button type="button" class="btn btn-outline-primary" id="c-print"><i data-lucide="printer"></i> طباعة</button>
         ${p.archive ? (archived
@@ -79,6 +80,25 @@ function renderHead() {
           : '<button type="button" class="btn btn-danger-mh" id="c-archive"><i data-lucide="archive"></i> أرشفة</button>') : ""}
       </div>
     </div>`;
+  const wf = S.card.workflow;
+  const c = S.card.completeness;
+  const acts = Object.entries(wf.actions).filter(([k, v]) => v && WF_ACTIONS[k]);
+  head.insertAdjacentHTML("beforeend", `<div class="mh-card mh-wf-bar">
+    <div class="mh-wf-metrics">
+      <div><div class="small text-muted">حالة جمع البيانات</div>${statusBadge(b.data_status)}</div>
+      <div class="mh-wf-metric"><div class="small text-muted">اكتمال البيانات</div>${progressBar(c.overall_pct, "اكتمال البيانات")}</div>
+      <div class="mh-wf-metric"><div class="small text-muted">التحقق من البيانات</div>${progressBar(c.verified_pct, "التحقق من البيانات")}</div>
+      <div><div class="small text-muted">حقول ناقصة</div><button type="button" class="btn btn-link p-0 fw-semibold" id="c-missing">${c.missing.length}</button></div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">${acts.map(([k]) => `<button type="button" class="btn ${k === "approve" ? "btn-gold" : k === "return" ? "btn-danger-mh" : "btn-primary"} btn-sm" data-wf="${k}">${esc(WF_ACTIONS[k])}</button>`).join("")}</div>
+  </div>`);
+  head.querySelectorAll("[data-wf]").forEach((x) => x.addEventListener("click", () => wfAction(x.dataset.wf)));
+  head.querySelector("#c-missing").addEventListener("click", () => showTab("review"));
+  const mine = new Set(wf.my_sections);
+  S.el.querySelectorAll(".mh-mine-dot").forEach((d) => {
+    const tabId = d.closest("[data-tab]").dataset.tab;
+    d.classList.toggle("mh-hidden", !mine.has(tabId));
+  });
   icons(head);
   head.querySelector("#c-print").addEventListener("click", () => window.print());
   const arch = head.querySelector("#c-archive");
@@ -136,13 +156,15 @@ function renderPane(id) {
     icons(pane);
     return;
   }
+  if (id === "review") { renderReview(); return; }
   if (id === "attachments") { pane.innerHTML = '<div class="mh-loading">جار التحميل...</div>'; S.attachmentsLoaded = false; if (S.tab === id) loadAttachments(); return; }
   setDirty(id, false);
   const ro = !canEdit(id);
   const data = id === "basic" ? S.card.basic : S.card.sections[id];
   const lk = S.lookups();
   pane.innerHTML = `
-    ${ro ? `<div class="alert alert-light border small mb-3"><i data-lucide="lock"></i> ${S.card.basic.archived_at ? "السيناريو مؤرشف." : "عرض فقط: ليست لديك صلاحية تعديل هذا التبويب."}</div>` : ""}
+    ${ro ? `<div class="alert alert-light border small mb-3"><i data-lucide="lock"></i> عرض فقط: ${esc(S.card.edit_block_reasons[id] || "ليست لديك صلاحية تعديل هذا التبويب.")}</div>` : ""}
+    ${sectionInfo(id)}
     ${id !== "basic" && !data.updated_at ? '<div class="small text-muted mb-2">لم يتم إدخال بيانات هذا التبويب بعد.</div>' : ""}
     ${id !== "basic" && data.updated_at ? `<div class="small text-muted mb-2">آخر حفظ لهذا التبويب: ${fmtDateTime(data.updated_at)}</div>` : ""}
     <form class="mh-tab-form" novalidate>
@@ -181,6 +203,7 @@ function renderPane(id) {
     });
   });
   form.addEventListener("submit", (e) => { e.preventDefault(); saveTab(id, form); });
+  pane.querySelectorAll("[data-goto-review]").forEach((b) => b.addEventListener("click", () => showTab("review")));
   if (id === "usage") renderUsageRecords();
   if (id === "results") renderImpactRecords();
 }
@@ -203,6 +226,7 @@ async function saveTab(id, form) {
     setDirty(id, false);
     renderHead();
     renderPane(id);
+    renderReview();
     toast(`تم حفظ ${tab.label}.`);
   } catch (err) {
     if (err.status === 409) {
@@ -327,13 +351,10 @@ async function deleteRecord(kind, rec) {
 }
 
 async function refreshRecords(kind) {
-  const card = await api(`/scenarios/${S.id}`);
-  S.card.usage_records = card.usage_records;
-  S.card.usage_summary = card.usage_summary;
-  S.card.impact_records = card.impact_records;
-  S.card.basic = card.basic;
+  S.card = await api(`/scenarios/${S.id}`);
   renderHead();
   if (kind === "usage") renderUsageRecords(); else renderImpactRecords();
+  renderReview();
 }
 
 // ------------------------------------------------------------------ attachments (tab 10)
@@ -409,4 +430,218 @@ async function loadAttachments() {
       await reload();
     } catch (err) { toast(validationMessage(err), "error"); }
   }));
+}
+
+// ------------------------------------------------------------------ completeness & review (phase 3)
+function sectionInfo(id) {
+  const c = S.card.completeness.sections[id];
+  if (!c) return "";
+  const open = S.card.workflow.comments.filter((x) => x.section_code === id && !x.resolved_at);
+  return `<div class="mh-section-info">
+    <div class="mh-wf-metric"><span class="small text-muted">اكتمال القسم</span> ${progressBar(c.pct, "اكتمال القسم")}</div>
+    ${c.verified_at ? `<span class="mh-badge ok"><i data-lucide="shield-check"></i> تم التحقق ${fmtDateTime(c.verified_at)}</span>` : '<span class="mh-badge off">لم يتحقق منه المراجع</span>'}
+    ${open.length ? `<button type="button" class="btn btn-link btn-sm p-0 text-danger" data-goto-review>${open.length} ملاحظة مراجعة مفتوحة</button>` : ""}
+  </div>
+  ${open.map((x) => `<div class="alert alert-warning py-2 small mb-2"><strong>${esc(x.author_name || "")}:</strong> ${esc(x.comment)}</div>`).join("")}`;
+}
+
+function jumpTo(section, field) {
+  if (field === "cover") { showTab("attachments"); return; }
+  showTab(section);
+  const pane = S.el.querySelector(`#pane-${section}`);
+  let target = pane.querySelector(`[name="${field}"]`) || pane.querySelector(`[data-list="${field}"] button, [data-list="${field}"]`);
+  if (field === "usage_records") target = pane.querySelector("#u-add") || pane.querySelector("#usage-records");
+  if (field === "impact_records") target = pane.querySelector("#i-add") || pane.querySelector("#impact-records");
+  if (target) {
+    target.scrollIntoView({ block: "center" });
+    if (target.focus) target.focus({ preventScroll: true });
+    const wrap = target.closest(".mh-field, fieldset");
+    if (wrap) { wrap.classList.add("mh-flash"); setTimeout(() => wrap.classList.remove("mh-flash"), 2000); }
+  }
+}
+
+function renderReview() {
+  if (!S) return;
+  const pane = S.el.querySelector("#pane-review");
+  const c = S.card.completeness;
+  const wf = S.card.workflow;
+  const ctx = S.ctx;
+  const canVerify = wf.actions.verify;
+  const editable = (sec) => !!S.card.permissions[sec];
+  pane.innerHTML = `
+    <div class="row g-3">
+      <div class="col-xl-7">
+        <fieldset class="mh-fieldset"><legend>اكتمال البيانات والتحقق منها</legend>
+          <p class="small text-muted">نسبة الاكتمال = الحقول المطلوبة المستوفاة ÷ الحقول المطلوبة المنطبقة × 100. الحقل المحدد "غير متوفر" يعد مستوفى في الاكتمال لكنه لا يحتسب في نسبة التحقق، والحقل "لا ينطبق" يستبعد من الحساب.</p>
+          <div class="table-responsive"><table class="table mh-table"><thead><tr><th>القسم</th><th>المستوفى</th><th>الاكتمال</th><th>التحقق</th><th></th></tr></thead><tbody>
+          ${Object.entries(c.sections).map(([k, x]) => `<tr><td><button type="button" class="btn btn-link p-0" data-goto="${k}">${esc(x.label)}</button></td>
+            <td class="small">${x.answered} من ${x.applicable}</td><td class="mh-col-progress">${progressBar(x.pct, "الاكتمال")}</td>
+            <td class="mh-col-progress">${progressBar(x.verified_pct, "التحقق")}</td>
+            <td class="text-nowrap">${canVerify ? (x.verified_at
+              ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-verify="${k}" data-on="0">إلغاء التحقق</button>`
+              : `<button type="button" class="btn btn-sm btn-outline-primary" data-verify="${k}" data-on="1"><i data-lucide="shield-check"></i> تم التحقق</button>`)
+              : (x.verified_at ? '<span class="mh-badge ok">متحقق</span>' : "")}</td></tr>`).join("")}
+          <tr class="fw-semibold"><td>الإجمالي</td><td class="small">${c.answered} من ${c.applicable}</td><td class="mh-col-progress">${progressBar(c.overall_pct, "الإجمالي")}</td><td class="mh-col-progress">${progressBar(c.verified_pct, "التحقق")}</td><td></td></tr>
+          </tbody></table></div>
+        </fieldset>
+        <fieldset class="mh-fieldset"><legend>الحقول الناقصة (${c.missing.length})</legend>
+          ${c.missing.length ? Object.keys(SECTION_LABELS).filter((sec) => c.missing.some((m) => m.section === sec)).map((sec) => {
+            const items = c.missing.map((m, i) => [m, i]).filter(([m]) => m.section === sec);
+            return `<details class="mh-missing-group" ${S.tab === sec ? "open" : ""}><summary>${esc(SECTION_LABELS[sec])} <span class="mh-badge danger">${items.length}</span></summary>
+            <ul class="list-unstyled mh-missing">${items.map(([m, i]) => `<li>
+            <button type="button" class="btn btn-link p-0" data-jump="${i}">${esc(m.label)}</button>
+            ${editable(m.section) ? `<span class="ms-auto d-flex gap-1"><button type="button" class="btn btn-sm btn-outline-secondary" data-flag="${i}" data-kind="not_available">غير متوفر</button>
+              <button type="button" class="btn btn-sm btn-outline-secondary" data-flag="${i}" data-kind="not_applicable">لا ينطبق</button></span>` : ""}</li>`).join("")}</ul></details>`;
+          }).join("")
+            : '<div class="text-success small">لا توجد حقول ناقصة.</div>'}
+          ${c.flagged.length ? `<div class="small fw-semibold mt-3 mb-1">حقول محددة كغير متوفرة أو لا تنطبق</div><ul class="list-unstyled mh-missing">${c.flagged.map((f, i) => `<li>
+            <span>${esc(SECTION_LABELS[f.section])}: ${esc(f.label)} – <span class="mh-badge ${f.flag === "not_available" ? "warn" : "off"}">${f.flag === "not_available" ? "غير متوفر" : "لا ينطبق"}${f.auto ? " (تلقائي)" : ""}</span>
+              ${f.note ? `<span class="text-muted small">${esc(f.note)}</span>` : ""}</span>
+            ${!f.auto && editable(f.section) ? `<button type="button" class="btn btn-sm btn-link ms-auto" data-unflag="${i}">إلغاء</button>` : ""}</li>`).join("")}</ul>` : ""}
+        </fieldset>
+      </div>
+      <div class="col-xl-5">
+        <fieldset class="mh-fieldset"><legend>ملاحظات المراجعة</legend>
+          ${wf.actions.comment ? `<form id="cm-form" class="mb-3"><div class="row g-2">
+            <div class="col-sm-5"><select class="form-select form-select-sm" id="cm-sec" aria-label="القسم"><option value="">عام</option>
+              ${Object.entries(SECTION_LABELS).filter(([k]) => k !== "review").map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></div>
+            <div class="col-12"><textarea class="form-control form-control-sm" id="cm-text" rows="2" maxlength="5000" placeholder="اكتب الملاحظة" aria-label="الملاحظة"></textarea></div>
+            <div class="col-12 text-end"><button class="btn btn-sm btn-primary" type="submit" id="cm-save">إضافة ملاحظة</button></div></div></form>` : ""}
+          ${wf.comments.length ? wf.comments.map((x) => `<div class="mh-comment ${x.resolved_at ? "is-resolved" : ""}">
+            <div class="d-flex justify-content-between small"><strong>${esc(x.author_name || "")}</strong><span class="text-muted">${fmtDateTime(x.created_at)}</span></div>
+            <div class="small text-muted">${esc(x.section_code ? SECTION_LABELS[x.section_code] : "عام")}</div>
+            <div>${esc(x.comment)}</div>
+            <div class="d-flex justify-content-between align-items-center small mt-1">
+              ${x.resolved_at ? `<span class="text-success">عولجت – ${esc(x.resolved_by_name || "")}</span>` : '<span class="text-danger">مفتوحة</span>'}
+              ${wf.actions.comment ? `<button type="button" class="btn btn-link btn-sm p-0" data-resolve="${esc(x.id)}" data-on="${x.resolved_at ? 0 : 1}">${x.resolved_at ? "إعادة فتح" : "تمت المعالجة"}</button>` : ""}</div>
+          </div>`).join("") : '<div class="small text-muted">لا توجد ملاحظات.</div>'}
+        </fieldset>
+        <fieldset class="mh-fieldset"><legend>التكليفات على هذا السيناريو</legend>
+          ${ctx.has("assignments.manage") && !S.card.basic.archived_at && S.card.basic.data_status !== "approved" ? '<button type="button" class="btn btn-sm btn-outline-primary mb-2" id="c-assign"><i data-lucide="list-plus"></i> توزيع تكليف</button>' : ""}
+          ${wf.assignments.length ? `<ul class="list-unstyled mh-assign-list">${wf.assignments.map((a) => `<li>
+            <div class="d-flex justify-content-between"><strong>${esc(a.assignee_name)}</strong>${badge(ASSIGN_STATUS, a.status)}</div>
+            <div class="small">${a.sections.map((x) => esc(SECTION_LABELS[x])).join("، ")}</div>
+            <div class="small text-muted"><span dir="ltr">${esc(a.assignment_no)}</span> · ${badge(PRIORITY, a.priority)} · الموعد: ${dueText(a)}</div>
+            ${progressBar(a.progress, "الإنجاز")}</li>`).join("")}</ul>` : '<div class="small text-muted">لا توجد تكليفات.</div>'}
+        </fieldset>
+        <fieldset class="mh-fieldset"><legend>سجل مسار العمل</legend>
+          ${wf.history.length ? `<ol class="mh-timeline">${wf.history.map((h) => `<li>
+            <div class="fw-semibold">${esc(WF_ACTIONS[h.action])}</div>
+            <div class="small text-muted">${esc(h.user_name)} · ${fmtDateTime(h.occurred_at)}${h.completeness_pct !== null ? ` · الاكتمال ${h.completeness_pct}٪` : ""}</div>
+            ${h.comment ? `<div class="small">${esc(h.comment)}</div>` : ""}</li>`).join("")}</ol>` : '<div class="small text-muted">لم تسجل إجراءات بعد.</div>'}
+        </fieldset>
+      </div>
+    </div>`;
+  icons(pane);
+  pane.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.goto)));
+  pane.querySelectorAll("[data-jump]").forEach((b) => b.addEventListener("click", () => {
+    const m = c.missing[Number(b.dataset.jump)];
+    jumpTo(m.section, m.field);
+  }));
+  pane.querySelectorAll("[data-flag]").forEach((b) => b.addEventListener("click", () => {
+    const m = c.missing[Number(b.dataset.flag)];
+    flagField(m.section, m.key, b.dataset.kind);
+  }));
+  pane.querySelectorAll("[data-unflag]").forEach((b) => b.addEventListener("click", () => {
+    const f = c.flagged[Number(b.dataset.unflag)];
+    flagField(f.section, f.field, null);
+  }));
+  pane.querySelectorAll("[data-verify]").forEach((b) => b.addEventListener("click", async () => {
+    try {
+      await api(`/scenarios/${S.id}/verifications`, { method: "POST", body: { section_code: b.dataset.verify, verified: b.dataset.on === "1" } });
+      await refreshCard();
+      toast(b.dataset.on === "1" ? "سجل التحقق من القسم." : "ألغي التحقق.");
+    } catch (err) { toast(validationMessage(err), "error"); }
+  }));
+  pane.querySelectorAll("[data-resolve]").forEach((b) => b.addEventListener("click", async () => {
+    try {
+      await api(`/scenarios/${S.id}/comments/${b.dataset.resolve}/resolve`, { method: "POST", body: { resolved: b.dataset.on === "1" } });
+      await refreshCard();
+    } catch (err) { toast(validationMessage(err), "error"); }
+  }));
+  const cm = pane.querySelector("#cm-form");
+  if (cm) cm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = cm.querySelector("#cm-text").value.trim();
+    if (text.length < 2) { toast("اكتب نص الملاحظة.", "error"); return; }
+    const btn = cm.querySelector("#cm-save");
+    setBusy(btn, true);
+    try {
+      await api(`/scenarios/${S.id}/comments`, { method: "POST", body: { section_code: cm.querySelector("#cm-sec").value || null, comment: text } });
+      toast("أضيفت الملاحظة.");
+      await refreshCard();
+    } catch (err) { toast(validationMessage(err), "error"); setBusy(btn, false); }
+  });
+  const asg = pane.querySelector("#c-assign");
+  if (asg) asg.addEventListener("click", () => assignmentModal({ scenario: { id: S.id, reference_no: S.card.reference_no, name_ar: S.card.basic.name_ar }, onSaved: refreshCard }));
+}
+
+async function refreshCard() {
+  S.card = await api(`/scenarios/${S.id}`);
+  renderHead();
+  TABS.forEach((t) => { if (!S.dirty.has(t.id) && t.id !== "attachments") renderPane(t.id); });
+  if (S.tab === "attachments") loadAttachments();
+}
+
+async function sendFlag(section, field, flag, note) {
+  try {
+    await api(`/scenarios/${S.id}/field-flags`, { method: "POST", body: { section_code: section, field_name: field, flag, note: note || null } });
+    await refreshCard();
+    return true;
+  } catch (err) { toast(validationMessage(err), "error"); return false; }
+}
+
+function flagField(section, field, flag) {
+  if (!flag) { sendFlag(section, field, null); return; }
+  const label = flag === "not_available" ? "غير متوفر" : "لا ينطبق";
+  const content = openModal({
+    title: `تحديد الحقل: ${label}`,
+    body: `<form id="fl-form"><p class="small text-muted">${flag === "not_available"
+      ? "يعد الحقل مستوفى في نسبة الاكتمال، لكنه لا يحتسب بيانات متحققة."
+      : "يستبعد الحقل من حساب نسبة الاكتمال لهذا السيناريو."}</p>
+      <label class="form-label" for="fl-note">السبب أو الملاحظة</label><input class="form-control" id="fl-note" maxlength="500"></form>`,
+    footer: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">إلغاء</button>
+      <button type="submit" form="fl-form" class="btn btn-primary" id="fl-ok">تأكيد</button>`,
+  });
+  content.querySelector("#fl-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = content.querySelector("#fl-ok");
+    setBusy(btn, true);
+    if (await sendFlag(section, field, flag, content.querySelector("#fl-note").value.trim())) closeModal();
+    else setBusy(btn, false);
+  });
+}
+
+function wfAction(action) {
+  const needComment = action === "return" || action === "reopen";
+  const c = S.card.completeness;
+  const warn = action === "submit" && c.missing.length
+    ? `<div class="alert alert-warning small">توجد ${c.missing.length} حقول ناقصة ونسبة الاكتمال ${c.overall_pct ?? "—"}٪. يمكنك الإرسال، وسيطلع المراجع على النواقص.</div>` : "";
+  const content = openModal({
+    title: WF_ACTIONS[action],
+    body: `<form id="wf-form" novalidate>${warn}
+      ${S.dirty.size ? '<div class="alert alert-danger small">لديك تعديلات غير محفوظة في بعض التبويبات. احفظها أولا وإلا لن تكون ضمن البطاقة المرسلة.</div>' : ""}
+      <label class="form-label" for="wf-comment">${needComment ? "السبب (إلزامي)" : "ملاحظة (اختيارية)"}</label>
+      <textarea class="form-control" id="wf-comment" rows="3" maxlength="5000" ${needComment ? "required" : ""}></textarea></form>`,
+    footer: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">إلغاء</button>
+      <button type="submit" form="wf-form" class="btn ${action === "return" ? "btn-danger-mh" : "btn-primary"}" id="wf-ok">${esc(WF_ACTIONS[action])}</button>`,
+  });
+  const form = content.querySelector("#wf-form");
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const comment = content.querySelector("#wf-comment").value.trim();
+    if (needComment && !comment) { toast("يجب كتابة السبب.", "error"); return; }
+    const btn = content.querySelector("#wf-ok");
+    setBusy(btn, true);
+    try {
+      S.card = await api(`/scenarios/${S.id}/workflow`, { method: "POST", body: { action, comment: comment || null, version: S.card.basic.version } });
+      closeModal();
+      toast(`تم: ${WF_ACTIONS[action]}.`);
+      renderHead();
+      TABS.forEach((t) => { if (!S.dirty.has(t.id)) renderPane(t.id); });
+    } catch (err) {
+      toast(err.status === 409 ? "تغيرت البطاقة منذ فتحها. حدّث الصفحة ثم أعد المحاولة." : validationMessage(err), "error");
+      setBusy(btn, false);
+    }
+  });
 }

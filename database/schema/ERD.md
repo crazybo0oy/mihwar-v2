@@ -5,6 +5,44 @@
 
 ```mermaid
 erDiagram
+    approvals {
+        UUID scenario_id FK
+        UUID approved_by FK
+        TIMESTAMP_WITH_TIME_ZONE approved_at
+        TEXT comment
+        INTEGER completeness_pct
+        INTEGER verification_pct
+        TIMESTAMP_WITH_TIME_ZONE revoked_at
+        UUID revoked_by FK
+        TEXT revoke_reason
+        UUID id PK
+    }
+    assignment_sections {
+        UUID assignment_id FK
+        VARCHAR section_code
+        UUID id PK
+    }
+    assignments {
+        VARCHAR assignment_no
+        UUID scenario_id FK
+        UUID assignee_id FK
+        TEXT description
+        DATE assigned_on
+        DATE due_date
+        VARCHAR priority
+        VARCHAR status
+        TEXT employee_notes
+        TEXT reviewer_notes
+        TIMESTAMP_WITH_TIME_ZONE completed_at
+        TIMESTAMP_WITH_TIME_ZONE due_soon_sent_at
+        TIMESTAMP_WITH_TIME_ZONE overdue_sent_at
+        BOOLEAN is_demo
+        UUID id PK
+        TIMESTAMP_WITH_TIME_ZONE created_at
+        TIMESTAMP_WITH_TIME_ZONE updated_at
+        TIMESTAMP_WITH_TIME_ZONE archived_at
+        INTEGER version
+    }
     attachments {
         UUID scenario_id FK
         UUID document_type_id FK
@@ -99,6 +137,19 @@ erDiagram
         TIMESTAMP_WITH_TIME_ZONE archived_at
         INTEGER version
     }
+    review_comments {
+        UUID scenario_id FK
+        VARCHAR section_code
+        VARCHAR field_name
+        TEXT comment
+        TIMESTAMP_WITH_TIME_ZONE resolved_at
+        UUID resolved_by FK
+        UUID id PK
+        TIMESTAMP_WITH_TIME_ZONE created_at
+        TIMESTAMP_WITH_TIME_ZONE updated_at
+        TIMESTAMP_WITH_TIME_ZONE archived_at
+        INTEGER version
+    }
     role_permissions {
         UUID role_id PK
         UUID permission_id PK
@@ -186,6 +237,16 @@ erDiagram
         INTEGER quantity
         INTEGER sort_order
         TIMESTAMP_WITH_TIME_ZONE created_at
+        UUID id PK
+    }
+    scenario_field_flags {
+        UUID scenario_id FK
+        VARCHAR section_code
+        VARCHAR field_name
+        VARCHAR flag
+        VARCHAR note
+        UUID set_by FK
+        TIMESTAMP_WITH_TIME_ZONE set_at
         UUID id PK
     }
     scenario_impact_records {
@@ -381,6 +442,12 @@ erDiagram
         TIMESTAMP_WITH_TIME_ZONE archived_at
         INTEGER version
     }
+    section_verifications {
+        UUID scenario_id PK
+        VARCHAR section_code PK
+        UUID verified_by FK
+        TIMESTAMP_WITH_TIME_ZONE verified_at
+    }
     system_settings {
         VARCHAR key PK
         TEXT value
@@ -431,12 +498,31 @@ erDiagram
         TIMESTAMP_WITH_TIME_ZONE archived_at
         INTEGER version
     }
+    workflow_history {
+        UUID scenario_id FK
+        VARCHAR action
+        VARCHAR from_status
+        VARCHAR to_status
+        UUID user_id FK
+        TEXT comment
+        INTEGER completeness_pct
+        TIMESTAMP_WITH_TIME_ZONE occurred_at
+        UUID id PK
+    }
+    scenarios ||--o{ approvals : "scenario_id"
+    users ||--o{ approvals : "approved_by"
+    users ||--o{ approvals : "revoked_by"
+    assignments ||--o{ assignment_sections : "assignment_id"
+    scenarios ||--o{ assignments : "scenario_id"
+    users ||--o{ assignments : "assignee_id"
     scenarios ||--o{ attachments : "scenario_id"
     reference_data ||--o{ attachments : "document_type_id"
     users ||--o{ audit_logs : "user_id"
     departments ||--o{ departments : "parent_id"
     users ||--o{ notifications : "user_id"
     reference_data ||--o{ reference_data : "parent_id"
+    scenarios ||--o{ review_comments : "scenario_id"
+    users ||--o{ review_comments : "resolved_by"
     roles ||--o{ role_permissions : "role_id"
     permissions ||--o{ role_permissions : "permission_id"
     users ||--o{ role_permissions : "granted_by"
@@ -451,6 +537,8 @@ erDiagram
     scenarios ||--o{ scenario_design_details : "scenario_id"
     scenarios ||--o{ scenario_devices : "scenario_id"
     reference_data ||--o{ scenario_devices : "device_id"
+    scenarios ||--o{ scenario_field_flags : "scenario_id"
+    users ||--o{ scenario_field_flags : "set_by"
     scenarios ||--o{ scenario_impact_records : "scenario_id"
     scenarios ||--o{ scenario_objectives : "scenario_id"
     scenarios ||--o{ scenario_scenes : "scenario_id"
@@ -469,9 +557,13 @@ erDiagram
     reference_data ||--o{ scenarios : "training_type_id"
     reference_data ||--o{ scenarios : "simulation_type_id"
     reference_data ||--o{ scenarios : "operational_status_id"
+    scenarios ||--o{ section_verifications : "scenario_id"
+    users ||--o{ section_verifications : "verified_by"
     users ||--o{ user_roles : "user_id"
     roles ||--o{ user_roles : "role_id"
     users ||--o{ user_roles : "assigned_by"
     users ||--o{ user_sessions : "user_id"
     departments ||--o{ users : "department_id"
+    scenarios ||--o{ workflow_history : "scenario_id"
+    users ||--o{ workflow_history : "user_id"
 ```

@@ -23,6 +23,8 @@ def _unread(db: Session, user_id) -> int:
 @router.get("", response_model=NotificationsOut, summary="إشعاراتي")
 def my_notifications(unread_only: bool = False, limit: int = Query(20, ge=1, le=100),
                      cu: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.services.workflow import run_due_notifications
+    run_due_notifications(db)
     q = select(Notification).where(Notification.user_id == cu.id)
     if unread_only:
         q = q.where(Notification.is_read.is_(False))

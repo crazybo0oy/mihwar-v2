@@ -283,7 +283,10 @@ def test_demo_scenarios_seed_and_remove(db, admin):
     assert card["usage_summary"]["sessions_total"] and card["sections"]["technical"]["version"] == 1
     seed_demo(db)  # idempotent
     assert admin.get("/api/scenarios").json()["total"] == 21
+    from app.models.workflow import Assignment
+    from sqlalchemy import func, select
+    assert db.scalar(select(func.count()).select_from(Assignment).where(Assignment.is_demo.is_(True))) > 20
     result = remove_demo(db)
-    assert result["scenarios"] == 20
+    assert result["scenarios"] == 20 and result["assignments"] > 20
     items = admin.get("/api/scenarios").json()["items"]
     assert [i["name_ar"] for i in items] == ["سيناريو حقيقي"]

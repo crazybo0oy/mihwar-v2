@@ -1,4 +1,4 @@
-# تقرير الاختبارات – المرحلة الثانية (الإصدار 0.2.0)
+# تقرير الاختبارات – المرحلة الثالثة (الإصدار 0.3.0)
 
 - تاريخ التنفيذ: 16 ديسمبر 2026.
 - البيئة: حاوية Linux (Ubuntu 24.04)، Python 3.13 للاختبارات المحلية، PostgreSQL 16، Docker Engine 29، Chromium (Playwright 1.63).
@@ -7,8 +7,8 @@
 ## الملخص
 | المجموعة | المنفذة | الناجحة | الفاشلة |
 |---|---|---|---|
-| اختبارات الخادم الخلفي (Pytest على PostgreSQL حقيقية) | 63 | 63 | 0 |
-| اختبارات الواجهة ومسارات الاستخدام (Playwright على النظام كاملا داخل Docker) | 18 | 18 | 0 |
+| اختبارات الخادم الخلفي (Pytest على PostgreSQL حقيقية) | 73 | 73 | 0 |
+| اختبارات الواجهة ومسارات الاستخدام (Playwright على النظام كاملا داخل Docker) | 21 | 21 | 0 |
 | فحوص يدوية بالأوامر | 4 | 4 | 0 |
 
 ## اختبارات الخادم الخلفي
@@ -77,10 +77,18 @@
 | ✔ | `tests/test_users.py::test_cannot_archive_or_disable_self_or_last_admin` |
 | ✔ | `tests/test_users.py::test_admin_reset_password_forces_change_and_ends_sessions` |
 | ✔ | `tests/test_users.py::test_data_persists_across_engine_restart` |
+| ✔ | `tests/test_workflow.py::test_assignment_numbers_visibility_and_section_scope` |
+| ✔ | `tests/test_workflow.py::test_assignee_must_hold_section_permission` |
+| ✔ | `tests/test_workflow.py::test_full_workflow_submit_return_approve_reopen` |
+| ✔ | `tests/test_workflow.py::test_stale_version_rejected_for_transition` |
+| ✔ | `tests/test_workflow.py::test_completeness_formula_and_flags` |
+| ✔ | `tests/test_workflow.py::test_verification_cleared_by_edit` |
+| ✔ | `tests/test_workflow.py::test_review_comments` |
+| ✔ | `tests/test_workflow.py::test_assignment_update_cancel_and_team` |
+| ✔ | `tests/test_workflow.py::test_due_and_overdue_notifications` |
+| ✔ | `tests/test_workflow.py::test_review_queue` |
 
-## اختبارات الواجهة (Playwright)
-تشغل عبر `database/scripts/run_e2e.sh test_ui.py test_ui_phase2.py` على بيئة Docker مؤقتة بقاعدة بيانات جديدة ومجلد مرفقات مؤقت.
-
+## اختبارات الواجهة
 | النتيجة | الملف | الاختبار |
 |---|---|---|
 | ✔ | `test_ui.py` | `test_01_login_page_is_arabic_rtl` |
@@ -101,19 +109,26 @@
 | ✔ | `test_ui_phase2.py` | `test_p2_04_search_and_reference_data` |
 | ✔ | `test_ui_phase2.py` | `test_p2_05_viewer_card_is_read_only` |
 | ✔ | `test_ui_phase2.py` | `test_p2_06_archive_and_restore` |
+| ✔ | `test_ui_phase3.py` | `test_p3_01_manager_assigns_sections` |
+| ✔ | `test_ui_phase3.py` | `test_p3_02_employee_fills_assigned_section_and_submits` |
+| ✔ | `test_ui_phase3.py` | `test_p3_03_return_then_approve` |
 
-## فحوص التشغيل اليدوية (المرحلة الثانية)
+## ما تغطيه اختبارات المرحلة الثالثة
+- الخادم: ترقيم التكليفات، ظهور السيناريو للمكلف فقط وحدود أقسامه، رفض تكليف بقسم خارج صلاحيات الموظف، المسار الكامل (إرسال، إعادة بسبب، رفع للاعتماد، اعتماد، إعادة فتح) مع منع التعديل أثناء المراجعة وبعد الاعتماد، تعارض الإصدار، معادلة الاكتمال و"غير متوفر" و"لا ينطبق" والقواعد التلقائية، إلغاء التحقق عند التعديل، ملاحظات المراجعة، تعديل التكليف وإلغاؤه وتقدم الفريق، تنبيهات قرب الموعد والتأخر مرة واحدة، قائمة المراجعة، وإنشاء وإزالة التكليفات التجريبية.
+- الواجهة: توزيع تكليف من الشاشة مع تعطيل الأقسام غير المسموحة، استلام الإشعار، مهامي، فتح البطاقة على القسم المكلف به، الحفظ، الانتقال إلى حقل ناقص، الإرسال للمراجعة، الإعادة بسبب إلزامي، التعديل وإعادة الإرسال، الاعتماد، سجل مسار العمل، وانتقال المهمة إلى المكتملة.
+
+## فحوص التشغيل اليدوية (المرحلة الثالثة)
 | النتيجة | الفحص |
 |---|---|
-| ✔ | ترحيل Alembic `0002` صعودا ونزولا ثم صعودا، و`alembic check` لا يجد فروقات |
-| ✔ | بناء صورة الخادم `mihwar-backend:0.2.0` وتشغيل الحاويات الثلاث حتى حالة healthy |
-| ✔ | `python -m app.cli seed-demo` داخل الحاوية ينشئ 20 سيناريو تجريبيا، والشاشات تعرضها دون أخطاء في وحدة التحكم (لقطات الشاشة 08–16) |
+| ✔ | ترحيل Alembic `0003` صعودا ونزولا ثم صعودا، و`alembic check` لا يجد فروقات |
+| ✔ | بناء صورة الخادم `mihwar-backend:0.3.0` وتشغيل الحاويات الثلاث حتى حالة healthy |
+| ✔ | `seed-demo` داخل الحاوية ينشئ السيناريوهات والتكليفات التجريبية، والشاشات تعرضها دون أخطاء في وحدة التحكم لحسابي المبرمج ورئيس القسم (لقطات الشاشة 17–23) |
 | ✔ | أسماء الجداول والأعمدة الجديدة ≤ 30 حرفا |
 
 ## ما لم يختبر في هذه المرحلة
-- تشغيل الإصدار 0.2.0 على Windows 11 فعليا: المرحلة الأولى تعمل على جهاز المستخدم، ويلزم التحقق من الترقية (انظر دليل التثبيت، قسم الترقية).
-- رفع ملفات بالحجم الأقصى (20 ميجابايت) عبر Nginx: اختبر الحد في الخادم بحد 1 ميجابايت داخل الاختبارات، ولم يختبر ملف 20 ميجابايت فعلي.
+- ترقية الإصدار 0.3.0 على Windows 11 فعليا: الإصدار 0.2.0 يعمل على جهاز المستخدم، ويلزم التحقق من الترقية (انظر دليل التثبيت، قسم الترقية).
+- تشغيل `notify-due` بمجدول خارجي (Task Scheduler): اختبر الأمر ومنطقه، ولم يجدول.
 - النشر على خادم Linux VPS مع HTTPS والنسخ الاحتياطي: المرحلة السادسة.
 
 ## المشكلات المتبقية
-لا توجد أخطاء حرجة معروفة في مسارات المرحلتين الأولى والثانية. راجع `docs/KNOWN_ISSUES.md`.
+لا توجد أخطاء حرجة معروفة في مسارات المراحل الثلاث. راجع `docs/KNOWN_ISSUES.md`.

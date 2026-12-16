@@ -76,6 +76,8 @@ async def save_upload(db: Session, s: Scenario, file: UploadFile, document_type_
         raise Forbidden("ليست لديك صلاحية إرفاق الوثائق.")
     if s.archived_at is not None:
         raise Forbidden("لا يمكن الإرفاق بسيناريو مؤرشف.")
+    if s.data_status == "approved":
+        raise Forbidden("البطاقة معتمدة. يلزم إعادة فتحها قبل إضافة مرفقات.")
     original = _clean_name(file.filename)
     ext = _ext(original)
     if ext not in ALLOWED:
@@ -132,6 +134,8 @@ async def save_upload(db: Session, s: Scenario, file: UploadFile, document_type_
     )
     db.add(a)
     db.flush()
+    from app.services.workflow import mark_section_activity
+    mark_section_activity(db, s, "basic" if is_cover else "attachments", cu)
     audit.record(db, "upload", user=cu.user, ip=ip, entity_type="attachment", entity_id=a.id,
                  entity_label=f"{s.reference_no} – {original}",
                  changes={"file": original, "size_bytes": size, "type": ext, "cover": is_cover})
@@ -151,6 +155,8 @@ def archive_attachment(db: Session, s: Scenario, a: Attachment, cu: CurrentUser,
     access.ensure_view(cu, s)
     if not (cu.has("scenarios.edit") or (cu.has("documents.upload") and a.created_by == cu.id)):
         raise Forbidden("يمكن حذف المرفق من رافعه أو من يملك صلاحية تعديل السيناريو.")
+    if s.data_status == "approved" or s.archived_at is not None:
+        raise Forbidden("لا يمكن حذف مرفق من بطاقة معتمدة أو مؤرشفة.")
     a.archived_at, a.archived_by, a.updated_by = utcnow(), cu.id, cu.id
     audit.record(db, "archive", user=cu.user, ip=ip, entity_type="attachment", entity_id=a.id,
                  entity_label=f"{s.reference_no} – {a.original_name}")

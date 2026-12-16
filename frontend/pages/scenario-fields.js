@@ -269,4 +269,5 @@ export const TABS = [
   { id: "evaluation", label: "تقييم الوضع الراهن", icon: "gauge", phase: 4 },
   { id: "improvements", label: "فرص التحسين", icon: "trending-up", phase: 4 },
   { id: "attachments", label: "المرفقات", icon: "paperclip" },
+  { id: "review", label: "الاكتمال والمراجعة", icon: "badge-check", special: true },
 ];

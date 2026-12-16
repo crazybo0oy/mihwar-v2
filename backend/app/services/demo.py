@@ -15,7 +15,9 @@ from app.models.organization import Department
 from app.models.system import Notification
 from app.security.passwords import hash_password, password_policy_errors
 from app.services import audit
-from app.services.demo_scenarios import remove_demo_scenarios, seed_demo_scenarios
+from app.services.demo_scenarios import (
+    remove_demo_assignments, remove_demo_scenarios, seed_demo_assignments, seed_demo_scenarios,
+)
 
 DEMO_DEPARTMENTS = [
     ("DEMO-SEC-1", "القطاع التجريبي الأول", "sector", None),
@@ -78,7 +80,10 @@ def seed_demo(db: Session, password: str | None = None) -> tuple[list[str], str]
         db.add(UserRole(user_id=u.id, role_id=roles[role_code].id))
         created.append(uname)
     scenarios = seed_demo_scenarios(db)
-    audit.record(db, "demo_seed", username="system", note=f"demo accounts: {len(created)}, scenarios: {scenarios}")
+    demo_users = {u.username: u for u in db.scalars(select(User).where(User.username.in_(created)))}
+    assignments = seed_demo_assignments(db, demo_users)
+    audit.record(db, "demo_seed", username="system",
+                 note=f"demo accounts: {len(created)}, scenarios: {scenarios}, assignments: {assignments}")
     db.commit()
     return created, password
 
@@ -101,6 +106,7 @@ def remove_demo(db: Session) -> dict:
         d.is_active = False
         d.archived_at = now
     extra = remove_demo_scenarios(db)
+    extra["assignments"] = remove_demo_assignments(db)
     audit.record(db, "demo_remove", username="system",
                  note=f"users={len(users)} departments={len(deps)} scenarios={extra['scenarios']}")
     db.commit()
