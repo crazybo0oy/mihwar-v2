@@ -12,6 +12,7 @@ export const ACTION_LABELS = {
 const ENTITY_LABELS = {
   user: "مستخدم", role: "دور", scenario: "سيناريو", assignment: "تكليف", attachment: "مرفق", reference: "عنصر مرجعي",
   department: "جهة تنظيمية", usage_record: "سجل استخدام", impact_record: "سجل أثر", review_comment: "ملاحظة مراجعة",
+  evaluation: "تقييم الوضع الراهن", evaluation_criteria: "معايير التقييم", gap: "فجوة", improvement: "فرصة تحسين", recommendation: "توصية نهائية",
 };
 const NOTE_LABELS = {
   bad_password: "كلمة مرور غير صحيحة", bad_password_locked: "كلمة مرور غير صحيحة وتم قفل الحساب مؤقتا", unknown_user: "اسم مستخدم غير معروف",

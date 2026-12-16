@@ -266,8 +266,8 @@ export const TABS = [
   { id: "technical", label: "البيانات الفنية", icon: "cpu", groups: TECHNICAL, lists: TECHNICAL_LISTS },
   { id: "usage", label: "الاستخدام والتشغيل", icon: "activity", groups: USAGE },
   { id: "results", label: "النتائج والأثر", icon: "award", groups: RESULTS },
-  { id: "evaluation", label: "تقييم الوضع الراهن", icon: "gauge", phase: 4 },
-  { id: "improvements", label: "فرص التحسين", icon: "trending-up", phase: 4 },
+  { id: "evaluation", label: "تقييم الوضع الراهن", icon: "gauge", lazy: true },
+  { id: "improvements", label: "الفجوات وفرص التحسين", icon: "trending-up", lazy: true },
   { id: "attachments", label: "المرفقات", icon: "paperclip" },
   { id: "review", label: "الاكتمال والمراجعة", icon: "badge-check", special: true },
 ];

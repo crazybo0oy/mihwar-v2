@@ -286,7 +286,16 @@ def test_demo_scenarios_seed_and_remove(db, admin):
     from app.models.workflow import Assignment
     from sqlalchemy import func, select
     assert db.scalar(select(func.count()).select_from(Assignment).where(Assignment.is_demo.is_(True))) > 20
+    evs = admin.get("/api/evaluations", params={"state": "approved", "page_size": 100}).json()
+    assert evs["total"] == 12 and all(i["evaluation_no"].startswith("DEMO-EVL-") for i in evs["items"])
+    assert admin.get("/api/evaluations", params={"state": "draft"}).json()["total"] == 3
+    assert admin.get("/api/improvements/opportunities").json()["counts"]["all"] > 12
+    assert admin.get("/api/improvements/recommendations").json()["total"] == 12
+    real_ev = admin.post(f"/api/scenarios/{real['id']}/evaluations", json={}).json()
+    assert real_ev["evaluation_no"].endswith("-0001")  # demo evaluations use their own counter
     result = remove_demo(db)
     assert result["scenarios"] == 20 and result["assignments"] > 20
+    assert result["evaluations"] == 15 and result["opportunities"] > 12 and result["recommendations"] == 12
+    assert admin.get("/api/improvements/opportunities").json()["counts"]["all"] == 0
     items = admin.get("/api/scenarios").json()["items"]
     assert [i["name_ar"] for i in items] == ["سيناريو حقيقي"]

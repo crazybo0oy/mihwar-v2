@@ -58,7 +58,7 @@
 | `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
 | `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
 
-قيود CHECK: priority IN ('urgent','high','medium','low'); status IN ('new','in_progress','submitted','returned','completed','cancelled')
+قيود CHECK: status IN ('new','in_progress','submitted','returned','completed','cancelled'); priority IN ('urgent','high','medium','low')
 
 ## `attachments` – المرفقات (الملفات خارج مجلد الويب وتنزل عبر API فقط)
 
@@ -121,6 +121,96 @@
 | `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
 
 قيود CHECK: level_code IN ('sector','department','section')
+
+## `evaluation_criteria` – هوية ثابتة لمعيار التقييم (الاسم والوزن في جدول الإصدارات)
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `code` | VARCHAR(40) | نعم | UQ |  |  |
+| `is_active` | BOOLEAN | نعم |  |  |  |
+| `is_system` | BOOLEAN | نعم |  |  |  |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `updated_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ آخر تعديل (UTC) |
+| `archived_at` | TIMESTAMP WITH TIME ZONE | لا |  |  | تاريخ الأرشفة (حذف منطقي) |
+| `version` | INTEGER | نعم |  |  | رقم الإصدار للتحكم في التعديل المتزامن |
+| `created_by` | UUID | لا |  | users.id | منشئ السجل |
+| `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
+| `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
+
+## `evaluation_criteria_sets` – إصدارات مجموعة المعايير: رقم الإصدار وسبب التعديل ومن أجراه
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `set_no` | INTEGER | نعم | PK |  |  |
+| `note` | TEXT | لا |  |  |  |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `created_by` | UUID | لا |  | users.id | منشئ السجل |
+
+## `evaluation_criteria_versions` – اسم المعيار ووصفه ووزنه في كل إصدار؛ لا تعدل بعد إنشائها
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `criterion_id` | UUID | نعم |  | evaluation_criteria.id |  |
+| `set_no` | INTEGER | نعم |  | evaluation_criteria_sets.set_no |  |
+| `name_ar` | VARCHAR(200) | نعم |  |  |  |
+| `description` | TEXT | لا |  |  |  |
+| `weight` | INTEGER | نعم |  |  |  |
+| `sort_order` | INTEGER | نعم |  |  |  |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+
+قيود CHECK: weight BETWEEN 1 AND 100
+
+قيود التفرد المركبة: criterion_id, set_no
+
+## `evaluation_scores` – درجة كل معيار في التقييم (1–5 أو لم يتم التقييم أو لا ينطبق) مع المبررات والأدلة والمقيم
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `evaluation_id` | UUID | نعم |  | scenario_evaluations.id |  |
+| `criterion_version_id` | UUID | نعم |  | evaluation_criteria_versions.id |  |
+| `state` | VARCHAR(15) | نعم |  |  |  |
+| `score` | SMALLINT | لا |  |  |  |
+| `justification` | TEXT | لا |  |  |  |
+| `evidence` | TEXT | لا |  |  | الدليل الداعم (إلزامي في سجلات الأثر) |
+| `evaluated_by` | UUID | لا |  | users.id |  |
+| `evaluated_at` | TIMESTAMP WITH TIME ZONE | لا |  |  |  |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+
+قيود CHECK: state IN ('scored','not_evaluated','not_applicable'); (state = 'scored' AND score BETWEEN 1 AND 5) OR (state <> 'scored' AND score IS NULL)
+
+قيود التفرد المركبة: evaluation_id, criterion_version_id
+
+## `improvement_opportunities` – فرص التحسين: الإجراء والأولوية والمسؤول والموعد والتكلفة والموارد والحالة والنتائج والأدلة
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `scenario_id` | UUID | نعم |  | scenarios.id |  |
+| `gap_id` | UUID | لا |  | scenario_gaps.id |  |
+| `opportunity` | TEXT | نعم |  |  |  |
+| `proposed_action` | TEXT | لا |  |  |  |
+| `priority_id` | UUID | نعم |  | reference_data.id |  |
+| `responsible` | VARCHAR(200) | لا |  |  |  |
+| `target_date` | DATE | لا |  |  |  |
+| `estimated_cost` | NUMERIC(14, 2) | لا |  |  |  |
+| `resources` | TEXT | لا |  |  |  |
+| `status` | VARCHAR(12) | نعم |  |  |  |
+| `outcome` | TEXT | لا |  |  |  |
+| `evidence` | TEXT | لا |  |  | الدليل الداعم (إلزامي في سجلات الأثر) |
+| `attachment_id` | UUID | لا |  | attachments.id |  |
+| `completed_on` | DATE | لا |  |  |  |
+| `urgent_sent_at` | TIMESTAMP WITH TIME ZONE | لا |  |  |  |
+| `is_demo` | BOOLEAN | نعم |  |  | علامة البيانات التجريبية |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `updated_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ آخر تعديل (UTC) |
+| `archived_at` | TIMESTAMP WITH TIME ZONE | لا |  |  | تاريخ الأرشفة (حذف منطقي) |
+| `version` | INTEGER | نعم |  |  | رقم الإصدار للتحكم في التعديل المتزامن |
+| `created_by` | UUID | لا |  | users.id | منشئ السجل |
+| `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
+| `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
+
+قيود CHECK: status IN ('proposed','approved','in_progress','completed','deferred','cancelled')
 
 ## `login_attempts` – محاولات الدخول لتحديد المحاولات المتكررة
 
@@ -332,6 +422,36 @@
 | `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
 | `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
 
+## `scenario_evaluations` – تقييمات الوضع الراهن: مسودة أو معتمد، والنتيجة والتغطية المجمدتان عند الاعتماد، وموعد المراجعة
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `evaluation_no` | VARCHAR(30) | نعم | UQ |  |  |
+| `scenario_id` | UUID | نعم |  | scenarios.id |  |
+| `set_no` | INTEGER | نعم |  | evaluation_criteria_sets.set_no |  |
+| `status` | VARCHAR(10) | نعم |  |  |  |
+| `summary` | TEXT | لا |  |  |  |
+| `result_score` | NUMERIC(4, 2) | لا |  |  |  |
+| `result_pct` | INTEGER | لا |  |  |  |
+| `coverage_pct` | INTEGER | لا |  |  |  |
+| `approved_by` | UUID | لا |  | users.id |  |
+| `approved_at` | TIMESTAMP WITH TIME ZONE | لا |  |  |  |
+| `is_current` | BOOLEAN | نعم |  |  |  |
+| `next_review_date` | DATE | لا |  |  |  |
+| `review_soon_sent_at` | TIMESTAMP WITH TIME ZONE | لا |  |  |  |
+| `review_over_sent_at` | TIMESTAMP WITH TIME ZONE | لا |  |  |  |
+| `is_demo` | BOOLEAN | نعم |  |  | علامة البيانات التجريبية |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `updated_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ آخر تعديل (UTC) |
+| `archived_at` | TIMESTAMP WITH TIME ZONE | لا |  |  | تاريخ الأرشفة (حذف منطقي) |
+| `version` | INTEGER | نعم |  |  | رقم الإصدار للتحكم في التعديل المتزامن |
+| `created_by` | UUID | لا |  | users.id | منشئ السجل |
+| `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
+| `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
+
+قيود CHECK: status IN ('draft','approved')
+
 ## `scenario_field_flags` – حقول مؤشرة بأنها غير متوفرة أو لا تنطبق، مع السبب
 
 | العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
@@ -348,6 +468,29 @@
 قيود CHECK: flag IN ('not_available','not_applicable')
 
 قيود التفرد المركبة: scenario_id, section_code, field_name
+
+## `scenario_gaps` – الفجوات: النوع والوصف والسبب والتأثير والخطورة والمعيار المرتبط
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `scenario_id` | UUID | نعم |  | scenarios.id |  |
+| `gap_type_id` | UUID | نعم |  | reference_data.id |  |
+| `criterion_id` | UUID | لا |  | evaluation_criteria.id |  |
+| `description` | TEXT | نعم |  |  |  |
+| `cause` | TEXT | لا |  |  |  |
+| `impact` | TEXT | لا |  |  |  |
+| `severity` | VARCHAR(10) | نعم |  |  |  |
+| `is_demo` | BOOLEAN | نعم |  |  | علامة البيانات التجريبية |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `updated_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ آخر تعديل (UTC) |
+| `archived_at` | TIMESTAMP WITH TIME ZONE | لا |  |  | تاريخ الأرشفة (حذف منطقي) |
+| `version` | INTEGER | نعم |  |  | رقم الإصدار للتحكم في التعديل المتزامن |
+| `created_by` | UUID | لا |  | users.id | منشئ السجل |
+| `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
+| `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
+
+قيود CHECK: severity IN ('critical','high','medium','low')
 
 ## `scenario_impact_records` – المخرجات والنتائج والأثر مع الأدلة
 
@@ -386,6 +529,27 @@
 | `sort_order` | INTEGER | نعم |  |  |  |
 | `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
 | `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+
+## `scenario_recommendations` – التوصية النهائية وأولوية التطوير؛ السابقة تبقى سجلا (archived_at)
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `scenario_id` | UUID | نعم |  | scenarios.id |  |
+| `recommendation` | VARCHAR(20) | نعم |  |  |  |
+| `priority_id` | UUID | نعم |  | reference_data.id |  |
+| `merge_with_id` | UUID | لا |  | scenarios.id |  |
+| `justification` | TEXT | نعم |  |  |  |
+| `is_demo` | BOOLEAN | نعم |  |  | علامة البيانات التجريبية |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `updated_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ آخر تعديل (UTC) |
+| `archived_at` | TIMESTAMP WITH TIME ZONE | لا |  |  | تاريخ الأرشفة (حذف منطقي) |
+| `version` | INTEGER | نعم |  |  | رقم الإصدار للتحكم في التعديل المتزامن |
+| `created_by` | UUID | لا |  | users.id | منشئ السجل |
+| `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
+| `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
+
+قيود CHECK: recommendation IN ('continue','update_content','improve_design','improve_technical','redevelop','merge','retire','further_study')
 
 ## `scenario_scenes` – مشاهد السيناريو
 

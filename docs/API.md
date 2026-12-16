@@ -79,3 +79,24 @@
 | GET | `/review-queue` | `workflow.review` أو `workflow.approve` | قائمة المراجعة: `status` (pending_review/returned/approved) مع نسب الاكتمال والتحقق |
 
 البطاقة (`GET /scenarios/{id}`) تحمل أيضا `completeness` و`workflow` (الإجراءات المسموحة، السجل، الملاحظات، أقسامي، التكليفات) و`edit_block_reasons`.
+
+## نقاط المرحلة الرابعة
+| الطريقة | المسار | الصلاحية | الوصف |
+|---|---|---|---|
+| GET | `/evaluation-criteria` | عرض السيناريوهات أو `evaluations.criteria` | المعايير الحالية وقائمة الإصدارات |
+| GET | `/evaluation-criteria/sets/{n}` | كالسابق | معايير إصدار سابق |
+| PUT | `/evaluation-criteria` | `evaluations.criteria` | حفظ إصدار جديد `{expected_set_no, note, criteria:[{criterion_id?, name_ar, description, weight}]}`؛ مجموع الأوزان 100 |
+| GET | `/evaluations` | عرض السيناريوهات | نتائج التقييم لكل السيناريوهات: `q`، `state` (none/draft/approved)، `review` (due_soon/overdue)، `level`، `sort`، `page` |
+| GET | `/scenarios/{id}/evaluations` | عرض السيناريو | المسودة وآخر تقييم معتمد والسجل وصلاحيات المستخدم |
+| POST | `/scenarios/{id}/evaluations` | `evaluations.manage` | بدء تقييم `{from_previous}`؛ 409 إن وجدت مسودة |
+| GET | `/evaluations/{eid}` | عرض السيناريو | التقييم بدرجاته |
+| PUT | `/evaluations/{eid}` | `evaluations.manage` | حفظ المسودة `{version, summary, scores:[{id, state, score, justification, evidence}]}` |
+| POST | `/evaluations/{eid}/approve` | `evaluations.manage` و`workflow.approve` | اعتماد `{version, next_review_date}` |
+| POST | `/evaluations/{eid}/discard` | `evaluations.manage` | إلغاء المسودة `{version}` |
+| GET | `/scenarios/{id}/improvements` | عرض السيناريو | الفجوات والفرص والتوصية الحالية وسجل التوصيات |
+| POST/PUT | `/scenarios/{id}/gaps[/{gid}]` | `improvements.manage` | إضافة وتعديل فجوة؛ `.../{gid}/archive` للحذف المنطقي (يرفض إن ارتبطت بها فرص) |
+| POST/PUT | `/scenarios/{id}/opportunities[/{oid}]` | `improvements.manage` | إضافة وتعديل فرصة تحسين؛ النتائج إلزامية للحالة "منفذة"؛ `.../{oid}/archive` |
+| PUT | `/scenarios/{id}/recommendation` | `improvements.manage` | التوصية النهائية `{recommendation, priority_id, merge_with_id, justification, current_version}` |
+| GET | `/improvements/opportunities` | عرض السيناريوهات | الفرص لكل السيناريوهات: `view` (open/overdue/urgent)، `priority_id`، `status`، `gap_type_id`، `q`، `sort` مع العدادات |
+| GET | `/improvements/gaps` | عرض السيناريوهات | الفجوات: `gap_type_id`، `severity`، `q` |
+| GET | `/improvements/recommendations` | عرض السيناريوهات | التوصيات الحالية وتوزيعها |

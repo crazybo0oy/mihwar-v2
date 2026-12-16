@@ -1,0 +1,155 @@
+// "فرص التحسين" module: improvement opportunities, gaps and final recommendations across visible scenarios.
+import { api } from "../assets/js/api.js";
+import { debounce, emptyState, esc, fmtDate, fmtNumber, icons, pager } from "../assets/js/ui.js";
+import { OPP_STATUS, RECOMMENDATION, SEVERITY, mapBadge, priorityBadge } from "./eval-common.js";
+
+const opp = { view: "open", q: "", priority_id: "", status: "", gap_type_id: "", sort: "priority", page: 1, page_size: 20 };
+const gaps = { q: "", gap_type_id: "", severity: "", page: 1, page_size: 20 };
+const recs = { q: "", recommendation: "", priority_id: "", page: 1, page_size: 20 };
+let OPTS = null;
+
+export async function render(el, { params }) {
+  const tab = ["gaps", "recommendations"].includes(params.get("tab")) ? params.get("tab") : "opportunities";
+  el.innerHTML = `
+    <div class="mh-page-head"><div><h1>الفجوات وفرص التحسين</h1>
+      <p>فرص التحسين والفجوات والتوصيات النهائية المسجلة في بطاقات السيناريوهات، مع الأولويات وحالة التنفيذ. يتم التسجيل والتعديل من تبويب "الفجوات وفرص التحسين" في البطاقة.</p></div></div>
+    <ul class="nav nav-tabs mh-tabs mb-3" role="tablist">
+      ${[["opportunities", "فرص التحسين"], ["gaps", "الفجوات"], ["recommendations", "التوصيات وأولويات التطوير"]].map(([k, l]) =>
+        `<li class="nav-item"><a class="nav-link ${k === tab ? "active" : ""}" href="#/improvements?tab=${k}" ${k === tab ? 'aria-current="page"' : ""}>${l}</a></li>`).join("")}</ul>
+    <div id="im-body"></div>`;
+  OPTS = await api("/reference/options", { query: { category: ["gap_type", "priority"] } });
+  if (tab === "gaps") return renderGaps();
+  if (tab === "recommendations") return renderRecs();
+  return renderOpps();
+}
+
+const sel = (name, label, list, cur) => `<select class="form-select" name="${name}" aria-label="${label}"><option value="">${label}: الكل</option>
+  ${list.map(([v, l]) => `<option value="${esc(v)}" ${String(cur) === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+const refList = (cat) => OPTS[cat].map((o) => [o.id, o.name_ar]);
+const mapList = (map) => Object.entries(map).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]);
+
+function bindFilters(form, state, load) {
+  const apply = () => { Object.assign(state, Object.fromEntries(new FormData(form)), { page: 1 }); load(); };
+  form.addEventListener("change", apply);
+  form.querySelector('[name="q"]').addEventListener("input", debounce(apply));
+  form.addEventListener("submit", (e) => { e.preventDefault(); apply(); });
+}
+
+function drawPager(id, data, state, load) {
+  const pg = document.getElementById(id);
+  pg.innerHTML = "";
+  pg.appendChild(pager({ total: data.total, page: data.page, pageSize: data.page_size, onPage: (p) => { state.page = p; load(); } }));
+}
+
+const scenCell = (r) => `<a href="#/scenario?id=${esc(r.scenario_id)}&tab=improvements">${esc(r.scenario_name)}</a><div class="small text-muted" dir="ltr">${esc(r.reference_no)}</div>${r.is_demo ? '<span class="mh-badge demo">تجريبي</span>' : ""}`;
+
+// ------------------------------------------------------------------ opportunities
+async function renderOpps() {
+  const body = document.getElementById("im-body");
+  body.innerHTML = `<div class="row g-3 mb-3" id="op-stats"></div>
+    <div class="mh-card"><div class="mh-card-head"><form class="mh-toolbar w-100" id="op-filters" role="search">
+      <input class="form-control mh-search" type="search" name="q" value="${esc(opp.q)}" placeholder="بحث بالسيناريو أو نص الفرصة" aria-label="بحث">
+      ${sel("priority_id", "الأولوية", refList("priority"), opp.priority_id)}
+      ${sel("status", "الحالة", mapList(OPP_STATUS), opp.status)}
+      ${sel("gap_type_id", "نوع الفجوة", refList("gap_type"), opp.gap_type_id)}
+      <select class="form-select" name="sort" aria-label="الترتيب">${[["priority", "الأولوية"], ["target", "التاريخ المستهدف"], ["reference_no", "الرقم المرجعي"], ["-updated", "آخر تحديث"]]
+        .map(([k, l]) => `<option value="${k}" ${opp.sort === k ? "selected" : ""}>ترتيب: ${l}</option>`).join("")}</select>
+    </form></div>
+    <div class="table-responsive"><table class="table mh-table" aria-label="فرص التحسين">
+      <thead><tr><th>السيناريو</th><th>فرصة التحسين</th><th>نوع الفجوة</th><th>الأولوية</th><th>المسؤول</th><th>التاريخ المستهدف</th><th>التكلفة</th><th>الحالة</th></tr></thead>
+      <tbody id="op-rows"></tbody></table></div><div id="op-pager"></div></div>`;
+  bindFilters(body.querySelector("#op-filters"), opp, loadOpps);
+  await loadOpps();
+}
+
+async function loadOpps() {
+  const rows = document.getElementById("op-rows");
+  if (!rows) return;
+  const data = await api("/improvements/opportunities", { query: Object.fromEntries(Object.entries(opp).filter(([, v]) => v !== "")) });
+  if (!rows.isConnected) return;
+  const c = data.counts;
+  const stats = document.getElementById("op-stats");
+  stats.innerHTML = [["", "list", c.all, "كل الفرص"], ["open", "list-todo", c.open, "قائمة"], ["urgent", "siren", c.urgent, "عاجلة قائمة"],
+    ["overdue", "alarm-clock", c.overdue, "متأخرة"], ["done", "circle-check", c.completed, "منفذة"]]
+    .map(([v, i, n, l]) => `<div class="col-6 col-md"><button type="button" class="mh-stat w-100 text-start ${["urgent", "overdue"].includes(v) ? "is-alert" : ""} ${(opp.view === v && v !== "done") || (v === "done" && opp.status === "completed" && !opp.view) ? "is-active" : ""}" data-v="${v}">
+      <div class="mh-stat-icon"><i data-lucide="${i}"></i></div><div><div class="mh-stat-value">${fmtNumber(n)}</div><div class="mh-stat-label">${l}</div></div></button></div>`).join("");
+  stats.querySelectorAll("[data-v]").forEach((b) => b.addEventListener("click", () => {
+    const v = b.dataset.v;
+    Object.assign(opp, { view: v === "done" ? "" : v, status: v === "done" ? "completed" : "", page: 1 });
+    const f = document.getElementById("op-filters");
+    if (f) f.querySelector('[name="status"]').value = opp.status;
+    loadOpps();
+  }));
+  rows.innerHTML = data.items.length ? data.items.map((o) => `<tr class="${o.overdue ? "mh-row-overdue" : ""}">
+    <td>${scenCell(o)}</td>
+    <td>${esc(o.opportunity)}${o.gap ? `<div class="small text-muted">الفجوة: ${esc(o.gap)}</div>` : ""}</td>
+    <td class="small">${esc(o.gap_type || "—")}</td><td>${priorityBadge(o.priority, o.priority_code)}</td>
+    <td class="small">${esc(o.responsible || "—")}</td>
+    <td class="small">${o.target_date ? `${fmtDate(o.target_date)}${o.overdue ? ' <span class="text-danger fw-semibold">متأخرة</span>' : ""}` : "—"}</td>
+    <td class="small">${o.estimated_cost === null ? "غير متوفر" : fmtNumber(o.estimated_cost)}</td>
+    <td>${mapBadge(OPP_STATUS, o.status)}</td></tr>`).join("")
+    : `<tr><td colspan="8">${emptyState("لا توجد فرص تحسين مطابقة.", "trending-up")}</td></tr>`;
+  icons(document.getElementById("im-body"));
+  drawPager("op-pager", data, opp, loadOpps);
+}
+
+// ------------------------------------------------------------------ gaps
+async function renderGaps() {
+  const body = document.getElementById("im-body");
+  body.innerHTML = `<div class="mh-card"><div class="mh-card-head"><form class="mh-toolbar w-100" id="gp-filters" role="search">
+      <input class="form-control mh-search" type="search" name="q" value="${esc(gaps.q)}" placeholder="بحث بالسيناريو أو وصف الفجوة" aria-label="بحث">
+      ${sel("gap_type_id", "نوع الفجوة", refList("gap_type"), gaps.gap_type_id)}
+      ${sel("severity", "الخطورة", mapList(SEVERITY), gaps.severity)}
+    </form></div>
+    <div class="table-responsive"><table class="table mh-table" aria-label="الفجوات">
+      <thead><tr><th>السيناريو</th><th>نوع الفجوة</th><th>الوصف</th><th>السبب</th><th>التأثير</th><th>الخطورة</th><th>المعيار</th><th>فرص التحسين</th></tr></thead>
+      <tbody id="gp-rows"></tbody></table></div><div id="gp-pager"></div></div>`;
+  bindFilters(body.querySelector("#gp-filters"), gaps, loadGaps);
+  await loadGaps();
+}
+
+async function loadGaps() {
+  const rows = document.getElementById("gp-rows");
+  if (!rows) return;
+  const data = await api("/improvements/gaps", { query: Object.fromEntries(Object.entries(gaps).filter(([, v]) => v !== "")) });
+  if (!rows.isConnected) return;
+  rows.innerHTML = data.items.length ? data.items.map((g) => `<tr><td>${scenCell(g)}</td><td class="small">${esc(g.gap_type)}</td>
+    <td>${esc(g.description)}</td><td class="small">${esc(g.cause || "—")}</td><td class="small">${esc(g.impact || "—")}</td>
+    <td>${mapBadge(SEVERITY, g.severity)}</td><td class="small">${esc(g.criterion || "—")}</td><td>${g.opportunities}</td></tr>`).join("")
+    : `<tr><td colspan="8">${emptyState("لا توجد فجوات مطابقة.", "search-x")}</td></tr>`;
+  icons(rows);
+  drawPager("gp-pager", data, gaps, loadGaps);
+}
+
+// ------------------------------------------------------------------ recommendations
+async function renderRecs() {
+  const body = document.getElementById("im-body");
+  body.innerHTML = `<div class="mh-card p-3 mb-3"><h2 class="h6">توزيع التوصيات النهائية</h2><div id="rc-dist" class="d-flex flex-wrap gap-2"></div></div>
+    <div class="mh-card"><div class="mh-card-head"><form class="mh-toolbar w-100" id="rc-filters" role="search">
+      <input class="form-control mh-search" type="search" name="q" value="${esc(recs.q)}" placeholder="بحث بالسيناريو" aria-label="بحث">
+      ${sel("recommendation", "التوصية", mapList(RECOMMENDATION), recs.recommendation)}
+      ${sel("priority_id", "أولوية التطوير", refList("priority"), recs.priority_id)}
+    </form></div>
+    <div class="table-responsive"><table class="table mh-table" aria-label="التوصيات">
+      <thead><tr><th>السيناريو</th><th>التوصية</th><th>أولوية التطوير</th><th>المبررات</th><th>سجلها</th></tr></thead>
+      <tbody id="rc-rows"></tbody></table></div><div id="rc-pager"></div></div>`;
+  bindFilters(body.querySelector("#rc-filters"), recs, loadRecs);
+  await loadRecs();
+}
+
+async function loadRecs() {
+  const rows = document.getElementById("rc-rows");
+  if (!rows) return;
+  const data = await api("/improvements/recommendations", { query: Object.fromEntries(Object.entries(recs).filter(([, v]) => v !== "")) });
+  if (!rows.isConnected) return;
+  const dist = Object.entries(data.distribution);
+  document.getElementById("rc-dist").innerHTML = dist.length
+    ? dist.sort((a, b) => b[1] - a[1]).map(([k, n]) => `<span class="mh-badge role">${esc(RECOMMENDATION[k])}: ${fmtNumber(n)}</span>`).join("")
+    : '<span class="text-muted small">لم تسجل توصيات بعد.</span>';
+  rows.innerHTML = data.items.length ? data.items.map((r) => `<tr><td>${scenCell(r)}</td><td>${esc(r.label)}${r.merge_with ? `<div class="small text-muted">مع: ${esc(r.merge_with)}</div>` : ""}</td>
+    <td>${priorityBadge(r.priority, r.priority_code)}</td><td class="small">${esc(r.justification)}</td>
+    <td class="small">${esc(r.created_by_name || "—")}<div class="text-muted">${fmtDate(r.created_at)}</div></td></tr>`).join("")
+    : `<tr><td colspan="5">${emptyState("لا توجد توصيات مطابقة.", "flag")}</td></tr>`;
+  icons(rows);
+  drawPager("rc-pager", data, recs, loadRecs);
+}

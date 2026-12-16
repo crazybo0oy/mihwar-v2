@@ -128,9 +128,9 @@ def test_08_notification_for_new_user(new_page):
 def test_09_placeholder_modules_are_explicit(new_page):
     page = new_page()
     login_ok(page, "admin", ADMIN_PW)
-    page.goto("/index.html#/evaluation")
+    page.goto("/index.html#/kpis")
     expect(page.locator(".mh-placeholder h2")).to_have_text("هذه الوحدة قيد التطوير")
-    expect(page.locator(".mh-placeholder")).to_contain_text("المرحلة الرابعة")
+    expect(page.locator(".mh-placeholder")).to_contain_text("المرحلة الخامسة")
 
 
 def test_10_role_permissions_editor_and_audit_log(new_page):

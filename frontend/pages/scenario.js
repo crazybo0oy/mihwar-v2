@@ -1,4 +1,4 @@
-// Scenario card: ten tabs, each saved independently with optimistic locking and unsaved-change warnings.
+// Scenario card: eleven tabs, each saved independently with optimistic locking and unsaved-change warnings.
 import { api, upload, validationMessage } from "../assets/js/api.js";
 import {
   clearErrors, collect, collectList, groupsHtml, linkParent, listHtml, listRow, showErrors,
@@ -11,6 +11,8 @@ import {
   IMPACT, IMPACT_AREA, IMPACT_KIND, REF_CATEGORIES, TABS, USAGE_RECORD,
 } from "./scenario-fields.js";
 import { fetchOptions, statusBadge } from "./scenarios.js";
+import { renderEvaluation } from "./scenario-evaluation.js";
+import { renderImprovements } from "./scenario-improvements.js";
 import { ASSIGN_STATUS, PRIORITY, SECTION_LABELS, WF_ACTIONS, assignmentModal, badge, dueText, progressBar } from "./workflow-common.js";
 
 let S = null; // page state
@@ -28,7 +30,7 @@ export async function render(el, { ctx, params }) {
     fetchOptions(REF_CATEGORIES),
     api("/departments"),
   ]);
-  S = { el, ctx, id, card, dirty: new Set(), tab: params.get("tab") || "basic", attachmentsLoaded: false };
+  S = { el, ctx, id, card, dirty: new Set(), tab: params.get("tab") || "basic", attachmentsLoaded: false, lazyLoaded: new Set() };
   S.lookups = () => ({ options, departments, refs: S.card.refs, deptLabels: S.card.departments });
 
   el.innerHTML = `
@@ -136,6 +138,19 @@ function showTab(id) {
   S.el.querySelectorAll(".mh-pane").forEach((p) => p.classList.toggle("mh-hidden", p.id !== `pane-${id}`));
   history.replaceState(null, "", `#/scenario?id=${S.id}&tab=${id}`);
   if (id === "attachments" && !S.attachmentsLoaded) loadAttachments();
+  if (TABS.find((t) => t.id === id)?.lazy && !S.lazyLoaded.has(id)) loadLazy(id);
+}
+
+// Tabs 8 and 9 load their own data when first shown.
+function loadLazy(id) {
+  S.lazyLoaded.add(id);
+  const pane = S.el.querySelector(`#pane-${id}`);
+  const fail = (err) => { if (pane.isConnected) { pane.innerHTML = emptyState(err.message || "تعذر التحميل.", "triangle-alert"); icons(pane); } };
+  if (id === "evaluation") {
+    renderEvaluation(pane, { scenarioId: S.id, setDirty: (on) => setDirty("evaluation", on) }).catch(fail);
+  } else if (id === "improvements") {
+    renderImprovements(pane, { scenarioId: S.id, canViewDocuments: !!S.card.permissions.view_documents }).catch(fail);
+  }
 }
 
 function setDirty(tab, on) {
@@ -149,11 +164,10 @@ function setDirty(tab, on) {
 function renderPane(id) {
   const tab = TABS.find((t) => t.id === id);
   const pane = S.el.querySelector(`#pane-${id}`);
-  if (tab.phase) {
-    pane.innerHTML = `<div class="mh-placeholder py-4"><div class="mh-ph-icon"><i data-lucide="${tab.icon}"></i></div>
-      <h2 class="h5">${esc(tab.label)}</h2>
-      <p class="text-muted mb-0">يتاح هذا التبويب في المرحلة الرابعة من التطوير (التقييم والتحسين). لا تعرض بيانات افتراضية هنا.</p></div>`;
-    icons(pane);
+  if (tab.lazy) {
+    pane.innerHTML = '<div class="mh-loading">جار التحميل...</div>';
+    S.lazyLoaded.delete(id);
+    if (S.tab === id) loadLazy(id);
     return;
   }
   if (id === "review") { renderReview(); return; }

@@ -192,8 +192,9 @@ def test_due_and_overdue_notifications(admin, make_user, scen, db):
     late = assign(admin, scen["id"], emp.user, ["usage"], due_date=(today - dt.timedelta(days=3)).isoformat()).json()
     assert late["overdue"] and late["days_left"] == -3
     res = workflow.run_due_notifications(db, force=True)
-    assert res == {"due_soon": 1, "overdue": 1}
-    assert workflow.run_due_notifications(db, force=True) == {"due_soon": 0, "overdue": 0}  # once only
+    assert res["due_soon"] == 1 and res["overdue"] == 1
+    again = workflow.run_due_notifications(db, force=True)  # once only
+    assert again["due_soon"] == 0 and again["overdue"] == 0
     types = [n["type_code"] for n in emp.get("/api/notifications").json()["items"]]
     assert "assignment_due_soon" in types and "assignment_overdue" in types
     assert emp.get("/api/assignments/mine", params={"view": "overdue"}).json()["total"] == 1

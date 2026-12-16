@@ -504,5 +504,7 @@ def run_due_notifications(db: Session, force: bool = False) -> dict:
                    entity_type="assignment", entity_id=a.id)
         db.execute(update(Assignment).where(Assignment.id == a.id).values(overdue_sent_at=now)
                    .execution_options(synchronize_session=False))
+    from app.services.evaluations import run_review_notifications
+    reviews = run_review_notifications(db)
     db.commit()
-    return {"due_soon": len(soon), "overdue": len(late)}
+    return {"due_soon": len(soon), "overdue": len(late), **reviews}

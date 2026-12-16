@@ -4,6 +4,7 @@ Content is invented and non-sensitive (generic safety / service / training topic
 use their own reference prefix (DEMO-SC-...) so they never consume real reference numbers.
 """
 import random
+import uuid
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -252,3 +253,118 @@ def remove_demo_assignments(db: Session) -> int:
     for a in rows:
         a.archived_at = now
     return len(rows)
+
+
+# ------------------------------------------------------------------ phase 4 demo: evaluations and improvements
+DEMO_GAPS = [
+    ("data", "medium", "بطاقة السيناريو تفتقد وثائق التشغيل والصيانة", "لم توثق الوثائق عند التسليم",
+     "صعوبة التشغيل عند غياب المطور", "إعداد دليل تشغيل ودليل صيانة مختصرين", "فريق الدعم الفني"),
+    ("instructional", "high", "الأهداف التدريبية غير قابلة للقياس", "غياب تحليل احتياجات موثق",
+     "تعذر قياس نتائج التدريب", "إعادة صياغة الأهداف وفق معايير قابلة للقياس", "فريق التصميم التعليمي"),
+    ("assessment", "high", "لا يوجد اختبار قبلي وبعدي", "لم تصمم أداة تقييم مع السيناريو",
+     "لا تتوفر بيانات عن أثر التدريب", "تصميم اختبار قبلي وبعدي قصير مرتبط بالأهداف", "فريق التقييم"),
+    ("technical", "critical", "الاعتماد على ترخيص منتهي لمحرك التطوير", "عدم تجديد الترخيص",
+     "توقف التحديثات والتعديلات", "تجديد الترخيص أو ترحيل المشروع إلى إصدار مدعوم", "فريق التطوير"),
+    ("operational", "low", "لا يوجد جدول تشغيل معتمد", "التشغيل حسب الطلب",
+     "انخفاض معدل الاستخدام", "إعداد جدول تشغيل شهري بالتنسيق مع الدورات", "منسق التدريب"),
+]
+DEMO_RECS = ["continue", "update_content", "improve_design", "improve_technical", "further_study", "continue",
+             "redevelop", "improve_design", "retire", "continue", "update_content", "improve_technical"]
+
+
+def seed_demo_evaluations(db: Session, users: dict) -> dict:
+    """Demo evaluations (approved and draft), gaps, opportunities and recommendations for demo scenarios."""
+    from app.models.evaluation import (
+        EvaluationScore, ImprovementOpportunity, ScenarioEvaluation, ScenarioGap, ScenarioRecommendation,
+    )
+    from app.services import evaluations as ev_svc
+    from app.services.workflow import today_local
+
+    if db.scalar(select(ScenarioEvaluation.id).where(ScenarioEvaluation.is_demo.is_(True)).limit(1)):
+        for model in (ScenarioEvaluation, ScenarioGap, ImprovementOpportunity, ScenarioRecommendation):
+            for r in db.scalars(select(model).where(model.is_demo.is_(True), model.archived_by.is_(None))):
+                r.archived_at = None
+        return {"evaluations": 0, "gaps": 0, "opportunities": 0, "recommendations": 0}
+    head = users["demo.head"]
+    rng = random.Random(4)
+    today = today_local()
+    set_no = ev_svc.current_set_no(db)
+    crits = ev_svc.criteria_of_set(db, set_no)
+    gap_types = {r.code: r for r in db.scalars(select(ReferenceData).where(ReferenceData.category == "gap_type"))}
+    prios = {r.code: r for r in db.scalars(select(ReferenceData).where(ReferenceData.category == "priority"))}
+    scenarios = list(db.scalars(select(Scenario).where(Scenario.is_demo.is_(True), Scenario.archived_at.is_(None))
+                                .order_by(Scenario.reference_no)))
+    n = {"evaluations": 0, "gaps": 0, "opportunities": 0, "recommendations": 0}
+    now = utcnow()
+    for i, s in enumerate(scenarios[:15]):
+        status = "draft" if i % 5 == 4 else "approved"
+        e = ScenarioEvaluation(evaluation_no=ev_svc.next_evaluation_no(db, demo=True), scenario_id=s.id,
+                               set_no=set_no, status=status, created_by=head.id, updated_by=head.id, is_demo=True,
+                               summary="تقييم تجريبي للوضع الراهن" if status == "approved" else None)
+        db.add(e)
+        db.flush()
+        rows = []
+        for j, c in enumerate(crits):
+            roll = rng.random()
+            if status == "draft" and j >= 4:
+                state, score = "not_evaluated", None
+            elif roll < 0.08:
+                state, score = "not_applicable", None
+            elif roll < 0.15 and i % 3 == 0:
+                state, score = "not_evaluated", None
+            else:
+                state, score = "scored", max(1, min(5, round(rng.gauss(3.2 + (i % 4) * 0.3, 1))))
+            rows.append((state, score, c["weight"]))
+            db.add(EvaluationScore(evaluation_id=e.id, criterion_version_id=uuid.UUID(c["version_id"]), state=state, score=score,
+                                   justification=f"مبرر تجريبي: {ev_svc.LEVELS[score]}" if score else None,
+                                   evidence="مراجعة بطاقة السيناريو والوثائق المرفقة (تجريبي)" if score else None,
+                                   evaluated_by=head.id if state != "not_evaluated" else None,
+                                   evaluated_at=now if state != "not_evaluated" else None))
+        if status == "approved":
+            res = ev_svc.compute(rows)
+            e.result_score, e.result_pct, e.coverage_pct = Decimal(str(res["result_score"])), res["result_pct"], \
+                res["coverage_pct"]
+            e.approved_by, e.approved_at, e.is_current = head.id, now - timedelta(days=200 - i * 10), True
+            e.next_review_date = today + timedelta(days=[-10, 7, 60, 120, 200][i % 5] + i)
+        n["evaluations"] += 1
+        if i >= 12:
+            continue
+        for k in range(1 + i % 3):
+            code, sev, desc, cause, impact, opp, resp = DEMO_GAPS[(i + k) % len(DEMO_GAPS)]
+            g = ScenarioGap(scenario_id=s.id, gap_type_id=gap_types[code].id, description=desc, cause=cause,
+                            impact=impact, severity=sev, created_by=head.id, updated_by=head.id, is_demo=True)
+            db.add(g)
+            db.flush()
+            n["gaps"] += 1
+            st = ["proposed", "approved", "in_progress", "completed", "deferred"][(i + k) % 5]
+            pr = {"critical": "urgent", "high": "high", "medium": "medium", "low": "low"}[sev]
+            db.add(ImprovementOpportunity(
+                scenario_id=s.id, gap_id=g.id, opportunity=opp, proposed_action="خطة عمل تجريبية من ثلاث خطوات",
+                priority_id=prios[pr].id, responsible=resp, target_date=today + timedelta(days=(i * 7 + k * 11) % 90 - 20),
+                estimated_cost=Decimal(str(2000 + 1500 * ((i + k) % 4))) if (i + k) % 2 == 0 else None,
+                resources="فريق داخلي" if k % 2 == 0 else "دعم من الجهة المطورة", status=st,
+                outcome="نتيجة تنفيذ تجريبية موثقة" if st == "completed" else None,
+                completed_on=today - timedelta(days=5) if st == "completed" else None,
+                urgent_sent_at=now, created_by=head.id, updated_by=head.id, is_demo=True))
+            n["opportunities"] += 1
+        rec = DEMO_RECS[i % len(DEMO_RECS)]
+        db.add(ScenarioRecommendation(
+            scenario_id=s.id, recommendation=rec, priority_id=prios[["low", "medium", "high", "urgent"][i % 4]].id,
+            justification="توصية تجريبية مبنية على نتيجة التقييم والفجوات المسجلة", created_by=head.id,
+            updated_by=head.id, is_demo=True))
+        n["recommendations"] += 1
+    db.flush()
+    return n
+
+
+def remove_demo_evaluations(db: Session) -> dict:
+    from app.models.evaluation import ImprovementOpportunity, ScenarioEvaluation, ScenarioGap, ScenarioRecommendation
+    now = utcnow()
+    out = {}
+    for key, model in (("evaluations", ScenarioEvaluation), ("gaps", ScenarioGap),
+                       ("opportunities", ImprovementOpportunity), ("recommendations", ScenarioRecommendation)):
+        rows = list(db.scalars(select(model).where(model.is_demo.is_(True), model.archived_at.is_(None))))
+        for r in rows:
+            r.archived_at = now
+        out[key] = len(rows)
+    return out

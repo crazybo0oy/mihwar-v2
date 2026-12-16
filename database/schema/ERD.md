@@ -88,6 +88,64 @@ erDiagram
         TIMESTAMP_WITH_TIME_ZONE archived_at
         INTEGER version
     }
+    evaluation_criteria {
+        VARCHAR code
+        BOOLEAN is_active
+        BOOLEAN is_system
+        UUID id PK
+        TIMESTAMP_WITH_TIME_ZONE created_at
+        TIMESTAMP_WITH_TIME_ZONE updated_at
+        TIMESTAMP_WITH_TIME_ZONE archived_at
+        INTEGER version
+    }
+    evaluation_criteria_sets {
+        INTEGER set_no PK
+        TEXT note
+        TIMESTAMP_WITH_TIME_ZONE created_at
+    }
+    evaluation_criteria_versions {
+        UUID criterion_id FK
+        INTEGER set_no FK
+        VARCHAR name_ar
+        TEXT description
+        INTEGER weight
+        INTEGER sort_order
+        UUID id PK
+    }
+    evaluation_scores {
+        UUID evaluation_id FK
+        UUID criterion_version_id FK
+        VARCHAR state
+        SMALLINT score
+        TEXT justification
+        TEXT evidence
+        UUID evaluated_by FK
+        TIMESTAMP_WITH_TIME_ZONE evaluated_at
+        UUID id PK
+    }
+    improvement_opportunities {
+        UUID scenario_id FK
+        UUID gap_id FK
+        TEXT opportunity
+        TEXT proposed_action
+        UUID priority_id FK
+        VARCHAR responsible
+        DATE target_date
+        NUMERIC estimated_cost
+        TEXT resources
+        VARCHAR status
+        TEXT outcome
+        TEXT evidence
+        UUID attachment_id FK
+        DATE completed_on
+        TIMESTAMP_WITH_TIME_ZONE urgent_sent_at
+        BOOLEAN is_demo
+        UUID id PK
+        TIMESTAMP_WITH_TIME_ZONE created_at
+        TIMESTAMP_WITH_TIME_ZONE updated_at
+        TIMESTAMP_WITH_TIME_ZONE archived_at
+        INTEGER version
+    }
     login_attempts {
         VARCHAR username
         VARCHAR ip_address
@@ -239,6 +297,28 @@ erDiagram
         TIMESTAMP_WITH_TIME_ZONE created_at
         UUID id PK
     }
+    scenario_evaluations {
+        VARCHAR evaluation_no
+        UUID scenario_id FK
+        INTEGER set_no FK
+        VARCHAR status
+        TEXT summary
+        NUMERIC result_score
+        INTEGER result_pct
+        INTEGER coverage_pct
+        UUID approved_by FK
+        TIMESTAMP_WITH_TIME_ZONE approved_at
+        BOOLEAN is_current
+        DATE next_review_date
+        TIMESTAMP_WITH_TIME_ZONE review_soon_sent_at
+        TIMESTAMP_WITH_TIME_ZONE review_over_sent_at
+        BOOLEAN is_demo
+        UUID id PK
+        TIMESTAMP_WITH_TIME_ZONE created_at
+        TIMESTAMP_WITH_TIME_ZONE updated_at
+        TIMESTAMP_WITH_TIME_ZONE archived_at
+        INTEGER version
+    }
     scenario_field_flags {
         UUID scenario_id FK
         VARCHAR section_code
@@ -248,6 +328,21 @@ erDiagram
         UUID set_by FK
         TIMESTAMP_WITH_TIME_ZONE set_at
         UUID id PK
+    }
+    scenario_gaps {
+        UUID scenario_id FK
+        UUID gap_type_id FK
+        UUID criterion_id FK
+        TEXT description
+        TEXT cause
+        TEXT impact
+        VARCHAR severity
+        BOOLEAN is_demo
+        UUID id PK
+        TIMESTAMP_WITH_TIME_ZONE created_at
+        TIMESTAMP_WITH_TIME_ZONE updated_at
+        TIMESTAMP_WITH_TIME_ZONE archived_at
+        INTEGER version
     }
     scenario_impact_records {
         UUID scenario_id FK
@@ -275,6 +370,19 @@ erDiagram
         INTEGER sort_order
         TIMESTAMP_WITH_TIME_ZONE created_at
         UUID id PK
+    }
+    scenario_recommendations {
+        UUID scenario_id FK
+        VARCHAR recommendation
+        UUID priority_id FK
+        UUID merge_with_id FK
+        TEXT justification
+        BOOLEAN is_demo
+        UUID id PK
+        TIMESTAMP_WITH_TIME_ZONE created_at
+        TIMESTAMP_WITH_TIME_ZONE updated_at
+        TIMESTAMP_WITH_TIME_ZONE archived_at
+        INTEGER version
     }
     scenario_scenes {
         UUID scenario_id FK
@@ -519,6 +627,15 @@ erDiagram
     reference_data ||--o{ attachments : "document_type_id"
     users ||--o{ audit_logs : "user_id"
     departments ||--o{ departments : "parent_id"
+    evaluation_criteria ||--o{ evaluation_criteria_versions : "criterion_id"
+    evaluation_criteria_sets ||--o{ evaluation_criteria_versions : "set_no"
+    scenario_evaluations ||--o{ evaluation_scores : "evaluation_id"
+    evaluation_criteria_versions ||--o{ evaluation_scores : "criterion_version_id"
+    users ||--o{ evaluation_scores : "evaluated_by"
+    scenarios ||--o{ improvement_opportunities : "scenario_id"
+    scenario_gaps ||--o{ improvement_opportunities : "gap_id"
+    reference_data ||--o{ improvement_opportunities : "priority_id"
+    attachments ||--o{ improvement_opportunities : "attachment_id"
     users ||--o{ notifications : "user_id"
     reference_data ||--o{ reference_data : "parent_id"
     scenarios ||--o{ review_comments : "scenario_id"
@@ -537,10 +654,19 @@ erDiagram
     scenarios ||--o{ scenario_design_details : "scenario_id"
     scenarios ||--o{ scenario_devices : "scenario_id"
     reference_data ||--o{ scenario_devices : "device_id"
+    scenarios ||--o{ scenario_evaluations : "scenario_id"
+    evaluation_criteria_sets ||--o{ scenario_evaluations : "set_no"
+    users ||--o{ scenario_evaluations : "approved_by"
     scenarios ||--o{ scenario_field_flags : "scenario_id"
     users ||--o{ scenario_field_flags : "set_by"
+    scenarios ||--o{ scenario_gaps : "scenario_id"
+    reference_data ||--o{ scenario_gaps : "gap_type_id"
+    evaluation_criteria ||--o{ scenario_gaps : "criterion_id"
     scenarios ||--o{ scenario_impact_records : "scenario_id"
     scenarios ||--o{ scenario_objectives : "scenario_id"
+    scenarios ||--o{ scenario_recommendations : "scenario_id"
+    reference_data ||--o{ scenario_recommendations : "priority_id"
+    scenarios ||--o{ scenario_recommendations : "merge_with_id"
     scenarios ||--o{ scenario_scenes : "scenario_id"
     scenarios ||--o{ scenario_skills : "scenario_id"
     reference_data ||--o{ scenario_skills : "skill_id"

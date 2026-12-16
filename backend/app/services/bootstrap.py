@@ -109,6 +109,8 @@ def bootstrap(db: Session) -> str | None:
     sync_rbac(db)
     sync_settings(db)
     sync_reference_data(db)
+    from app.services.evaluations import sync_criteria
+    sync_criteria(db)
     admin = ensure_initial_admin(db)
     db.commit()
     return admin

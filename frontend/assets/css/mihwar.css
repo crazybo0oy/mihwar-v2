@@ -317,3 +317,15 @@ button.mh-stat { cursor: pointer; }
 button.mh-stat.is-active { box-shadow: 0 0 0 2px var(--mh-gold); }
 .mh-missing-group { border-bottom: 1px solid var(--mh-border); padding: .35rem 0; }
 .mh-missing-group summary { cursor: pointer; font-weight: 600; color: var(--mh-blue); font-size: .9rem; }
+
+/* ---------- phase 4: evaluation and improvements ---------- */
+.mh-eval-head { display: flex; flex-wrap: wrap; gap: 1.25rem 2rem; align-items: flex-end; }
+.mh-eval-result { display: inline-flex; align-items: baseline; gap: .4rem; flex-wrap: wrap; }
+.mh-eval-score { font-size: 1.7rem; font-weight: 700; color: var(--mh-navy); line-height: 1; }
+.mh-eval-result.is-compact .mh-eval-score { font-size: 1.05rem; }
+.mh-eval-table td { vertical-align: top; }
+.mh-eval-table textarea { min-width: 180px; }
+.mh-col-crit { min-width: 220px; }
+.mh-col-rate { min-width: 150px; }
+.mh-col-weight { width: 110px; }
+.mh-row-no { color: var(--mh-muted); width: 2.5rem; }
