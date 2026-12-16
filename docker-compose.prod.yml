@@ -1,0 +1,57 @@
+# MIHWAR – production overrides for a Linux VPS (HTTPS on 443, HTTP 80 only redirects).
+# Usage: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# Before first start: see docs/DEPLOYMENT_GUIDE.md (domain, certificate, .env with production values).
+# Only demo data or data authorised for hosting outside the institution may be placed on an external server.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  db:
+    logging: *logging
+
+  backend:
+    environment:
+      MIHWAR_ENVIRONMENT: production
+      MIHWAR_COOKIE_SECURE: "true"
+    logging: *logging
+
+  web:
+    ports: !override
+      - "80:8080"
+      - "443:8443"
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+      - ./deployment/nginx/production.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deployment/nginx/mihwar-locations.conf:/etc/nginx/mihwar/mihwar-locations.conf:ro
+      - ./deployment/nginx/security-headers.conf:/etc/nginx/mihwar/security-headers.conf:ro
+      - ${MIHWAR_CERT_DIR:-./deployment/certs}:/etc/nginx/certs:ro
+      - ${MIHWAR_ACME_DIR:-./deployment/acme}:/var/www/acme:ro
+    environment:
+      MIHWAR_DOMAIN: ${MIHWAR_DOMAIN:?MIHWAR_DOMAIN must be set in .env}
+    logging: *logging
+
+  # Automatic daily database + files backup inside the stack (no host cron needed).
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-mihwar}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-mihwar}
+      BACKUP_HOUR_UTC: ${MIHWAR_BACKUP_HOUR_UTC:-22}
+      BACKUP_KEEP: ${MIHWAR_BACKUP_KEEP:-14}
+    volumes:
+      - ./deployment/linux/backup-loop.sh:/backup-loop.sh:ro
+      - ${MIHWAR_STORAGE_PATH:-./storage}:/storage:ro
+      - ${MIHWAR_BACKUP_PATH:-./backups}:/backups
+    entrypoint: ["sh", "/backup-loop.sh"]
+    networks: [internal]
+    logging: *logging

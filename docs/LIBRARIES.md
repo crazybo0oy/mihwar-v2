@@ -39,3 +39,11 @@
 | PostgreSQL | 16 (صورة `postgres:16-alpine`) | PostgreSQL License |
 | Nginx | 1.28 (صورة `nginx:1.28-alpine`) | BSD-2-Clause |
 | Python | 3.12 (صورة `python:3.12-slim`) | PSF License |
+
+## أدوات النشر الخارجي (على الخادم فقط، لا تضمن في المشروع)
+| الأداة | الترخيص | الاستخدام |
+|---|---|---|
+| Docker Engine + Compose | Apache-2.0 | تشغيل الحاويات |
+| Certbot (Let's Encrypt) | Apache-2.0 | إصدار شهادة HTTPS وتجديدها (يثبت عند النشر بعد الموافقة) |
+
+خدمة النسخ الاحتياطي اليومية تستخدم صورة `postgres:16-alpine` نفسها (أدوات `pg_dump` و`pg_restore`)، فلا مكتبات إضافية.

@@ -1,8 +1,5 @@
 // Main menu (section 5 of the requirements). `perms`: user needs ANY of them to see the item.
-// `phase`: development phase that delivers the module; items with phase > CURRENT_PHASE open
-// an explicit "under development" page instead of fake screens.
-
-export const CURRENT_PHASE = 5;
+// `phase`: development phase that delivered the module (all 14 modules are delivered in 1.0.0).
 
 export const MENU = [
   { id: "dashboard", label: "لوحة المعلومات", icon: "layout-dashboard", perms: ["dashboard.view"], phase: 1 },
@@ -27,24 +24,3 @@ MENU.forEach((m) => { m.defaultLabel = m.label; });
 export function applyMenuLabels(labels) {
   MENU.forEach((m) => { m.label = (labels && labels[m.id]) || m.defaultLabel; });
 }
-
-export const PHASE_NAMES = {
-  2: "المرحلة الثانية: سجل السيناريوهات",
-  3: "المرحلة الثالثة: التكليفات والمراجعة",
-  4: "المرحلة الرابعة: التقييم والتحسين",
-  5: "المرحلة الخامسة: المؤشرات والتقارير",
-};
-
-export const MODULE_SCOPE = {
-  scenarios: "سجل مركزي لجميع السيناريوهات مع رقم مرجعي فريد، وبحث وتصفية وترتيب وأرشفة، وبطاقة من عشرة تبويبات.",
-  "scenario-new": "إنشاء بطاقة سيناريو جديدة وحفظ كل تبويب بصورة مستقلة كمسودة.",
-  assignments: "توزيع مهام جمع البيانات على الموظفين مع تخصيص أقسام البطاقة لكل موظف، وصفحة مهامي.",
-  review: "إرسال البيانات للمراجعة وإعادتها للتعديل واعتمادها، مع سجل كامل لكل خطوة.",
-  evaluation: "تقييم الوضع الراهن وفق عشرة محاور بمقياس خماسي وأوزان قابلة للتعديل مع حفظ الإصدارات.",
-  improvements: "تسجيل الفجوات وفرص التحسين والأولويات والتوصيات النهائية لكل سيناريو.",
-  kpis: "تعريف مؤشرات الأداء واحتسابها آليا مع عرض البسط والمقام وفترة القياس.",
-  reports: "التقارير الثلاثة والعشرون مع التصفية والتصدير إلى Excel وCSV والطباعة بصيغة PDF.",
-  documents: "إرفاق الوثائق وتصنيفها في مساحة محمية مع التحقق من الأنواع والأحجام والصلاحيات.",
-  reference: "إدارة القوائم المرجعية (القطاعات، الإدارات، التصنيفات، التقنيات، المحركات، وغيرها) دون تعديل الشفرة.",
-  settings: "تخصيص الهوية والألوان والخطوط وبطاقات اللوحة، ووضع العرض التجريبي المعزول، والنسخ الاحتياطي.",
-};

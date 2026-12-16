@@ -22,7 +22,7 @@ COPY migrations ./migrations
 COPY app ./app
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh \
-    && mkdir -p /app/storage/uploads /app/storage/reports \
+    && mkdir -p /app/storage/uploads /app/storage/reports /app/storage/branding \
     && chown -R mihwar:mihwar /app/storage
 
 USER mihwar

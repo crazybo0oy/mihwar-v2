@@ -12,6 +12,7 @@ from sqlalchemy.orm.attributes import set_committed_value
 
 from app.core.config import get_settings
 from app.core.errors import AppError, Conflict
+from app.services.counters import lock_counter
 from app.models.base import utcnow
 from app.models.identity import User
 from app.models.organization import Department, ReferenceData
@@ -51,11 +52,7 @@ def next_reference_no(db: Session) -> str:
     year = datetime.now(ZoneInfo(get_settings().display_timezone)).year
     prefix = db.scalar(select(SystemSetting.value).where(SystemSetting.key == "reference_prefix")) or "MIH-SC"
     key = f"scenario:{year}"
-    counter = db.scalar(select(ReferenceCounter).where(ReferenceCounter.counter_key == key).with_for_update())
-    if counter is None:
-        db.add(ReferenceCounter(counter_key=key, last_value=0))
-        db.flush()
-        counter = db.scalar(select(ReferenceCounter).where(ReferenceCounter.counter_key == key).with_for_update())
+    counter = lock_counter(db, key)
     while True:  # skip numbers already taken by imported records that kept their original reference
         counter.last_value += 1
         ref = f"{prefix}-{year}-{counter.last_value:04d}"

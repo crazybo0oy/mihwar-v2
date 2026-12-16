@@ -23,7 +23,7 @@ services:
 
   backend:
     build: ./backend
-    image: mihwar-backend:0.5.0
+    image: mihwar-backend:1.0.0
     restart: unless-stopped
     depends_on:
       db:
@@ -41,6 +41,7 @@ services:
     volumes:
       - ${MIHWAR_STORAGE_PATH:-./storage}/uploads:/app/storage/uploads
       - ${MIHWAR_STORAGE_PATH:-./storage}/reports:/app/storage/reports
+      - ${MIHWAR_STORAGE_PATH:-./storage}/branding:/app/storage/branding
     networks: [internal]
 
   web:

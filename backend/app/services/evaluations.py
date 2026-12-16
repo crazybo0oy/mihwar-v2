@@ -16,6 +16,7 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError, Conflict, Forbidden, NotFound
+from app.services.counters import lock_counter
 from app.models.base import utcnow
 from app.models.evaluation import (
     EvaluationCriteriaSet, EvaluationCriterion, EvaluationCriterionVersion, EvaluationScore, ScenarioEvaluation,
@@ -243,11 +244,7 @@ def review_state(ev: ScenarioEvaluation, today: date) -> str | None:
 def next_evaluation_no(db: Session, demo: bool = False) -> str:
     year = _today().year
     key = f"{'demo_' if demo else ''}evaluation:{year}"
-    c = db.scalar(select(ReferenceCounter).where(ReferenceCounter.counter_key == key).with_for_update())
-    if c is None:
-        db.add(ReferenceCounter(counter_key=key, last_value=0))
-        db.flush()
-        c = db.scalar(select(ReferenceCounter).where(ReferenceCounter.counter_key == key).with_for_update())
+    c = lock_counter(db, key)
     c.last_value += 1
     db.flush()
     return f"{'DEMO-' if demo else ''}EVL-{year}-{c.last_value:04d}"

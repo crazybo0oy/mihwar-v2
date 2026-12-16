@@ -19,8 +19,15 @@ cd backend && pytest
 
 # اختبارات الواجهة: تنشئ بيئة Docker مؤقتة على المنفذ 8090 ثم تحذفها
 playwright install chromium
-database/scripts/run_e2e.sh
+database/scripts/run_e2e.sh test_ui.py test_ui_phase2.py test_ui_phase3.py test_ui_phase4.py test_ui_phase5.py   # تعمل كسلسلة واحدة
+
+# اختبارات التشغيل: نسخ واستعادة وإعادة تشغيل وإعدادات الإنتاج على بيئة Docker مؤقتة (المنفذ 8092)
+database/scripts/run_ops_tests.sh
 ```
+مصفوفة الأمان (`tests/test_security_matrix.py`) تقرأ كل مسارات API من التطبيق نفسه؛ أي مسار جديد يدخل فيها تلقائيا ويجب أن يرفض الطلب دون جلسة ودون CSRF وأن يرفض الكتابة من مستخدم الاطلاع. المسارات العامة مذكورة صراحة في `PUBLIC`.
+
+## الترقيم
+استخدم `services/counters.lock_counter(db, key)` لأي رقم مقروء جديد (مثل `ASG-YYYY-NNNN`)؛ لا تستخدم تسلسلات قاعدة البيانات (قابلية الترحيل إلى Oracle).
 
 ## تغيير قاعدة البيانات
 1. عدل النماذج في `backend/app/models`.
@@ -33,4 +40,4 @@ database/scripts/run_e2e.sh
 
 ## شبكات تفحص TLS
 إن كانت الشبكة المؤسسية تعترض اتصالات HTTPS، مرر شهادة الجهة عند البناء دون تخزينها في الصورة:
-`docker build --secret id=extra_ca,src=corp-ca.pem -t mihwar-backend:0.5.0 backend`
+`docker build --secret id=extra_ca,src=corp-ca.pem -t mihwar-backend:1.0.0 backend`

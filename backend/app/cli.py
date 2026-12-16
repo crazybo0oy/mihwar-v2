@@ -7,6 +7,7 @@ Usage (inside backend/ or the backend container):
   python -m app.cli seed-demo [--password P]     # create flagged demo accounts (random password if omitted)
   python -m app.cli remove-demo                  # archive all demo records, real data untouched
   python -m app.cli notify-due                   # send due-soon / overdue assignment notifications now
+  python -m app.cli load-export FILE.zip         # load a full export into an EMPTY database (migration)
 """
 import argparse
 import getpass
@@ -49,6 +50,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--force", action="store_true", help="Allow in production environment")
     sub.add_parser("remove-demo")
     sub.add_parser("notify-due")
+    p = sub.add_parser("load-export")
+    p.add_argument("file")
     args = parser.parse_args(argv)
 
     db = get_session_factory()()
@@ -91,6 +94,12 @@ def main(argv: list[str] | None = None) -> None:
         elif args.cmd == "notify-due":
             from app.services.workflow import run_due_notifications
             print("Due-date notifications:", run_due_notifications(db, force=True))
+        elif args.cmd == "load-export":
+            from app.services.data_load import load_zip
+            with open(args.file, "rb") as fh:
+                result = load_zip(db, fh.read())
+            print("Loaded:", result)
+            print("Passwords are not exported: set them with reset-password for each user who needs access.")
     finally:
         db.close()
 

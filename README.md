@@ -2,13 +2,14 @@
 
 نظام ويب عربي متعدد المستخدمين لمركز التدريب الافتراضي، لحصر السيناريوهات الافتراضية القائمة وجمع بياناتها الفنية والإدارية والتدريبية وتقييم وضعها الراهن وتحديد فرص تحسينها، تمهيدا لمنظومة محور المؤسسية.
 
-**الإصدار الحالي: 0.5.0 – المرحلة الخامسة (المؤشرات والتقارير).** راجع `PROJECT_STATUS.md` لحالة العمل.
+**الإصدار الحالي: 1.0.0 – اكتملت المراحل الست.** راجع `PROJECT_STATUS.md` لحالة العمل و`docs/USER_GUIDE.md` للبدء.
 
 ## التشغيل السريع على Windows 11
 1. ثبت Docker Desktop وشغله مرة واحدة.
 2. انقر نقرا مزدوجا على `start_mihwar.bat`.
 3. يفتح المتصفح على http://localhost:8080 . استخدم اسم المستخدم `admin` وكلمة المرور المؤقتة الظاهرة في النافذة (ومحفوظة في `initial-admin-password.txt`)، ثم غيرها.
 4. للإيقاف دون فقد البيانات: `stop_mihwar.bat`.
+5. نسخة احتياطية: `backup_mihwar.bat`، واستعادة: `restore_mihwar.bat`.
 
 التفاصيل في [دليل التثبيت](docs/INSTALLATION_GUIDE.md).
 
@@ -21,11 +22,14 @@ MIHWAR/
 ├── backend/            خادم FastAPI (app/api, models, schemas, services, repositories, security, core) + migrations + tests
 ├── frontend/           الواجهة: index.html, login.html, assets/{css,js,vendor,fonts}, pages/, components/
 ├── database/           schema/ (ERD) · scripts/ (توليد الوثائق، اختبارات الواجهة) · seeds/
-├── deployment/         nginx/ · windows/ (سكربتات PowerShell المساعدة)
-├── storage/            uploads/ · reports/ · backups/ (محتواها خارج Git)
+├── deployment/         nginx/ · windows/ (PowerShell) · linux/ (نسخ، استعادة، تحديث) · certs/ · acme/
+├── storage/            uploads/ · reports/ · branding/ (محتواها خارج Git)
+├── backups/            النسخ الاحتياطية (خارج Git)
 ├── docs/               الوثائق
 ├── tests/e2e/          اختبارات Playwright
-├── docker-compose.yml · .env.example · start_mihwar.bat · stop_mihwar.bat
+├── tests/ops/          اختبارات النسخ والاستعادة والنشر
+├── docker-compose.yml · docker-compose.prod.yml · .env.example
+├── start_mihwar.bat · stop_mihwar.bat · backup_mihwar.bat · restore_mihwar.bat
 └── PROJECT_PLAN.md · PROJECT_STATUS.md · AGENTS.md · CHANGELOG.md
 ```
 
@@ -35,8 +39,15 @@ MIHWAR/
 | خطة المشروع ومعايير القبول | [PROJECT_PLAN.md](PROJECT_PLAN.md) |
 | حالة العمل | [PROJECT_STATUS.md](PROJECT_STATUS.md) |
 | تعليمات المطورين | [AGENTS.md](AGENTS.md) · [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) |
+| دليل المستخدم | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) |
+| دليل مدير النظام | [docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md) |
 | التثبيت والتشغيل المحلي | [docs/INSTALLATION_GUIDE.md](docs/INSTALLATION_GUIDE.md) |
-| التصميم الفني والبنية | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| النشر الخارجي (VPS + HTTPS) | [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md) |
+| النسخ الاحتياطي والاستعادة | [docs/BACKUP_RESTORE.md](docs/BACKUP_RESTORE.md) |
+| الترحيل إلى Oracle | [docs/ORACLE_MIGRATION.md](docs/ORACLE_MIGRATION.md) |
+| المتطلبات الوظيفية ومصفوفة التتبع | [docs/FUNCTIONAL_REQUIREMENTS.md](docs/FUNCTIONAL_REQUIREMENTS.md) |
+| طريقة احتساب التقييم | [docs/EVALUATION_METHOD.md](docs/EVALUATION_METHOD.md) |
+| التصميم الفني ومخطط البنية | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | مخطط قاعدة البيانات | [database/schema/ERD.md](database/schema/ERD.md) |
 | قاموس البيانات | [docs/DATA_DICTIONARY.md](docs/DATA_DICTIONARY.md) |
 | واجهات API | [docs/API.md](docs/API.md) |

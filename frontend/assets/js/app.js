@@ -1,6 +1,6 @@
 // MIHWAR application shell: session, menu, router, notifications.
 import { api, setCsrfToken } from "./api.js";
-import { CURRENT_PHASE, MENU, applyMenuLabels } from "./menu.js";
+import { MENU, applyMenuLabels } from "./menu.js";
 import { loadTheme } from "./theme.js";
 import { esc, fmtDateTime, icons, toast } from "./ui.js";
 
@@ -8,7 +8,6 @@ import * as dashboard from "../../pages/dashboard.js";
 import * as users from "../../pages/users.js";
 import * as audit from "../../pages/audit.js";
 import * as profile from "../../pages/profile.js";
-import * as placeholder from "../../pages/placeholder.js";
 import * as scenarios from "../../pages/scenarios.js";
 import * as scenarioNew from "../../pages/scenario-new.js";
 import * as scenario from "../../pages/scenario.js";
@@ -63,7 +62,6 @@ function renderMenu(active) {
   nav.innerHTML = items.map((m) => `
     <li><a href="#/${m.id}" data-id="${m.id}" class="${m.id === active ? "active" : ""}" ${m.id === active ? 'aria-current="page"' : ""} title="${esc(m.label)}">
       <i data-lucide="${m.icon}"></i><span>${esc(m.label)}</span>
-      ${m.phase > CURRENT_PHASE ? `<em class="badge-phase" title="قيد التطوير – المرحلة ${m.phase}">قريبا</em>` : ""}
     </a></li>`).join("");
   icons(nav);
 }
@@ -120,8 +118,7 @@ async function route() {
       <h1 class="h4">لا تتوفر صلاحية الوصول</h1><p class="text-muted">ليست لديك صلاحية للاطلاع على هذه الصفحة.</p></div>`;
     icons(el);
     return;
-  } else if (item.phase > CURRENT_PHASE) page = placeholder;
-  else page = PAGES[id];
+  } else page = PAGES[id];
 
   currentPage = page;
   try {

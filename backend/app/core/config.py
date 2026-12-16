@@ -4,10 +4,11 @@ No secret has a default value: the application refuses to start without them.
 """
 from functools import lru_cache
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-APP_VERSION = "0.5.0"
+APP_VERSION = "1.0.0"
+KNOWN_EXAMPLE_PASSWORDS = {"Temp-Start-2026", "change-me", "Admin-Pass-2026"}
 
 
 class Settings(BaseSettings):
@@ -49,6 +50,24 @@ class Settings(BaseSettings):
         if v not in {"development", "production", "test"}:
             raise ValueError("environment must be development, production or test")
         return v
+
+    @model_validator(mode="after")
+    def _production_safety(self):
+        """In production refuse to start with example secrets, default passwords or insecure cookies."""
+        if self.environment != "production":
+            return self
+        problems = []
+        if self.secret_key.lower().startswith("change-me") or len(set(self.secret_key)) < 10:
+            problems.append("MIHWAR_SECRET_KEY must be a long random value")
+        if "change-me" in self.database_url or "devpass" in self.database_url:
+            problems.append("POSTGRES_PASSWORD must be changed from the example value")
+        if not self.cookie_secure:
+            problems.append("MIHWAR_COOKIE_SECURE must be true (HTTPS) in production")
+        if self.initial_admin_password and self.initial_admin_password in KNOWN_EXAMPLE_PASSWORDS:
+            problems.append("MIHWAR_INITIAL_ADMIN_PASSWORD must not be the example value")
+        if problems:
+            raise ValueError("Unsafe production configuration: " + "; ".join(problems))
+        return self
 
     @property
     def is_production(self) -> bool:

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import AppError, Conflict, Forbidden, NotFound
+from app.services.counters import lock_counter
 from app.models.base import utcnow
 from app.models.identity import Permission, Role, RolePermission, User, UserRole
 from app.models.scenario import ReferenceCounter, Scenario
@@ -58,11 +59,7 @@ def users_with(db: Session, *codes: str) -> list[User]:
 def next_assignment_no(db: Session) -> str:
     year = today_local().year
     key = f"assignment:{year}"
-    c = db.scalar(select(ReferenceCounter).where(ReferenceCounter.counter_key == key).with_for_update())
-    if c is None:
-        db.add(ReferenceCounter(counter_key=key, last_value=0))
-        db.flush()
-        c = db.scalar(select(ReferenceCounter).where(ReferenceCounter.counter_key == key).with_for_update())
+    c = lock_counter(db, key)
     c.last_value += 1
     db.flush()
     return f"ASG-{year}-{c.last_value:04d}"

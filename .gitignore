@@ -21,3 +21,8 @@ Thumbs.db
 # Test artefacts
 test-results/
 playwright-report/
+storage/branding/*
+!storage/branding/.gitkeep
+backups/
+deployment/certs/*.pem
+deployment/acme/.well-known/

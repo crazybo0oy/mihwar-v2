@@ -8,7 +8,7 @@ PW=$(grep '^MIHWAR_INITIAL_ADMIN_PASSWORD=' .env | cut -d= -f2-)
 export MIHWAR_HTTP_PORT=8090
 # Uploads from the UI tests go to a throw-away folder, never to ./storage.
 export MIHWAR_STORAGE_PATH="$(mktemp -d)"
-mkdir -p "$MIHWAR_STORAGE_PATH/uploads" "$MIHWAR_STORAGE_PATH/reports"
+mkdir -p "$MIHWAR_STORAGE_PATH/uploads" "$MIHWAR_STORAGE_PATH/reports" "$MIHWAR_STORAGE_PATH/branding"
 chmod -R 777 "$MIHWAR_STORAGE_PATH"
 docker compose -p mihwar-e2e down -v >/dev/null 2>&1 || true
 docker compose -p mihwar-e2e up -d --no-build
