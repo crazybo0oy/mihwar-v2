@@ -169,6 +169,15 @@ erDiagram
         DATE completed_on
         TIMESTAMP_WITH_TIME_ZONE urgent_sent_at
         BOOLEAN is_demo
+        VARCHAR request_no UK
+        VARCHAR source
+        UUID requesting_entity_id FK
+        VARCHAR change_type
+        VARCHAR change_size
+        UUID recommendation_id FK
+        VARCHAR decision
+        BOOLEAN self_approved
+        VARCHAR closed_version
         UUID id PK
         TIMESTAMP_WITH_TIME_ZONE created_at
         TIMESTAMP_WITH_TIME_ZONE updated_at
@@ -790,4 +799,21 @@ erDiagram
     srs_documents ||--o{ srs_sections : "srs_id"
     srs_documents ||--o{ srs_scenes : "srs_id"
     attachments ||--o{ srs_scenes : "image_att_id"
+    improvement_opportunities ||--o{ change_req_history : "change_req_id"
+    users ||--o{ change_req_history : "user_id"
+    reference_data ||--o{ improvement_opportunities : "requesting_entity_id"
+    scenario_recommendations ||--o{ improvement_opportunities : "recommendation_id"
+    improvement_opportunities ||--o{ scenario_plans : "change_req_id"
+    improvement_opportunities ||--o{ scenario_handovers : "change_req_id"
+    improvement_opportunities ||--o{ scenario_versions : "change_req_id"
+    change_req_history {
+        UUID id PK
+        UUID change_req_id FK
+        VARCHAR from_status
+        VARCHAR to_status
+        VARCHAR action
+        TEXT reason
+        UUID user_id FK
+        TIMESTAMP_WITH_TIME_ZONE occurred_at
+    }
 ```

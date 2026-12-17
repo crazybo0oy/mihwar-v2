@@ -78,9 +78,22 @@ def _need(cu: CurrentUser, perm: str) -> None:
         raise Forbidden("ليست لديك صلاحية لتنفيذ هذا الإجراء.")
 
 
-def _live(db: Session, s: Scenario, stages=DEV_STAGES) -> str:
+def _cr(db: Session, s: Scenario, cr_id):
+    """2.0.0-b4: the change request a development record belongs to (None = initial development)."""
+    if not cr_id:
+        return None
+    from app.services.changes import get_cr
+    return get_cr(db, s, cr_id)
+
+
+def _live(db: Session, s: Scenario, stages=DEV_STAGES, cr=None, kind: str = "plan") -> str:
     if s.archived_at is not None:
         raise Forbidden("لا يمكن تعديل سيناريو مؤرشف. استعده أولا.")
+    if cr is not None:  # change-request records: allowed on in-service AND inventory cards; stage never changes
+        from app.services.changes import ensure_linkable
+        _lock(db, s)
+        ensure_linkable(db, s, cr, kind)
+        return "change"
     if s.origin != "request":
         raise Conflict("سجل التطوير متاح لطلبات التصميم فقط. السيناريو القائم يعرض سجل الإصدارات فقط.",
                        code="not_a_request")
@@ -139,9 +152,10 @@ def _replaced_ids(db: Session, s: Scenario) -> set:
         ScenarioMeeting.replaces_id.is_not(None))))
 
 
-def create_meeting(db: Session, s: Scenario, data, cu: CurrentUser, ip) -> ScenarioMeeting:
+def create_meeting(db: Session, s: Scenario, data, cu: CurrentUser, ip, cr_id=None) -> ScenarioMeeting:
     _meeting_perm(cu, data.meeting_type)
-    stage = _live(db, s, MEETING_STAGES)
+    cr = _cr(db, s, cr_id)
+    stage = _live(db, s, MEETING_STAGES, cr, "meeting:" + data.meeting_type)
     vals = data.model_dump()
     _attachment(db, s, vals["minutes_att_id"])
     if vals["replaces_id"]:
@@ -151,14 +165,17 @@ def create_meeting(db: Session, s: Scenario, data, cu: CurrentUser, ip) -> Scena
                            code="replace_open")
         if orig.meeting_type != vals["meeting_type"]:
             raise _invalid("السجل البديل يجب أن يكون من نوع الاجتماع الأصلي نفسه.")
+        if orig.change_req_id != (cr.id if cr else None):
+            raise _invalid("السجل البديل يجب أن يتبع طلب التعديل نفسه.")
         if orig.id in _replaced_ids(db, s):
             raise Conflict("لهذا الاجتماع سجل بديل مسبقا.", code="already_replaced")
-    m = ScenarioMeeting(scenario_id=s.id, status="open", created_by=cu.id, updated_by=cu.id, **vals)
+    m = ScenarioMeeting(scenario_id=s.id, status="open", created_by=cu.id, updated_by=cu.id,
+                        change_req_id=cr.id if cr else None, **vals)
     db.add(m)
     db.flush()
     audit.record(db, "meeting_create", user=cu.user, ip=ip, entity_type="scenario_meeting", entity_id=m.id,
-                 entity_label=_label(s), changes={k: v for k, v in _snap(m, MEETING_FIELDS + ("replaces_id",)).items()
-                                                  if v is not None})
+                 entity_label=_label(s), changes={k: v for k, v in _snap(m, MEETING_FIELDS + (
+                     "replaces_id", "change_req_id")).items() if v is not None})
     if m.meeting_type == "developers":
         _dev_start(db, s, stage, cu, ip, "اجتماع المطورين")
     elif m.meeting_type == "acceptance_test" and stage in ("approved_for_execution", "in_development"):
@@ -170,7 +187,7 @@ def create_meeting(db: Session, s: Scenario, data, cu: CurrentUser, ip) -> Scena
 def update_meeting(db: Session, s: Scenario, mid, data, cu: CurrentUser, ip) -> None:
     m = _meeting(db, s, mid)
     _meeting_perm(cu, m.meeting_type, data.meeting_type)
-    _live(db, s, MEETING_STAGES)
+    _live(db, s, MEETING_STAGES, _cr(db, s, m.change_req_id), "meeting:" + data.meeting_type)
     if m.status != "open":
         raise Conflict("الاجتماع مغلق ولا يعدل. سجل اجتماعا بديلا يشير إليه للتصحيح.", code="meeting_closed")
     _check_version(m.version, data.version)
@@ -191,7 +208,7 @@ def update_meeting(db: Session, s: Scenario, mid, data, cu: CurrentUser, ip) -> 
 def close_meeting(db: Session, s: Scenario, mid, data, cu: CurrentUser, ip) -> None:
     m = _meeting(db, s, mid)
     _meeting_perm(cu, m.meeting_type)
-    stage = _live(db, s, MEETING_STAGES)
+    stage = _live(db, s, MEETING_STAGES, _cr(db, s, m.change_req_id), "meeting:" + m.meeting_type)
     if m.status != "open":
         raise Conflict("الاجتماع مغلق مسبقا.", code="meeting_closed")
     _check_version(m.version, data.version)
@@ -225,7 +242,7 @@ def close_meeting(db: Session, s: Scenario, mid, data, cu: CurrentUser, ip) -> N
 def archive_meeting(db: Session, s: Scenario, mid, version: int, cu: CurrentUser, ip) -> None:
     m = _meeting(db, s, mid)
     _meeting_perm(cu, m.meeting_type)
-    _live(db, s, MEETING_STAGES)
+    _live(db, s, MEETING_STAGES, _cr(db, s, m.change_req_id), "meeting:" + m.meeting_type)
     if m.status != "open":
         raise Conflict("الاجتماع المغلق لا يحذف. سجل اجتماعا بديلا يشير إليه للتصحيح.", code="meeting_closed")
     _check_version(m.version, version)
@@ -235,12 +252,16 @@ def archive_meeting(db: Session, s: Scenario, mid, version: int, cu: CurrentUser
     db.commit()
 
 
-def accepted_meeting(db: Session, s: Scenario) -> ScenarioMeeting | None:
+def _ctx(col, cr_id):
+    return col == cr_id if cr_id else col.is_(None)
+
+
+def accepted_meeting(db: Session, s: Scenario, cr_id=None) -> ScenarioMeeting | None:
     """Latest closed acceptance-test meeting with an accepting result that no replacement record supersedes."""
     replaced = _replaced_ids(db, s)
     rows = db.scalars(select(ScenarioMeeting).where(
         ScenarioMeeting.scenario_id == s.id, ScenarioMeeting.archived_at.is_(None),
-        ScenarioMeeting.change_req_id.is_(None), ScenarioMeeting.meeting_type == "acceptance_test",
+        _ctx(ScenarioMeeting.change_req_id, cr_id), ScenarioMeeting.meeting_type == "acceptance_test",
         ScenarioMeeting.status == "closed").order_by(ScenarioMeeting.closed_at.desc()))
     for m in rows:
         if m.id not in replaced:
@@ -249,29 +270,33 @@ def accepted_meeting(db: Session, s: Scenario) -> ScenarioMeeting | None:
 
 
 # ------------------------------------------------------------------ plan and phases
-def get_plan(db: Session, s: Scenario) -> ScenarioPlan | None:
-    return db.scalar(select(ScenarioPlan).where(ScenarioPlan.scenario_id == s.id, ScenarioPlan.change_req_id.is_(None),
+def get_plan(db: Session, s: Scenario, cr_id=None) -> ScenarioPlan | None:
+    return db.scalar(select(ScenarioPlan).where(ScenarioPlan.scenario_id == s.id, _ctx(ScenarioPlan.change_req_id, cr_id),
                                                 ScenarioPlan.archived_at.is_(None)))
 
 
-def _ensure_plan(db: Session, s: Scenario, cu: CurrentUser, ip, stage: str) -> ScenarioPlan:
-    p = get_plan(db, s)
+def _ensure_plan(db: Session, s: Scenario, cu: CurrentUser, ip, stage: str, cr=None) -> ScenarioPlan:
+    p = get_plan(db, s, cr.id if cr else None)
     if p is None:
-        p = ScenarioPlan(scenario_id=s.id, created_by=cu.id, updated_by=cu.id)
+        p = ScenarioPlan(scenario_id=s.id, created_by=cu.id, updated_by=cu.id, change_req_id=cr.id if cr else None)
         db.add(p)
         db.flush()
         audit.record(db, "plan_create", user=cu.user, ip=ip, entity_type="scenario_plan", entity_id=p.id,
-                     entity_label=_label(s))
+                     entity_label=_label(s), changes={"change_req_id": str(cr.id)} if cr else None)
         _dev_start(db, s, stage, cu, ip, "حفظ خطة المشروع")
+    if cr is not None:
+        from app.services.changes import start_if_approved
+        start_if_approved(db, s, cr, cu, ip, "بدء تنفيذ خطة التعديل")
     return p
 
 
-def save_plan(db: Session, s: Scenario, data, cu: CurrentUser, ip) -> None:
+def save_plan(db: Session, s: Scenario, data, cu: CurrentUser, ip, cr_id=None) -> None:
     _need(cu, "development.manage")
-    stage = _live(db, s)
-    p = get_plan(db, s)
+    cr = _cr(db, s, cr_id)
+    stage = _live(db, s, DEV_STAGES, cr)
+    p = get_plan(db, s, cr_id)
     _check_version(p.version if p else 0, data.version)
-    p = p or _ensure_plan(db, s, cu, ip, stage)
+    p = p or _ensure_plan(db, s, cu, ip, stage, cr)
     before = _snap(p, ("methodology", "notes"))
     p.methodology, p.notes, p.updated_by = data.methodology, data.notes, cu.id
     db.flush()
@@ -290,6 +315,13 @@ def _phase(db: Session, s: Scenario, pid) -> ScenarioPlanPhase:
     return ph
 
 
+def _phase_live(db: Session, s: Scenario, pid, stages=DEV_STAGES, kind="plan") -> ScenarioPlanPhase:
+    ph = _phase(db, s, pid)
+    plan = db.get(ScenarioPlan, ph.plan_id)
+    _live(db, s, stages, _cr(db, s, plan.change_req_id), kind)
+    return ph
+
+
 def _phase_values(db: Session, s: Scenario, data) -> dict:
     vals = data.model_dump(exclude={"version", "sort_order"})
     for a, b in (("planned_start", "planned_end"), ("actual_start", "actual_end")):
@@ -303,11 +335,12 @@ def _phase_values(db: Session, s: Scenario, data) -> dict:
     return vals
 
 
-def add_phase(db: Session, s: Scenario, data, cu: CurrentUser, ip) -> ScenarioPlanPhase:
+def add_phase(db: Session, s: Scenario, data, cu: CurrentUser, ip, cr_id=None) -> ScenarioPlanPhase:
     _need(cu, "development.manage")
-    stage = _live(db, s)
+    cr = _cr(db, s, cr_id)
+    stage = _live(db, s, DEV_STAGES, cr)
     vals = _phase_values(db, s, data)
-    p = _ensure_plan(db, s, cu, ip, stage)
+    p = _ensure_plan(db, s, cu, ip, stage, cr)
     order = data.sort_order
     if order is None:
         order = (db.scalar(select(func.max(ScenarioPlanPhase.sort_order)).where(
@@ -323,8 +356,7 @@ def add_phase(db: Session, s: Scenario, data, cu: CurrentUser, ip) -> ScenarioPl
 
 def update_phase(db: Session, s: Scenario, pid, data, cu: CurrentUser, ip) -> None:
     _need(cu, "development.manage")
-    _live(db, s)
-    ph = _phase(db, s, pid)
+    ph = _phase_live(db, s, pid)
     _check_version(ph.version, data.version)
     vals = _phase_values(db, s, data)
     if ph.tested_by and vals["responsible_id"] == ph.tested_by and ph.responsible_id != ph.tested_by:
@@ -345,8 +377,7 @@ def update_phase(db: Session, s: Scenario, pid, data, cu: CurrentUser, ip) -> No
 
 def archive_phase(db: Session, s: Scenario, pid, version: int, cu: CurrentUser, ip) -> None:
     _need(cu, "development.manage")
-    _live(db, s)
-    ph = _phase(db, s, pid)
+    ph = _phase_live(db, s, pid)
     _check_version(ph.version, version)
     if ph.test_result:
         raise Conflict("لا تحذف مرحلة سجلت نتيجة اختبارها.", code="phase_tested")
@@ -358,8 +389,7 @@ def archive_phase(db: Session, s: Scenario, pid, version: int, cu: CurrentUser, 
 
 def test_phase(db: Session, s: Scenario, pid, data, cu: CurrentUser, ip) -> None:
     _need(cu, "phases.test")
-    _live(db, s, ("in_development", "acceptance"))
-    ph = _phase(db, s, pid)
+    ph = _phase_live(db, s, pid, ("in_development", "acceptance"), "test")
     if ph.responsible_id and ph.responsible_id == cu.id:
         raise Forbidden("لا يجوز للمسؤول عن تنفيذ المرحلة أن يسجل نتيجة اختبارها.", code="own_phase")
     _check_version(ph.version, data.version)
@@ -473,12 +503,21 @@ def attachment_locked(db: Session, attachment_id) -> bool:
                                             ScenarioPlanPhase.archived_at.is_(None))
     q3 = select(ScenarioHandover.id).where(ScenarioHandover.minutes_att_id == attachment_id,
                                            ScenarioHandover.archived_at.is_(None))
-    return any(db.scalar(q.limit(1)) for q in (q1, q2, q3))
+    from app.models.evaluation import ImprovementOpportunity
+    q4 = select(ImprovementOpportunity.id).where(ImprovementOpportunity.attachment_id == attachment_id,
+                                                 ImprovementOpportunity.status == "completed",
+                                                 ImprovementOpportunity.archived_at.is_(None))
+    return any(db.scalar(q.limit(1)) for q in (q1, q2, q3, q4))
 
 
 def can_upload_for_development(cu: CurrentUser, s: Scenario) -> bool:
-    return s.archived_at is None and s.origin == "request" and cu.has("documents.upload") and \
-        any(cu.has(p) for p in DEV_PERMS) and s.lifecycle_stage in MEETING_STAGES
+    if s.archived_at is not None or not cu.has("documents.upload"):
+        return False
+    if s.origin == "request" and any(cu.has(p) for p in DEV_PERMS) and s.lifecycle_stage in MEETING_STAGES:
+        return True
+    # 2.0.0-b4: change-request evidence (request attachments, minutes, phase tests) on in-service / inventory cards
+    from app.services.changes import allowed_on
+    return allowed_on(s) and any(cu.has(p) for p in DEV_PERMS + ("changes.manage",))
 
 
 # ------------------------------------------------------------------ read model
@@ -496,21 +535,23 @@ def versions(db: Session, s: Scenario) -> list[dict]:
              "handover_id": _plain(v.handover_id)} for v in rows]
 
 
-def payload(db: Session, s: Scenario, cu: CurrentUser) -> dict:
-    mode = tab_mode(s)
+def payload(db: Session, s: Scenario, cu: CurrentUser, cr_id=None) -> dict:
+    cr = _cr(db, s, cr_id)
+    mode = "change" if cr else tab_mode(s)
     out: dict = {"mode": mode, "stage": s.lifecycle_stage, "origin": s.origin, "versions": versions(db, s)}
-    if mode != "full":
+    if mode not in ("full", "change"):
         return out
     live = s.archived_at is None
     stage = s.lifecycle_stage
     meetings = list(db.scalars(select(ScenarioMeeting).where(
-        ScenarioMeeting.scenario_id == s.id, ScenarioMeeting.archived_at.is_(None))
+        ScenarioMeeting.scenario_id == s.id, ScenarioMeeting.archived_at.is_(None),
+        _ctx(ScenarioMeeting.change_req_id, cr_id))
         .order_by(ScenarioMeeting.meeting_date.desc(), ScenarioMeeting.created_at.desc())))
-    plan = get_plan(db, s)
+    plan = get_plan(db, s, cr_id)
     phases = list(db.scalars(select(ScenarioPlanPhase).where(
         ScenarioPlanPhase.plan_id == plan.id, ScenarioPlanPhase.archived_at.is_(None))
         .order_by(ScenarioPlanPhase.sort_order, ScenarioPlanPhase.created_at))) if plan else []
-    h = get_handover(db, s)
+    h = get_handover(db, s) if cr is None else None
     att_ids = {m.minutes_att_id for m in meetings} | {p.attachment_id for p in phases} | \
         ({h.minutes_att_id} if h else set())
     att_ids.discard(None)
@@ -525,7 +566,7 @@ def payload(db: Session, s: Scenario, cu: CurrentUser) -> dict:
     names = _names(db, {m.closed_by for m in meetings} | {m.created_by for m in meetings} |
                    {p.responsible_id for p in phases} | {p.tested_by for p in phases} | ({h.created_by} if h else set()))
     replaced_by = {m.replaces_id: str(m.id) for m in meetings if m.replaces_id}
-    acc = accepted_meeting(db, s)
+    acc = accepted_meeting(db, s, cr_id)
 
     def m_out(m: ScenarioMeeting) -> dict:
         return {"id": str(m.id), "version": m.version, "meeting_type": m.meeting_type,
@@ -550,20 +591,32 @@ def payload(db: Session, s: Scenario, cu: CurrentUser) -> dict:
                 "notes": p.notes, "test_result": p.test_result, "tested_by_name": names.get(p.tested_by),
                 "entity_joined": p.entity_joined, "test_notes": p.test_notes,
                 "attachment_id": _plain(p.attachment_id), "attachment_name": attachments.get(p.attachment_id),
-                "late": late, "can_test": live and stage in ("in_development", "acceptance") and cu.has("phases.test")
-                and p.responsible_id != cu.id}
+                "late": late, "can_test": live and (f["test"] if cr else stage in ("in_development", "acceptance"))
+                and cu.has("phases.test") and p.responsible_id != cu.id}
+
+    from app.services.changes import flags
+    f = flags(cr)
 
     dev_open = live and stage in DEV_STAGES
-    can = {
+    if cr is not None:
+        can = {"manage": live and f["plan"] and cu.has("development.manage"),
+               "meetings": live and f["meetings"] and cu.has("development.manage"),
+               "acceptance": live and f["acceptance"] and cu.has("acceptance.record"),
+               "test": live and f["test"] and cu.has("phases.test"), "handover": False, "override_handover": False,
+               "upload": can_upload_for_development(cu, s), "req_approval": f["req_approval"],
+               "acceptance_meeting": f["acceptance"]}
+    else:
+        can = None
+    can = can or {
         "manage": dev_open and cu.has("development.manage"),
         "meetings": live and stage in MEETING_STAGES and cu.has("development.manage"),
         "acceptance": live and stage in MEETING_STAGES and cu.has("acceptance.record"),
         "test": live and stage in ("in_development", "acceptance") and cu.has("phases.test"),
         "handover": live and stage in ("in_development", "acceptance") and h is None and cu.has("development.manage"),
         "override_handover": cu.has("requests.approve"),
-        "upload": can_upload_for_development(cu, s),
+        "upload": can_upload_for_development(cu, s), "req_approval": True, "acceptance_meeting": True,
     }
-    out.update({
+    out.update({"change_req_id": str(cr.id) if cr else None,
         "can": can,
         "meetings": [m_out(m) for m in meetings],
         "plan": ({"id": str(plan.id), "version": plan.version, "methodology": plan.methodology, "notes": plan.notes}

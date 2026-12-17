@@ -176,6 +176,9 @@ function showTab(id) {
   S.el.querySelectorAll(".mh-pane").forEach((p) => p.classList.toggle("mh-hidden", p.id !== `pane-${id}`));
   history.replaceState(null, "", `#/scenario?id=${S.id}&tab=${id}`);
   if (id === "attachments" && !S.attachmentsLoaded) loadAttachments();
+  // 2.0.0-b4: the development and change-request views share module state (a change request embeds the
+  // development components), so they are rendered again each time they are shown (no unsaved forms there).
+  if (id === "development" || id === "improvements") S.lazyLoaded.delete(id);
   if (TABS.find((t) => t.id === id)?.lazy && !S.lazyLoaded.has(id)) loadLazy(id);
 }
 

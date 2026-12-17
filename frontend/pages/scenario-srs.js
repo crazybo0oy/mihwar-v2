@@ -12,14 +12,15 @@ const SCENE_TEXT = [["description", tr("وصف المشهد")], ["interactions",
   ["feedback", tr("التغذية الراجعة")], ["notes", tr("ملاحظات")]];
 let R = null;
 
-export async function renderSrs(box, { scenarioId }) {
-  R = { box, scenarioId };
+export async function renderSrs(box, { scenarioId, changeId = null }) {
+  R = { box, scenarioId, changeId };
   R.data = await api(url("/srs"));
   if (!box.isConnected) return;
   draw();
 }
 
-const url = (p = "") => `/scenarios/${encodeURIComponent(R.scenarioId)}${p}`;
+// 2.0.0-b4: within a major change request every call carries its id (records linked by change_req_id)
+const url = (p = "") => `/scenarios/${encodeURIComponent(R.scenarioId)}${p}${R.changeId && !p.startsWith("/attachments") && !p.endsWith("/export") ? `?change_req_id=${encodeURIComponent(R.changeId)}` : ""}`;
 
 async function run(btn, call, okMsg) {
   if (btn) setBusy(btn, true);

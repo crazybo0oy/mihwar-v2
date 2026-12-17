@@ -8,7 +8,7 @@ from app.core.config import get_settings
 from app.models.identity import Permission, Role, RolePermission, User, UserRole
 from app.models.organization import ReferenceData
 from app.models.system import SystemSetting
-from app.security.catalog import ADMIN_ROLE, PERMISSIONS, RELEASE_COMPANIONS, ROLES
+from app.security.catalog import ADMIN_ROLE, PERMISSIONS, RELEASE_COMPANIONS, RELEASE_INHERITS, ROLES
 from app.security.passwords import hash_password, password_policy_errors
 from app.services import audit
 from app.services.reference_catalog import SYSTEM_OPTIONS
@@ -71,6 +71,17 @@ def sync_rbac(db: Session) -> None:
             if pid not in current:
                 db.add(RolePermission(role_id=role.id, permission_id=pid))
     db.flush()
+    if upgrade:
+        for new, old in RELEASE_INHERITS.items():
+            if new not in introduced or old not in existing:
+                continue
+            holders = set(db.scalars(select(RolePermission.role_id).where(
+                RolePermission.permission_id == existing[old].id)))
+            have = set(db.scalars(select(RolePermission.role_id).where(
+                RolePermission.permission_id == existing[new].id)))
+            for rid in holders - have:
+                db.add(RolePermission(role_id=rid, permission_id=existing[new].id))
+        db.flush()
 
 
 def sync_settings(db: Session) -> None:

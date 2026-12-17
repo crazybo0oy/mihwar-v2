@@ -12,7 +12,8 @@ from app.models.workflow import (  # noqa: F401
     Approval, Assignment, AssignmentSection, ReviewComment, ScenarioFieldFlag, SectionVerification, WorkflowHistory,
 )
 from app.models.evaluation import (  # noqa: F401
-    EvaluationCriteriaSet, EvaluationCriterion, EvaluationCriterionVersion, EvaluationScore, ImprovementOpportunity,
+    ChangeRequestHistory, EvaluationCriteriaSet, EvaluationCriterion, EvaluationCriterionVersion, EvaluationScore,
+    ImprovementOpportunity,
     ScenarioEvaluation, ScenarioGap, ScenarioRecommendation,
 )
 from app.models.insights import (  # noqa: F401

@@ -62,12 +62,40 @@ def available(s: Scenario) -> bool:
 
 
 def can_upload_storyboard(cu: CurrentUser, s: Scenario) -> bool:
-    return s.archived_at is None and available(s) and cu.has("documents.upload") and cu.has("srs.edit")
+    if s.archived_at is not None or not (cu.has("documents.upload") and cu.has("srs.edit")):
+        return False
+    return available(s) or _major_change_open(s)
 
 
-def _live(db: Session, s: Scenario) -> str:
+def _major_change_open(s: Scenario) -> bool:
+    from sqlalchemy.orm import object_session
+
+    from app.models.evaluation import ImprovementOpportunity as CR
+    db = object_session(s)
+    return db is not None and bool(db.scalar(select(CR.id).where(
+        CR.scenario_id == s.id, CR.archived_at.is_(None), CR.change_size == "major",
+        CR.status.in_(("approved", "in_progress"))).limit(1)))
+
+
+def _cr(db: Session, s: Scenario, cr_id):
+    if not cr_id:
+        return None
+    from app.services.changes import get_cr
+    return get_cr(db, s, cr_id)
+
+
+def _ctx(col, cr_id):
+    return col == cr_id if cr_id else col.is_(None)
+
+
+def _live(db: Session, s: Scenario, cr=None) -> str:
     if s.archived_at is not None:
         raise Forbidden("لا يمكن تعديل سيناريو مؤرشف. استعده أولا.")
+    if cr is not None:  # 2.0.0-b4: SRS of a major change request (in-service or inventory card)
+        from app.services.changes import ensure_linkable
+        _lock(db, s)
+        ensure_linkable(db, s, cr, "srs")
+        return "change"
     if s.origin != "request":
         raise Conflict("وثيقة المتطلبات متاحة لطلبات التصميم في هذه الدفعة.", code="not_a_request")
     stage = _lock(db, s)
@@ -82,9 +110,9 @@ def _check_version(current: int, sent: int) -> None:
 
 
 # ------------------------------------------------------------------ queries
-def _docs(db: Session, s: Scenario) -> list[SrsDocument]:
+def _docs(db: Session, s: Scenario, cr_id=None) -> list[SrsDocument]:
     return list(db.scalars(select(SrsDocument).where(
-        SrsDocument.scenario_id == s.id, SrsDocument.archived_at.is_(None), SrsDocument.change_req_id.is_(None))
+        SrsDocument.scenario_id == s.id, SrsDocument.archived_at.is_(None), _ctx(SrsDocument.change_req_id, cr_id))
         .order_by(SrsDocument.version_no.desc())))
 
 
@@ -96,9 +124,10 @@ def get_doc(db: Session, s: Scenario, sid) -> SrsDocument:
 
 
 def approved_doc(db: Session, s: Scenario) -> SrsDocument | None:
+    """The scenario's current approved SRS (initial development or a later major change request)."""
     return db.scalar(select(SrsDocument).where(
-        SrsDocument.scenario_id == s.id, SrsDocument.archived_at.is_(None), SrsDocument.status == "approved",
-        SrsDocument.change_req_id.is_(None)).order_by(SrsDocument.version_no.desc()).limit(1))
+        SrsDocument.scenario_id == s.id, SrsDocument.archived_at.is_(None), SrsDocument.status == "approved")
+        .order_by(SrsDocument.version_no.desc()).limit(1))
 
 
 def sections_of(db: Session, d: SrsDocument) -> list[SrsSection]:
@@ -165,14 +194,17 @@ def prefill(db: Session, s: Scenario, code: str) -> str | None:
 
 
 # ------------------------------------------------------------------ versions
-def _new_version(db: Session, s: Scenario, cu: CurrentUser, ip, summary: str | None, auto: bool) -> SrsDocument:
-    docs = _docs(db, s)
+def _new_version(db: Session, s: Scenario, cu: CurrentUser, ip, summary: str | None, auto: bool,
+                 cr=None) -> SrsDocument:
+    docs = _docs(db, s, cr.id if cr else None)
     if any(d.status == "draft" for d in docs):
         raise Conflict("توجد مسودة مفتوحة لوثيقة المتطلبات. عدلها بدلا من إنشاء إصدار جديد.", code="draft_exists")
     prev = docs[0] if docs else None
+    if prev is None and cr is not None:  # a change request's first SRS starts from the current approved one
+        prev = approved_doc(db, s)
     no = (db.scalar(select(func.max(SrsDocument.version_no)).where(SrsDocument.scenario_id == s.id)) or 0) + 1
     d = SrsDocument(scenario_id=s.id, version_no=no, status="draft", based_on_id=prev.id if prev else None,
-                    change_summary=summary, last_edit_by=cu.id, created_by=cu.id, updated_by=cu.id)
+                    change_req_id=cr.id if cr else None, change_summary=summary, last_edit_by=cu.id, created_by=cu.id, updated_by=cu.id)
     db.add(d)
     db.flush()
     have: set[str] = set()
@@ -193,15 +225,17 @@ def _new_version(db: Session, s: Scenario, cu: CurrentUser, ip, summary: str | N
     db.flush()
     audit.record(db, "srs_create", user=cu.user, ip=ip, entity_type="srs_document", entity_id=d.id,
                  entity_label=_label(s), changes={"version_no": no, "based_on": prev.version_no if prev else None,
+                                                  **({"change_req": cr.request_no} if cr else {}),
                                                   **({"automatic": True} if auto else {}),
                                                   **({"change_summary": summary} if summary else {})})
     return d
 
 
-def create_version(db: Session, s: Scenario, data, cu: CurrentUser, ip) -> SrsDocument:
+def create_version(db: Session, s: Scenario, data, cu: CurrentUser, ip, cr_id=None) -> SrsDocument:
     _need(cu, "srs.edit")
-    _live(db, s)
-    d = _new_version(db, s, cu, ip, data.change_summary, auto=False)
+    cr = _cr(db, s, cr_id)
+    _live(db, s, cr)
+    d = _new_version(db, s, cu, ip, data.change_summary, auto=False, cr=cr)
     db.commit()
     return d
 
@@ -214,8 +248,8 @@ def _ensure_draft(db: Session, s: Scenario, d: SrsDocument) -> None:
 
 def update_version(db: Session, s: Scenario, sid, data, cu: CurrentUser, ip) -> None:
     _need(cu, "srs.edit")
-    _live(db, s)
     d = get_doc(db, s, sid)
+    _live(db, s, _cr(db, s, d.change_req_id))
     _ensure_draft(db, s, d)
     _check_version(d.version, data.version)
     secs = {x.section_code: x for x in sections_of(db, d)}
@@ -238,7 +272,7 @@ def update_version(db: Session, s: Scenario, sid, data, cu: CurrentUser, ip) -> 
     db.commit()
 
 
-def eligible_meetings(db: Session, s: Scenario) -> list[ScenarioMeeting]:
+def eligible_meetings(db: Session, s: Scenario, cr_id=None) -> list[ScenarioMeeting]:
     """Closed requirements-approval meetings with signed minutes, not replaced, not used by another version."""
     replaced = _replaced_ids(db, s)
     used = set(db.scalars(select(SrsDocument.approval_mtg_id).where(SrsDocument.scenario_id == s.id,
@@ -246,6 +280,7 @@ def eligible_meetings(db: Session, s: Scenario) -> list[ScenarioMeeting]:
     rows = db.scalars(select(ScenarioMeeting).where(
         ScenarioMeeting.scenario_id == s.id, ScenarioMeeting.archived_at.is_(None),
         ScenarioMeeting.meeting_type == "requirements_approval", ScenarioMeeting.status == "closed",
+        _ctx(ScenarioMeeting.change_req_id, cr_id),
         ScenarioMeeting.minutes_att_id.is_not(None)).order_by(ScenarioMeeting.meeting_date.desc()))
     return [m for m in rows if m.id not in replaced and m.id not in used]
 
@@ -259,14 +294,14 @@ def _content_hash(sections: list[SrsSection], scenes: list[SrsScene]) -> str:
 
 def approve(db: Session, s: Scenario, sid, data, cu: CurrentUser, ip) -> None:
     _need(cu, "srs.approve")
-    _live(db, s)
     d = get_doc(db, s, sid)
+    _live(db, s, _cr(db, s, d.change_req_id))
     _ensure_draft(db, s, d)
     _check_version(d.version, data.version)
     m = db.get(ScenarioMeeting, data.meeting_id)
     if m is None or m.scenario_id != s.id or m.archived_at is not None:
         raise _invalid("الاجتماع المختار غير موجود في هذا السيناريو.", "invalid_meeting")
-    if m.id not in {x.id for x in eligible_meetings(db, s)}:
+    if m.id not in {x.id for x in eligible_meetings(db, s, d.change_req_id)}:
         raise Conflict("اعتماد الوثيقة يتطلب اجتماع اعتماد متطلبات مغلقا بمحضر موقع، غير مصحح بسجل بديل، ولم يستخدم لاعتماد إصدار آخر.",  # noqa: E501
                        code="meeting_required")
     secs = sections_of(db, d)
@@ -291,8 +326,7 @@ def approve(db: Session, s: Scenario, sid, data, cu: CurrentUser, ip) -> None:
                         **{f: getattr(sc, f) for f in SCENE_FIELDS})
         db.add(snap)
         scenes.append(snap)
-    for prev in db.scalars(select(SrsDocument).where(SrsDocument.scenario_id == s.id, SrsDocument.status == "approved",
-                                                     SrsDocument.change_req_id.is_(None))):
+    for prev in db.scalars(select(SrsDocument).where(SrsDocument.scenario_id == s.id, SrsDocument.status == "approved")):
         prev.status, prev.updated_by = "superseded", cu.id
     rep = " – ".join(x for x in (m.entity_rep_name, m.entity_rep_role) if x) or None
     d.status, d.approved_at, d.approved_by, d.updated_by = "approved", utcnow(), cu.id, cu.id
@@ -369,19 +403,26 @@ def derive_design(db: Session, s: Scenario, row: ScenarioDesign) -> None:
         row.has_storyboard = True
 
 
-def after_scene_change(db: Session, s: Scenario, cu: CurrentUser, ip) -> SrsDocument | None:
-    """Editing the storyboard after approval opens a new draft version automatically (no commit here)."""
-    if s.archived_at is not None or not available(s):
+def after_scene_change(db: Session, s: Scenario, cu: CurrentUser, ip, cr=None) -> SrsDocument | None:
+    """Editing the storyboard after approval opens a new draft version automatically (no commit here).
+    Within a major change request: the request's own draft (created from the current approved version)."""
+    if s.archived_at is not None or (cr is None and not available(s)):
         return None
-    docs = _docs(db, s)
+    docs = _docs(db, s, cr.id if cr else None)
+    if cr is not None:
+        if not docs and approved_doc(db, s) is not None or docs and docs[0].status != "draft" and \
+                not any(d.status == "draft" for d in docs):
+            return _new_version(db, s, cu, ip, "تعديل المخطط القصصي ضمن طلب التعديل", auto=True, cr=cr)
+        return None
     if docs and docs[0].status != "draft" and not any(d.status == "draft" for d in docs):
         return _new_version(db, s, cu, ip, "تعديل المخطط القصصي بعد الاعتماد", auto=True)
     return None
 
 
-def save_storyboard(db: Session, s: Scenario, data, cu: CurrentUser, ip) -> None:
+def save_storyboard(db: Session, s: Scenario, data, cu: CurrentUser, ip, cr_id=None) -> None:
     _need(cu, "srs.edit")
-    _live(db, s)
+    cr = _cr(db, s, cr_id)
+    _live(db, s, cr)
     row = db.get(ScenarioDesign, s.id)
     _check_version(row.version if row else 0, data.version)
     if row is None:
@@ -393,7 +434,7 @@ def save_storyboard(db: Session, s: Scenario, data, cu: CurrentUser, ip) -> None
     row.updated_by, row.updated_at = cu.id, utcnow()  # the scene list belongs to the design tab: bump its version
     db.flush()
     if changed:
-        auto = after_scene_change(db, s, cu, ip)
+        auto = after_scene_change(db, s, cu, ip, cr)
         audit.record(db, "storyboard_update", user=cu.user, ip=ip, entity_type="scenario", entity_id=s.id,
                      entity_label=_label(s), changes={"scenes": {"from_count": count_before, "to_count": len(data.scenes)},
                                                       **({"new_srs_draft": auto.version_no} if auto else {})})
@@ -442,10 +483,18 @@ def _doc_out(d: SrsDocument, names: dict) -> dict:
             "self_approved": d.self_approved, "self_approval_reason": d.self_appr_reason, "sod_mode": d.sod_mode}
 
 
-def payload(db: Session, s: Scenario, cu: CurrentUser) -> dict:
-    ok = available(s)
-    live = ok and s.archived_at is None
-    docs = _docs(db, s) if s.origin == "request" else []
+def payload(db: Session, s: Scenario, cu: CurrentUser, cr_id=None) -> dict:
+    cr = _cr(db, s, cr_id)
+    if cr is not None:
+        from app.services.changes import flags
+        ok = flags(cr)["srs"] or db.scalar(select(func.count()).select_from(SrsDocument).where(
+            SrsDocument.change_req_id == cr.id)) > 0
+        live = flags(cr)["srs"] and s.archived_at is None
+        docs = _docs(db, s, cr.id)
+    else:
+        ok = available(s)
+        live = ok and s.archived_at is None
+        docs = _docs(db, s) if s.origin == "request" else []
     names = _names(db, {x for d in docs for x in (d.created_by, d.last_edit_by, d.approved_by)})
     has_draft = any(d.status == "draft" for d in docs)
     row = db.get(ScenarioDesign, s.id)
@@ -456,9 +505,9 @@ def payload(db: Session, s: Scenario, cu: CurrentUser) -> dict:
         images = [{"id": str(a.id), "name": a.original_name} for a in db.scalars(select(Attachment).where(
             Attachment.scenario_id == s.id, Attachment.archived_at.is_(None), Attachment.extension.in_(IMAGE_EXT))
             .order_by(Attachment.created_at.desc()))]
-    meetings = eligible_meetings(db, s) if live and cu.has("srs.approve") else []
+    meetings = eligible_meetings(db, s, cr_id) if live and cu.has("srs.approve") else []
     return {
-        "available": ok, "stage": s.lifecycle_stage, "origin": s.origin,
+        "available": ok, "stage": s.lifecycle_stage, "origin": s.origin, "change_req_id": str(cr.id) if cr else None,
         "can": {"create": live and cu.has("srs.edit") and not has_draft, "edit": live and cu.has("srs.edit"),
                 "approve": live and cu.has("srs.approve"), "upload": can_upload_storyboard(cu, s),
                 "export": cu.has("documents.view")},

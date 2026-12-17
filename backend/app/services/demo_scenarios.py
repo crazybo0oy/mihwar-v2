@@ -276,6 +276,7 @@ DEMO_RECS = ["continue", "update_content", "improve_design", "improve_technical"
 
 def seed_demo_evaluations(db: Session, users: dict) -> dict:
     """Demo evaluations (approved and draft), gaps, opportunities and recommendations for demo scenarios."""
+    from app.services.changes import next_change_no
     from app.models.evaluation import (
         EvaluationScore, ImprovementOpportunity, ScenarioEvaluation, ScenarioGap, ScenarioRecommendation,
     )
@@ -347,7 +348,9 @@ def seed_demo_evaluations(db: Session, users: dict) -> dict:
                 resources="فريق داخلي" if k % 2 == 0 else "دعم من الجهة المطورة", status=st,
                 outcome="نتيجة تنفيذ تجريبية موثقة" if st == "completed" else None,
                 completed_on=today - timedelta(days=5) if st == "completed" else None,
-                urgent_sent_at=now, created_by=head.id, updated_by=head.id, is_demo=True))
+                urgent_sent_at=now, created_by=head.id, updated_by=head.id, is_demo=True,
+                request_no=next_change_no(db, demo=True), source="evaluation", change_type="other",
+                change_size="minor" if st != "proposed" else None))
             n["opportunities"] += 1
         rec = DEMO_RECS[i % len(DEMO_RECS)]
         db.add(ScenarioRecommendation(

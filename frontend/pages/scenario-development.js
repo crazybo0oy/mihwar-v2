@@ -21,17 +21,18 @@ const MINUTES_REQUIRED = ["requirements_approval", "acceptance_test"];
 
 let D = null;
 
-export async function renderDevelopment(pane, { scenarioId, onStageChange }) {
-  D = { pane, scenarioId, onStageChange };
+// 2.0.0-b4: changeId = records linked to a change request (meetings, plan, SRS); the scenario stage never changes.
+export async function renderDevelopment(pane, { scenarioId, onStageChange, changeId = null, onChange = null }) {
+  D = { pane, scenarioId, onStageChange, changeId, onChange };
   pane.innerHTML = `<div class="mh-loading">${tr("جار التحميل...")}</div>`;
-  const [data, departments] = await Promise.all([api(`/scenarios/${encodeURIComponent(scenarioId)}/development`), api("/departments")]);
+  const [data, departments] = await Promise.all([api(`/scenarios/${encodeURIComponent(scenarioId)}/development`, { query: { change_req_id: changeId } }), api("/departments")]);
   if (!pane.isConnected) return;
   D.data = data;
   D.departments = departments;
   draw();
 }
 
-const url = (p = "") => `/scenarios/${encodeURIComponent(D.scenarioId)}${p}`;
+const url = (p = "") => `/scenarios/${encodeURIComponent(D.scenarioId)}${p}${D.changeId && !p.startsWith("/attachments") ? `?change_req_id=${encodeURIComponent(D.changeId)}` : ""}`;
 
 async function run(btn, call, okMsg) {
   if (btn) setBusy(btn, true);
@@ -42,6 +43,7 @@ async function run(btn, call, okMsg) {
     toast(okMsg);
     draw();
     if (D.data.stage !== before && D.onStageChange) D.onStageChange();
+    if (D.onChange) D.onChange();
     return true;
   } catch (err) {
     if (btn && btn.isConnected) setBusy(btn, false);
@@ -70,7 +72,8 @@ function versionsCard(d) {
 
 function draw() {
   const { pane, data: d } = D;
-  if (d.mode !== "full") {
+  const isChange = d.mode === "change";
+  if (d.mode !== "full" && !isChange) {
     pane.innerHTML = `${d.mode === "versions" ? `<div class="alert alert-light border small">${tr("هذه البطاقة لسيناريو قائم (حصر): يعرض سجل الإصدارات فقط. سجل التطوير متاح لطلبات التصميم المعتمدة للتنفيذ.")}</div>` : ""}${versionsCard(d)}`;
     icons(pane);
     return;
@@ -78,7 +81,7 @@ function draw() {
   const c = d.can;
   const canAddMeeting = c.meetings || c.acceptance;
   pane.innerHTML = `
-    <div class="mh-section-info small text-muted mb-2">${tr("سجلات العملية (الاجتماعات ووثيقة المتطلبات والخطة والتسليم) مستقلة عن حالة توثيق البطاقة ولا يمنعها اعتماد البطاقة. الاجتماع المغلق يقفل، والتصحيح بسجل بديل يشير إلى الأصل.")}</div>
+    ${isChange ? "" : `<div class="mh-section-info small text-muted mb-2">${tr("سجلات العملية (الاجتماعات ووثيقة المتطلبات والخطة والتسليم) مستقلة عن حالة توثيق البطاقة ولا يمنعها اعتماد البطاقة. الاجتماع المغلق يقفل، والتصحيح بسجل بديل يشير إلى الأصل.")}</div>`}
     <div class="mh-card p-3 mb-3">
       <div class="d-flex justify-content-between align-items-center mb-2"><h2 class="h6 mb-0">${tr("الاجتماعات (")}${d.meetings.length})</h2>
         ${canAddMeeting ? `<button type="button" class="btn btn-sm btn-primary" id="dv-mtg-add"><i data-lucide="plus"></i> ${tr("تسجيل اجتماع")}</button>` : ""}</div>
@@ -131,13 +134,13 @@ function draw() {
             ${p.test_result ? "" : `<button type="button" class="btn btn-sm btn-link text-danger" data-ph-del="${i}">${tr("حذف")}</button>`}` : ""}</td></tr>`).join("")}</tbody></table></div>`
         : emptyState(tr("لم تضف مراحل. الخطة مراحل فقط دون مهام تفصيلية."), "list-checks")}
     </div>
-    <div class="mh-card p-3 mb-3">
+    ${isChange ? "" : `<div class="mh-card p-3 mb-3">
       <h2 class="h6 mb-2">${tr("تسليم السيناريو للقسم المعني")}</h2>
       ${handoverHtml(d)}
     </div>
-    ${versionsCard(d)}`;
+    ${versionsCard(d)}`}`;
   icons(pane);
-  renderSrs(pane.querySelector("#dv-srs"), { scenarioId: D.scenarioId }).catch((err) => toast(validationMessage(err), "error"));
+  renderSrs(pane.querySelector("#dv-srs"), { scenarioId: D.scenarioId, changeId: D.changeId }).catch((err) => toast(validationMessage(err), "error"));
   const on = (sel, fn) => { const b = pane.querySelector(sel); if (b) b.addEventListener("click", fn); };
   on("#dv-mtg-add", () => meetingModal(null));
   on("#dv-ph-add", () => phaseModal(null));
@@ -191,7 +194,8 @@ async function pickedAttachment(root, id) {
 function meetingModal(m, replaces = null) {
   const c = D.data.can;
   const src = m || replaces || {};
-  const types = Object.entries(MEETING_TYPES).filter(([k]) => (k === "acceptance_test" ? c.acceptance : c.meetings));
+  const types = Object.entries(MEETING_TYPES).filter(([k]) => (k === "acceptance_test" ? c.acceptance && c.acceptance_meeting !== false
+    : c.meetings && (k !== "requirements_approval" || c.req_approval !== false)));
   const fixedType = !!replaces;
   const content = openModal({
     title: m ? tr("تعديل اجتماع") : replaces ? tr("سجل بديل لاجتماع مغلق") : tr("تسجيل اجتماع"), size: "lg",

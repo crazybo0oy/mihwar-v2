@@ -31,16 +31,16 @@ def _get(db: Session, cu: CurrentUser, scenario_id: UUID) -> Scenario:
 
 
 @router.get("/srs", summary="وثيقة المتطلبات: الإصدارات والمخطط القصصي")
-def get_srs(scenario_id: UUID, cu: CurrentUser = Depends(require_permission(*VIEW)), db: Session = Depends(get_db)):
-    return svc.payload(db, _get(db, cu, scenario_id), cu)
+def get_srs(scenario_id: UUID, change_req_id: UUID | None = Query(None), cu: CurrentUser = Depends(require_permission(*VIEW)), db: Session = Depends(get_db)):
+    return svc.payload(db, _get(db, cu, scenario_id), cu, change_req_id)
 
 
 @router.post("/srs", status_code=201, summary="إنشاء إصدار جديد (مسودة) من وثيقة المتطلبات")
 def create_srs(scenario_id: UUID, data: SrsCreate, request: Request,
-               cu: CurrentUser = Depends(require_permission("srs.edit")), db: Session = Depends(get_db)):
+               change_req_id: UUID | None = Query(None), cu: CurrentUser = Depends(require_permission("srs.edit")), db: Session = Depends(get_db)):
     s = _get(db, cu, scenario_id)
-    d = svc.create_version(db, s, data, cu, client_ip(request))
-    return {**svc.payload(db, s, cu), "created_id": str(d.id)}
+    d = svc.create_version(db, s, data, cu, client_ip(request), change_req_id)
+    return {**svc.payload(db, s, cu, change_req_id), "created_id": str(d.id)}
 
 
 @router.get("/srs/{srs_id}", summary="محتوى إصدار من وثيقة المتطلبات")
@@ -52,7 +52,7 @@ def get_version(scenario_id: UUID, srs_id: UUID, cu: CurrentUser = Depends(requi
 
 @router.put("/srs/{srs_id}", summary="حفظ مسودة (يرفض للإصدار المعتمد)")
 def update_version(scenario_id: UUID, srs_id: UUID, data: SrsUpdate, request: Request,
-                   cu: CurrentUser = Depends(require_permission("srs.edit")), db: Session = Depends(get_db)):
+                   change_req_id: UUID | None = Query(None), cu: CurrentUser = Depends(require_permission("srs.edit")), db: Session = Depends(get_db)):
     s = _get(db, cu, scenario_id)
     svc.update_version(db, s, srs_id, data, cu, client_ip(request))
     return svc.detail(db, s, svc.get_doc(db, s, srs_id))
@@ -60,10 +60,10 @@ def update_version(scenario_id: UUID, srs_id: UUID, data: SrsUpdate, request: Re
 
 @router.post("/srs/{srs_id}/approve", summary="اعتماد إصدار بعد اجتماع اعتماد المتطلبات (يقفله)")
 def approve(scenario_id: UUID, srs_id: UUID, data: SrsApprove, request: Request,
-            cu: CurrentUser = Depends(require_permission("srs.approve")), db: Session = Depends(get_db)):
+            change_req_id: UUID | None = Query(None), cu: CurrentUser = Depends(require_permission("srs.approve")), db: Session = Depends(get_db)):
     s = _get(db, cu, scenario_id)
     svc.approve(db, s, srs_id, data, cu, client_ip(request))
-    return svc.payload(db, s, cu)
+    return svc.payload(db, s, cu, change_req_id)
 
 
 @router.get("/srs/{srs_id}/export", summary="تصدير الإصدار إلى Word")
@@ -89,7 +89,7 @@ def print_log(scenario_id: UUID, srs_id: UUID, request: Request,
 
 @router.put("/storyboard", summary="حفظ المخطط القصصي (المشاهد مع الصور والتفاعلات ونقاط القرار)")
 def save_storyboard(scenario_id: UUID, data: StoryboardIn, request: Request,
-                    cu: CurrentUser = Depends(require_permission("srs.edit")), db: Session = Depends(get_db)):
+                    change_req_id: UUID | None = Query(None), cu: CurrentUser = Depends(require_permission("srs.edit")), db: Session = Depends(get_db)):
     s = _get(db, cu, scenario_id)
-    svc.save_storyboard(db, s, data, cu, client_ip(request))
-    return svc.payload(db, s, cu)
+    svc.save_storyboard(db, s, data, cu, client_ip(request), change_req_id)
+    return svc.payload(db, s, cu, change_req_id)

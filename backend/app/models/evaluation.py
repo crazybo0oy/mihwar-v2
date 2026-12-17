@@ -18,6 +18,7 @@ from sqlalchemy import (
     UniqueConstraint, Uuid,
 )
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.sql.elements import conv
 
 from app.models.base import AuditMixin, Base, UUIDPrimaryKey, utcnow
 
@@ -118,18 +119,40 @@ class ScenarioGap(UUIDPrimaryKey, AuditMixin, Base):
     is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
+CHANGE_STATUSES = ("proposed", "under_study", "approved", "in_progress", "completed", "deferred", "rejected",
+                   "cancelled")
+CHANGE_SOURCES = ("evaluation", "requesting_entity", "internal")
+CHANGE_TYPES = ("bug_fix", "content_update", "design_improvement", "technical_update", "requirements_change",
+                "other")
+CHANGE_SIZES = ("minor", "major")
+CHANGE_DECISIONS = ("approved", "rejected", "deferred")
+
+
+def _in(col: str, values) -> str:
+    return f"{col} IN ({','.join(repr(v) for v in values)})"
+
+
 class ImprovementOpportunity(UUIDPrimaryKey, AuditMixin, Base):
+    """Change & improvement request (2.0.0-b4, process 3). The table keeps its historical name.
+
+    Rows created before 2.0.0-b4 are the old "improvement opportunities": they got source = evaluation and a
+    CHG number in migration 0010; change_size stays NULL until studied (NULL = treated as minor when executed).
+    """
     __tablename__ = "improvement_opportunities"
     __table_args__ = (
-        CheckConstraint("status IN ('proposed','approved','in_progress','completed','deferred','cancelled')",
-                        name="status"),
+        CheckConstraint(_in("status", CHANGE_STATUSES), name=conv("ck_impr_opp_status")),
+        CheckConstraint(_in("source", CHANGE_SOURCES), name=conv("ck_impr_opp_source")),
+        CheckConstraint(_in("change_type", CHANGE_TYPES), name=conv("ck_impr_opp_type")),
+        CheckConstraint(_in("change_size", CHANGE_SIZES), name=conv("ck_impr_opp_size")),
+        CheckConstraint(_in("decision", CHANGE_DECISIONS), name=conv("ck_impr_opp_decision")),
+        UniqueConstraint("request_no", name=conv("uq_impr_opp_request_no")),
         Index("ix_improvement_opps_scenario", "scenario_id"),
         Index("ix_improvement_opps_status", "status"),
     )
 
     scenario_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("scenarios.id"), nullable=False)
     gap_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("scenario_gaps.id"))
-    opportunity: Mapped[str] = mapped_column(Text, nullable=False)
+    opportunity: Mapped[str] = mapped_column(Text, nullable=False)  # = request description
     proposed_action: Mapped[str | None] = mapped_column(Text)
     priority_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("reference_data.id"), nullable=False)
     responsible: Mapped[str | None] = mapped_column(String(200))
@@ -143,6 +166,53 @@ class ImprovementOpportunity(UUIDPrimaryKey, AuditMixin, Base):
     completed_on: Mapped[date | None] = mapped_column(Date)
     urgent_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # 2.0.0-b4: change & improvement request
+    request_no: Mapped[str | None] = mapped_column(String(20))
+    source: Mapped[str] = mapped_column(String(20), nullable=False, default="internal", server_default="internal")
+    requesting_entity_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("reference_data.id", name=conv("fk_impr_opp_entity")))
+    change_type: Mapped[str | None] = mapped_column(String(25))
+    change_size: Mapped[str | None] = mapped_column(String(10))
+    justification: Mapped[str | None] = mapped_column(Text)
+    recommendation_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("scenario_recommendations.id", name=conv("fk_impr_opp_rec")))
+    # impact study
+    impact_summary: Mapped[str | None] = mapped_column(Text)
+    impact_objectives: Mapped[str | None] = mapped_column(Text)
+    impact_srs: Mapped[str | None] = mapped_column(Text)
+    impact_storyboard: Mapped[str | None] = mapped_column(Text)
+    impact_devices: Mapped[str | None] = mapped_column(Text)
+    est_duration_days: Mapped[int | None] = mapped_column(Integer)
+    study_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("users.id", name=conv("fk_impr_opp_study_by")))
+    study_date: Mapped[date | None] = mapped_column(Date)
+    # decision (separation of duties like the design request)
+    decision: Mapped[str | None] = mapped_column(String(10))
+    decision_reason: Mapped[str | None] = mapped_column(Text)
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", name=conv("fk_impr_opp_decided_by")))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    self_approved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
+    self_appr_reason: Mapped[str | None] = mapped_column(Text)
+    sod_mode: Mapped[str | None] = mapped_column(String(10))
+    # closing
+    closed_version: Mapped[str | None] = mapped_column(String(50))
+    closed_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("users.id", name=conv("fk_impr_opp_closed_by")))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ChangeRequestHistory(UUIDPrimaryKey, Base):
+    """Append-only status trail of a change request (never updated or deleted by the application)."""
+    __tablename__ = "change_req_history"
+    __table_args__ = (Index("ix_chg_hist_req", "change_req_id", "occurred_at"),)
+
+    change_req_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("improvement_opportunities.id", name=conv("fk_chg_hist_req")), nullable=False)
+    from_status: Mapped[str | None] = mapped_column(String(12))
+    to_status: Mapped[str] = mapped_column(String(12), nullable=False)
+    action: Mapped[str] = mapped_column(String(20), nullable=False)
+    reason: Mapped[str | None] = mapped_column(Text)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("users.id", name=conv("fk_chg_hist_user")))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
 RECOMMENDATIONS = ("continue", "update_content", "improve_design", "improve_technical", "redevelop", "merge",

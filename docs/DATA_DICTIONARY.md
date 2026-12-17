@@ -226,7 +226,7 @@
 
 قيود CHECK: status IN ('preview','committed','cancelled')
 
-## `improvement_opportunities` – فرص التحسين: الإجراء والأولوية والمسؤول والموعد والتكلفة والموارد والحالة والنتائج والأدلة
+## `improvement_opportunities` – طلبات التعديل والتحسين (2.0.0-b4؛ سابقا فرص التحسين، الاسم لم يتغير): الإجراء والأولوية والمسؤول والموعد والتكلفة والموارد والحالة والنتائج والأدلة
 
 | العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
 |---|---|---|---|---|---|
@@ -246,6 +246,19 @@
 | `completed_on` | DATE | لا |  |  |  |
 | `urgent_sent_at` | TIMESTAMP WITH TIME ZONE | لا |  |  |  |
 | `is_demo` | BOOLEAN | نعم |  |  | علامة البيانات التجريبية |
+| `request_no` | VARCHAR(20) | لا | UQ `uq_impr_opp_request_no` |  | (b4) رقم الطلب `CHG-YYYY-NNNN` (عداد `change:YYYY`؛ التجريبي `DEMO-CHG-…` بعداد `demo_change:YYYY`) |
+| `source` | VARCHAR(20) | نعم |  |  | (b4) CHECK `ck_impr_opp_source`: evaluation, requesting_entity, internal |
+| `requesting_entity_id` | UUID | لا |  | reference_data.id (`fk_impr_opp_entity`، فئة entity) | (b4) الجهة الطالبة (إلزامية إذا كان المصدر requesting_entity) |
+| `change_type` | VARCHAR(25) | لا |  |  | (b4) CHECK `ck_impr_opp_type`: bug_fix, content_update, design_improvement, technical_update, requirements_change, other |
+| `change_size` | VARCHAR(10) | لا |  |  | (b4) CHECK `ck_impr_opp_size`: minor, major. فارغ = لم يحدد (القديم يعامل كبسيط) |
+| `justification` | TEXT | لا |  |  | (b4) المبررات |
+| `recommendation_id` | UUID | لا |  | scenario_recommendations.id (`fk_impr_opp_rec`) | (b4) التوصية التي أنشئ منها الطلب |
+| `impact_summary`, `impact_objectives`, `impact_srs`, `impact_storyboard`, `impact_devices` | TEXT | لا |  |  | (b4) دراسة الأثر |
+| `est_duration_days` | INTEGER | لا |  |  | (b4) المدة التقديرية (التكلفة في `estimated_cost`) |
+| `study_by` / `study_date` | UUID / DATE | لا |  | users.id (`fk_impr_opp_study_by`) | (b4) من أعد دراسة الأثر ومتى (لقاعدة فصل المهام) |
+| `decision`, `decision_reason`, `decided_by`, `decided_at` | VARCHAR(10) / TEXT / UUID / TIMESTAMPTZ | لا |  | users.id (`fk_impr_opp_decided_by`) | (b4) CHECK `ck_impr_opp_decision`: approved, rejected, deferred |
+| `self_approved`, `self_appr_reason`, `sod_mode` | BOOLEAN / TEXT / VARCHAR(10) | نعم/لا/لا |  |  | (b4) علامة الاعتماد الذاتي وسنده ومستوى فصل المهام وقتها |
+| `closed_version`, `closed_by`, `closed_at` | VARCHAR(50) / UUID / TIMESTAMPTZ | لا |  | users.id (`fk_impr_opp_closed_by`) | (b4) الإصدار الناتج عن الإغلاق ومن أغلق ومتى |
 | `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
 | `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
 | `updated_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ آخر تعديل (UTC) |
@@ -255,7 +268,7 @@
 | `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
 | `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
 
-قيود CHECK: status IN ('proposed','approved','in_progress','completed','deferred','cancelled')
+قيود CHECK (2.0.0-b4، ترحيل `0010`): `ck_impr_opp_status`: status IN ('proposed','under_study','approved','in_progress','completed','deferred','rejected','cancelled') (حل محل `ck_improvement_opportunities_status`). الحالات القديمة الست بقيت كما هي؛ عند الرجوع (downgrade) under_study ← proposed و rejected ← cancelled. الصفوف القائمة أخذت source = evaluation ورقم CHG حسب سنة الإنشاء وصف `migrate` في سجل الحالات.
 
 ## `kpi_definitions` – بطاقات مؤشرات الأداء الأربعة عشر (الوصف والمعادلة والمستهدف)؛ النتيجة لا تخزن هنا بل تحتسب آليا
 
@@ -1133,3 +1146,18 @@
 | `image_sha256` | VARCHAR(64) | لا |  |  | بصمة الصورة وقت الاعتماد |
 
 ترحيل `0009` (مع downgrade) ينشئ الجداول الثلاثة ويضيف أعمدة المخطط القصصي إلى `scenario_scenes`. لا ملء بيانات. القائمة المرجعية الجديدة `srs_section` (12 قسما افتراضيا) ونوع الوثيقة `srs` تضاف عبر `bootstrap`. أسماء القيود والفهارس الجديدة كلها ≤ 30 حرفا.
+
+## `change_req_history` – (2.0.0-b4) سجل حالات طلب التعديل (إضافة فقط)
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `id` | UUID | نعم | PK (`pk_change_req_history`) |  |  |
+| `change_req_id` | UUID | نعم |  | improvement_opportunities.id (`fk_chg_hist_req`) | فهرس `ix_chg_hist_req` (change_req_id, occurred_at) |
+| `from_status` | VARCHAR(12) | لا |  |  | الحالة السابقة |
+| `to_status` | VARCHAR(12) | نعم |  |  | الحالة الجديدة |
+| `action` | VARCHAR(20) | نعم |  |  | register, start_study, approve, reject, defer, resume, start, cancel, close, migrate |
+| `reason` | TEXT | لا |  |  | السبب أو المصدر |
+| `user_id` | UUID | لا |  | users.id (`fk_chg_hist_user`) | المنفذ |
+| `occurred_at` | TIMESTAMPTZ | نعم |  |  | وقت الإجراء |
+
+**الربط بطلب التعديل (b4):** أعمدة `change_req_id` في `scenario_meetings` و`scenario_plans` و`srs_documents` و`scenario_handovers` و`scenario_versions` (من `0008`/`0009`) أصبحت مستخدمة: فارغة = التطوير الأول، ومعبأة = سجلات طلب التعديل. `scenario_versions.source = 'change'` لكل إصدار ناتج عن إغلاق طلب.

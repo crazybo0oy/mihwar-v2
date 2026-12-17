@@ -2,9 +2,9 @@ import { t, tn } from "../assets/js/i18n.js";
 // "فرص التحسين" module: improvement opportunities, gaps and final recommendations across visible scenarios.
 import { api } from "../assets/js/api.js";
 import { debounce, emptyState, esc, fmtDate, fmtNumber, icons, pager } from "../assets/js/ui.js";
-import { OPP_STATUS, RECOMMENDATION, SEVERITY, mapBadge, priorityBadge } from "./eval-common.js";
+import { CHANGE_SIZE, CHANGE_SOURCE, CHANGE_TYPE, OPP_STATUS, RECOMMENDATION, SEVERITY, mapBadge, priorityBadge } from "./eval-common.js";
 
-const opp = { view: "open", q: "", priority_id: "", status: "", gap_type_id: "", sort: "priority", page: 1, page_size: 20 };
+const opp = { view: "open", q: "", priority_id: "", status: "", gap_type_id: "", source: "", change_size: "", change_type: "", sort: "priority", page: 1, page_size: 20 };
 const gaps = { q: "", gap_type_id: "", severity: "", page: 1, page_size: 20 };
 const recs = { q: "", recommendation: "", priority_id: "", page: 1, page_size: 20 };
 let OPTS = null;
@@ -12,10 +12,10 @@ let OPTS = null;
 export async function render(el, { params }) {
   const tab = ["gaps", "recommendations"].includes(params.get("tab")) ? params.get("tab") : "opportunities";
   el.innerHTML = `
-    <div class="mh-page-head"><div><h1>${t("الفجوات وفرص التحسين")}</h1>
-      <p>${t("فرص التحسين والفجوات والتوصيات النهائية المسجلة في بطاقات السيناريوهات، مع الأولويات وحالة التنفيذ. يتم التسجيل والتعديل من تبويب \"الفجوات وفرص التحسين\" في البطاقة.")}</p></div></div>
+    <div class="mh-page-head"><div><h1>${t("طلبات التعديل والتحسين")}</h1>
+      <p>${t("طلبات التعديل والتحسين والفجوات والتوصيات النهائية المسجلة في بطاقات السيناريوهات، مع الأولويات وحالة التنفيذ. يتم التسجيل والقرار والتنفيذ من تبويب \"طلبات التعديل والتحسين\" في البطاقة.")}</p></div></div>
     <ul class="nav nav-tabs mh-tabs mb-3" role="tablist">
-      ${[["opportunities", t("فرص التحسين")], ["gaps", t("الفجوات")], ["recommendations", t("التوصيات وأولويات التطوير")]].map(([k, l]) =>
+      ${[["opportunities", t("طلبات التعديل والتحسين")], ["gaps", t("الفجوات")], ["recommendations", t("التوصيات وأولويات التطوير")]].map(([k, l]) =>
         `<li class="nav-item"><a class="nav-link ${k === tab ? "active" : ""}" href="#/improvements?tab=${k}" ${k === tab ? 'aria-current="page"' : ""}>${l}</a></li>`).join("")}</ul>
     <div id="im-body"></div>`;
   OPTS = await api("/reference/options", { query: { category: ["gap_type", "priority"] } });
@@ -49,15 +49,18 @@ async function renderOpps() {
   const body = document.getElementById("im-body");
   body.innerHTML = `<div class="row g-3 mb-3" id="op-stats"></div>
     <div class="mh-card"><div class="mh-card-head"><form class="mh-toolbar w-100" id="op-filters" role="search">
-      <input class="form-control mh-search" type="search" name="q" value="${esc(opp.q)}" placeholder="${t("بحث بالسيناريو أو نص الفرصة")}" aria-label="${t("بحث")}">
+      <input class="form-control mh-search" type="search" name="q" value="${esc(opp.q)}" placeholder="${t("بحث بالسيناريو أو رقم الطلب أو نصه")}" aria-label="${t("بحث")}">
       ${sel("priority_id", t("الأولوية"), refList("priority"), opp.priority_id)}
       ${sel("status", t("الحالة"), mapList(OPP_STATUS), opp.status)}
+      ${sel("source", t("المصدر"), mapList(CHANGE_SOURCE), opp.source)}
+      ${sel("change_type", t("النوع"), mapList(CHANGE_TYPE), opp.change_type)}
+      ${sel("change_size", t("الحجم"), mapList(CHANGE_SIZE), opp.change_size)}
       ${sel("gap_type_id", t("نوع الفجوة"), refList("gap_type"), opp.gap_type_id)}
       <select class="form-select" name="sort" aria-label="${t("الترتيب")}">${[["priority", t("الأولوية")], ["target", t("التاريخ المستهدف")], ["reference_no", t("الرقم المرجعي")], ["-updated", t("آخر تحديث")]]
         .map(([k, l]) => `<option value="${k}" ${opp.sort === k ? "selected" : ""}>${t("ترتيب:")} ${l}</option>`).join("")}</select>
     </form></div>
-    <div class="table-responsive"><table class="table mh-table" aria-label="${t("فرص التحسين")}">
-      <thead><tr><th>${t("السيناريو")}</th><th>${t("فرصة التحسين")}</th><th>${t("نوع الفجوة")}</th><th>${t("الأولوية")}</th><th>${t("المسؤول")}</th><th>${t("التاريخ المستهدف")}</th><th>${t("التكلفة")}</th><th>${t("الحالة")}</th></tr></thead>
+    <div class="table-responsive"><table class="table mh-table" aria-label="${t("طلبات التعديل والتحسين")}">
+      <thead><tr><th>${t("الرقم")}</th><th>${t("السيناريو")}</th><th>${t("الوصف")}</th><th>${t("المصدر والنوع")}</th><th>${t("الحجم")}</th><th>${t("الأولوية")}</th><th>${t("المسؤول")}</th><th>${t("التاريخ المستهدف")}</th><th>${t("التكلفة")}</th><th>${t("الحالة")}</th></tr></thead>
       <tbody id="op-rows"></tbody></table></div><div id="op-pager"></div></div>`;
   bindFilters(body.querySelector("#op-filters"), opp, loadOpps);
   await loadOpps();
@@ -70,7 +73,7 @@ async function loadOpps() {
   if (!rows.isConnected) return;
   const c = data.counts;
   const stats = document.getElementById("op-stats");
-  stats.innerHTML = [["", "list", c.all, t("كل الفرص")], ["open", "list-todo", c.open, t("قائمة")], ["urgent", "siren", c.urgent, t("عاجلة قائمة")],
+  stats.innerHTML = [["", "list", c.all, t("كل الطلبات")], ["open", "list-todo", c.open, t("قائمة")], ["urgent", "siren", c.urgent, t("عاجلة قائمة")],
     ["overdue", "alarm-clock", c.overdue, t("متأخرة")], ["done", "circle-check", c.completed, t("منفذة")]]
     .map(([v, i, n, l]) => `<div class="col-6 col-md"><button type="button" class="mh-stat w-100 text-start ${["urgent", "overdue"].includes(v) ? "is-alert" : ""} ${(opp.view === v && v !== "done") || (v === "done" && opp.status === "completed" && !opp.view) ? "is-active" : ""}" data-v="${v}">
       <div class="mh-stat-icon"><i data-lucide="${i}"></i></div><div><div class="mh-stat-value">${fmtNumber(n)}</div><div class="mh-stat-label">${l}</div></div></button></div>`).join("");
@@ -82,14 +85,16 @@ async function loadOpps() {
     loadOpps();
   }));
   rows.innerHTML = data.items.length ? data.items.map((o) => `<tr class="${o.overdue ? "mh-row-overdue" : ""}">
+    <td class="fw-semibold text-nowrap" dir="ltr">${esc(o.request_no || "—")}</td>
     <td>${scenCell(o)}</td>
-    <td>${esc(o.opportunity)}${o.gap ? `<div class="small text-muted">${t("الفجوة:")} ${esc(o.gap)}</div>` : ""}</td>
-    <td class="small">${esc(o.gap_type || "—")}</td><td>${priorityBadge(o.priority, o.priority_code)}</td>
+    <td>${esc(o.opportunity)}${o.gap ? `<div class="small text-muted">${t("الفجوة:")} ${esc(o.gap)}${o.gap_type ? ` (${esc(o.gap_type)})` : ""}</div>` : ""}</td>
+    <td class="small">${esc(CHANGE_SOURCE[o.source] || "—")}<div class="text-muted">${esc(CHANGE_TYPE[o.change_type] || "")}</div></td>
+    <td>${o.change_size ? mapBadge(CHANGE_SIZE, o.change_size) : "—"}</td><td>${priorityBadge(o.priority, o.priority_code)}</td>
     <td class="small">${esc(o.responsible || "—")}</td>
     <td class="small">${o.target_date ? `${fmtDate(o.target_date)}${o.overdue ? ` <span class="text-danger fw-semibold">${t("متأخرة")}</span>` : ""}` : "—"}</td>
     <td class="small">${o.estimated_cost === null ? t("غير متوفر") : fmtNumber(o.estimated_cost)}</td>
     <td>${mapBadge(OPP_STATUS, o.status)}</td></tr>`).join("")
-    : `<tr><td colspan="8">${emptyState(t("لا توجد فرص تحسين مطابقة."), "trending-up")}</td></tr>`;
+    : `<tr><td colspan="10">${emptyState(t("لا توجد طلبات مطابقة."), "git-pull-request")}</td></tr>`;
   icons(document.getElementById("im-body"));
   drawPager("op-pager", data, opp, loadOpps);
 }

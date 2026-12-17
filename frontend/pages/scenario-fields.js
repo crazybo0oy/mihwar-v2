@@ -309,7 +309,7 @@ export const TABS = [
   { id: "usage", label: t("الاستخدام والتشغيل"), icon: "activity", groups: USAGE },
   { id: "results", label: t("النتائج والأثر"), icon: "award", groups: RESULTS },
   { id: "evaluation", label: t("تقييم الوضع الراهن"), icon: "gauge", lazy: true },
-  { id: "improvements", label: t("الفجوات وفرص التحسين"), icon: "trending-up", lazy: true },
+  { id: "improvements", label: t("طلبات التعديل والتحسين"), icon: "git-pull-request", lazy: true },
   { id: "attachments", label: t("المرفقات"), icon: "paperclip" },
   { id: "review", label: t("الاكتمال والمراجعة"), icon: "badge-check", special: true },
 ];

@@ -235,16 +235,26 @@ def test_gaps_opportunities_and_recommendation(admin, make_user, scen):
     r = admin.post(f"/api/scenarios/{sid}/opportunities", json={**body, "opportunity": "اختبار قبلي وبعدي",
                                                                 "priority_id": pr["medium"], "target_date": None})
     o2 = r.json()["opportunities"][1]
-    # Completing requires the implementation outcome
+    # 2.0.0-b4: an opportunity is a change request (CHG number); its status changes through actions only
+    assert o1["request_no"].startswith("CHG-") and o1["source"] == "evaluation" and o1["status"] == "proposed"
     upd = {**body, "status": "completed", "version": o1["version"]}
     r = admin.put(f"/api/scenarios/{sid}/opportunities/{o1['id']}", json=upd)
-    assert r.status_code == 422
-    upd["outcome"] = "تمت صياغة 6 أهداف قابلة للقياس"
+    assert r.status_code == 409 and r.json()["error"]["code"] == "status_via_actions"
+    upd = {**body, "responsible": "فريق التصميم والمحتوى", "version": o1["version"]}
     r = admin.put(f"/api/scenarios/{sid}/opportunities/{o1['id']}", json=upd)
     assert r.status_code == 200, r.text
-    done = next(o for o in r.json()["opportunities"] if o["id"] == o1["id"])
-    assert done["status"] == "completed" and done["completed_on"] and not done["overdue"]
     assert admin.put(f"/api/scenarios/{sid}/opportunities/{o1['id']}", json=upd).status_code == 409  # stale
+    admin.put("/api/settings/workflow", json={"mode": "off"})
+    cid = o1["id"]
+    v = admin.get(f"/api/scenarios/{sid}/changes/{cid}").json()["version"]
+    v = admin.put(f"/api/scenarios/{sid}/changes/{cid}/study", json={"version": v, "change_size": "minor"}).json()["version"]
+    v = admin.post(f"/api/scenarios/{sid}/changes/{cid}/action", json={"version": v, "action": "approve"}).json()["version"]
+    v = admin.post(f"/api/scenarios/{sid}/changes/{cid}/action", json={"version": v, "action": "start"}).json()["version"]
+    r = admin.post(f"/api/scenarios/{sid}/changes/{cid}/close", json={
+        "version": v, "version_label": "1.1", "outcome": "تمت صياغة 6 أهداف قابلة للقياس"})
+    assert r.status_code == 200, r.text
+    done = next(o for o in admin.get(f"/api/scenarios/{sid}/improvements").json()["opportunities"] if o["id"] == cid)
+    assert done["status"] == "completed" and done["completed_on"] and not done["overdue"]
     # Gap in use cannot be removed
     r = admin.post(f"/api/scenarios/{sid}/gaps/{gap['id']}/archive", json={"version": gap["version"]})
     assert r.status_code == 409 and r.json()["error"]["code"] == "gap_in_use"
@@ -273,5 +283,6 @@ def test_gaps_opportunities_and_recommendation(admin, make_user, scen):
     assert head.get("/api/improvements/gaps").json()["items"][0]["opportunities"] == 1
     recs = head.get("/api/improvements/recommendations").json()
     assert recs["total"] == 1 and recs["distribution"] == {"improve_design": 1}
-    logs = admin.get("/api/audit-logs", params={"entity_type": "improvement"}).json()
-    assert logs["total"] >= 3
+    logs = admin.get("/api/audit-logs", params={"entity_type": "improvement"}).json()  # archive
+    chg = admin.get("/api/audit-logs", params={"entity_type": "change_request"}).json()  # 2.0.0-b4: register...close
+    assert logs["total"] >= 1 and chg["total"] >= 6
