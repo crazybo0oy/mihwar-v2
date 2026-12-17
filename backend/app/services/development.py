@@ -238,6 +238,9 @@ def close_meeting(db: Session, s: Scenario, mid, data, cu: CurrentUser, ip) -> N
             _advance(db, s, stage, "acceptance", "acceptance", cu, ip, "اعتماد اختبار القبول")
         from app.services.pipeline import notify_acceptance_result
         notify_acceptance_result(db, s, m, cu)
+    elif m.meeting_type == "requirements_approval":
+        from app.services.reminders import on_requirements_meeting_closed
+        on_requirements_meeting_closed(db, s, m, cu)
     db.commit()
 
 
@@ -407,6 +410,8 @@ def test_phase(db: Session, s: Scenario, pid, data, cu: CurrentUser, ip) -> None
     db.flush()
     audit.record(db, "phase_test", user=cu.user, ip=ip, entity_type="plan_phase", entity_id=ph.id,
                  entity_label=_label(s), changes={"phase": ph.name, **audit.diff(before, _snap(ph, fields))})
+    from app.services.reminders import on_phase_test
+    on_phase_test(db, s, ph, cu)
     db.commit()
 
 
@@ -491,6 +496,8 @@ def handover(db: Session, s: Scenario, data, cu: CurrentUser, ip) -> ScenarioHan
     _advance(db, s, stage, "in_service", "handover", cu, ip,
              f"تجاوز شرط القبول: {override}" if override else "تسليم السيناريو للقسم المستلم",
              {"override": bool(override)})
+    from app.services.reminders import on_handover
+    on_handover(db, s, h, cu)
     db.commit()
     return h
 

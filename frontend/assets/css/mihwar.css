@@ -397,3 +397,16 @@ button.mh-stat.is-active { box-shadow: 0 0 0 2px var(--mh-gold); }
   .mh-srs-print { border: 0; box-shadow: none; padding: 0 !important; }
   .mh-no-print { display: none !important; }
 }
+
+/* 2.0.0: My calendar */
+.mh-badge.info { background: rgba(21,53,80,.12); color: var(--mh-navy); }
+.mh-badge.gold { background: rgba(191,161,106,.22); color: #6e5524; }
+.mh-badge svg.lucide { width: 12px; height: 12px; vertical-align: -1px; }
+.mh-cal { table-layout: fixed; }
+.mh-cal th { text-align: center; font-size: .8rem; color: var(--mh-muted); font-weight: 600; }
+.mh-cal td { height: 6.5rem; vertical-align: top; padding: .3rem; border: 1px solid var(--mh-border); }
+.mh-cal td.mh-cal-empty { background: #f8f9fb; }
+.mh-cal td.mh-cal-today { background: rgba(191,161,106,.1); }
+.mh-cal-day { font-size: .8rem; font-weight: 600; color: var(--mh-navy); margin-bottom: .2rem; }
+.mh-cal-item { display: block; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
+.mh-cal-item:hover { text-decoration: underline; }

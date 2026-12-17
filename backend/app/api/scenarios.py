@@ -189,7 +189,8 @@ def stage_action(scenario_id: UUID, data: StageActionIn, request: Request,
                  db: Session = Depends(get_db)):
     s = _get(db, cu, scenario_id)
     lifecycle.transition(db, s, data.action, cu, client_ip(request), version=data.version, reason=data.reason,
-                         priority_id=data.priority_id, self_approval_reason=data.self_approval_reason)
+                         priority_id=data.priority_id, self_approval_reason=data.self_approval_reason,
+                         review_date=data.review_date)
     return svc.build_card(db, s, cu)
 
 

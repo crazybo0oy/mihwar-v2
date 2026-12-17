@@ -91,6 +91,7 @@ class StageActionIn(_In):
     reason: str | None = _limit(5000)
     priority_id: UUID | None = None
     self_approval_reason: str | None = _limit(5000)
+    review_date: date | None = None  # defer only: when the deferred request should be reviewed (reminder)
 
 
 class StageOverrideIn(_In):
@@ -102,6 +103,7 @@ class StageOverrideIn(_In):
 class SodSettingIn(_In):
     mode: Literal["off", "warn", "enforce"]
     decision_alert_days: int | None = Field(None, ge=1, le=365)  # 2.0.0-b5: request awaiting decision alert
+    reminders: dict[str, int] | None = None  # 2.0.0 reminders: {setting key: days}; ranges in services/reminders
 
 
 class BasicUpdate(BasicFields):

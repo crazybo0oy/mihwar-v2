@@ -492,6 +492,9 @@ def close(db: Session, s: Scenario, cr_id, data, cu: CurrentUser, ip) -> CR:
                  "last_update_date": released.isoformat(), "size": cr.change_size, **extra,
                  **({"srs_version": r.get("srs_version")} if r["major"] else {})})
     db.flush()
+    if h is not None:
+        from app.services.reminders import on_handover
+        on_handover(db, s, h, cu)
     db.commit()
     return cr
 

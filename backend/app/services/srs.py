@@ -342,6 +342,8 @@ def approve(db: Session, s: Scenario, sid, data, cu: CurrentUser, ip) -> None:
                      "version_no": d.version_no, "meeting_id": str(m.id), "minutes_sha256": d.minutes_sha256,
                      "content_sha256": d.content_sha256, "scenes": len(scenes), "entity_approver": rep,
                      "self_approved": self_, "sod_mode": mode, **({"self_approval_reason": sar} if self_ and sar else {})})
+    from app.services.reminders import on_srs_approved
+    on_srs_approved(db, s, d, cu)
     db.commit()
 
 

@@ -169,7 +169,8 @@ def save_request(db: Session, s: Scenario, data, cu: CurrentUser, ip: str | None
 
 # ------------------------------------------------------------------ transitions
 def transition(db: Session, s: Scenario, action: str, cu: CurrentUser, ip: str | None, *, version: int,
-               reason: str | None = None, priority_id=None, self_approval_reason: str | None = None) -> None:
+               reason: str | None = None, priority_id=None, self_approval_reason: str | None = None,
+               review_date=None) -> None:
     if action not in TRANSITIONS:
         raise AppError("إجراء غير معروف.", code="invalid_action", status_code=422)
     sources, target, perm, need_reason = TRANSITIONS[action]
@@ -183,6 +184,13 @@ def transition(db: Session, s: Scenario, action: str, cu: CurrentUser, ip: str |
     reason = (reason or "").strip() or None
     if need_reason and not reason:
         raise AppError("السبب مطلوب لهذا الإجراء.", code="reason_required", status_code=422)
+    if review_date is not None:
+        from app.services.workflow import today_local
+        if action != "defer":
+            raise AppError("تاريخ المراجعة يحدد عند التأجيل فقط.", code="review_date_defer_only", status_code=422)
+        if review_date <= today_local():
+            raise AppError("تاريخ مراجعة الطلب المؤجل يجب أن يكون بعد اليوم.", code="invalid_review_date",
+                           status_code=422)
     row = db.get(ScenarioRequest, s.id)
     _check_version(row, version)
     if row is None:
@@ -191,6 +199,12 @@ def transition(db: Session, s: Scenario, action: str, cu: CurrentUser, ip: str |
         db.flush()
 
     extra: dict = {}
+    if action == "defer":
+        row.review_date = review_date  # optional; a reminder is sent when it is reached
+        if review_date:
+            extra["review_date"] = review_date.isoformat()
+    elif action in ("resume", "cancel", "approve", "reject"):
+        row.review_date = None
     if action == "approve":
         mode = sod_mode(db)
         self_ = is_self(s, row, cu)

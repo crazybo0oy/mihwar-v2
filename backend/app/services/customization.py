@@ -27,7 +27,7 @@ FONTS = {"IBM Plex Sans Arabic": "IBM Plex Sans Arabic (مضمن)", "Tahoma": "T
          "Segoe UI": "Segoe UI (خط النظام)", "Arial": "Arial (خط النظام)"}
 COLOR_KEYS = {"navy": "#102B46", "blue": "#153550", "gold": "#BFA16A", "red": "#802D40", "bg": "#F1F4F8",
               "sidebar": "#102B46"}
-MENU_IDS = ["dashboard", "scenarios", "scenario-new", "assignments", "review", "evaluation", "improvements", "kpis",
+MENU_IDS = ["dashboard", "calendar", "scenarios", "scenario-new", "assignments", "review", "evaluation", "improvements", "kpis",
             "reports", "documents", "users", "reference", "settings", "audit"]
 IDENTITY_KEYS = ["system_name_ar", "system_name_en", "system_subtitle", "organization_name", "login_notice"]
 HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")

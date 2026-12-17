@@ -1,4 +1,4 @@
-import { t as tr, tn } from "../assets/js/i18n.js";
+import { IS_EN, t as tr, tn } from "../assets/js/i18n.js";
 // System settings (section 24 + section 30): identity texts, colours/font/logo, dashboard layout, menu
 // names, the isolated demo display mode, Excel/CSV import with preview, and the full export.
 import { api, download, upload, validationMessage } from "../assets/js/api.js";
@@ -17,7 +17,7 @@ const TABS = [
   ["look", tr("الألوان والخط والشعار"), ["settings.manage"]],
   ["layout", tr("عناصر لوحة المعلومات"), ["settings.manage"]],
   ["menus", tr("أسماء القوائم"), ["settings.manage"]],
-  ["requests", tr("فصل المهام في الطلبات"), ["settings.manage"]],
+  ["requests", tr("الطلبات والتذكيرات"), ["settings.manage"]],
   ["demo", tr("وضع العرض التجريبي"), ["demo.manage"]],
   ["import", tr("استيراد البيانات"), ["data.import"]],
   ["export", tr("تصدير جميع البيانات"), ["data.export"]],
@@ -58,6 +58,12 @@ async function sodTab(body) {
       <label class="form-label" for="sod-alert">${tr("تنبيه الطلبات بانتظار القرار بعد (يوم)")}</label>
       <input type="number" class="form-control" style="max-width:10rem" id="sod-alert" name="decision_alert_days" min="1" max="365" value="${esc(String(wf.decision_alert_days ?? 7))}">
       <div class="form-text">${tr("يرسل إشعار مرة واحدة لمن يعتمد الطلبات عن كل طلب تجاوز هذه المدة منذ تاريخه دون قرار. الافتراضي 7 أيام.")}</div>
+      <hr>
+      <h2 class="h6">${tr("التذكيرات")}</h2>
+      <p class="small text-muted">${tr("إشعارات داخل النظام فقط، مرة واحدة لكل بند، لمن يعنيهم البند ويطلعون على السيناريو. القائمة الكاملة ومن يستلم كل تذكير في دليل المستخدم.")}</p>
+      <div class="row g-3">${(wf.reminders || []).map((r) => `<div class="col-md-6"><label class="form-label small" for="rem-${esc(r.key)}">${esc(IS_EN ? r.label_en : r.label_ar)}</label>
+        <input type="number" class="form-control" style="max-width:10rem" id="rem-${esc(r.key)}" data-rem="${esc(r.key)}" min="${r.min}" max="${r.max}" value="${esc(String(r.value))}">
+        <div class="form-text">${tr("الافتراضي")} ${r.default}</div></div>`).join("")}</div>
     </div>
     <div class="mh-card-foot"><button type="submit" class="btn btn-primary" id="sod-save"><i data-lucide="save"></i> ${tr("حفظ")}</button></div></form>`;
   const form = body.querySelector("#sod-form");
@@ -67,7 +73,9 @@ async function sodTab(body) {
     const btn = body.querySelector("#sod-save");
     setBusy(btn, true);
     try {
-      await api("/settings/workflow", { method: "PUT", body: { mode: form.querySelector('[name="mode"]:checked').value, decision_alert_days: Number(form.querySelector("#sod-alert").value) || 7 } });
+      const reminders = {};
+      form.querySelectorAll("[data-rem]").forEach((i) => { reminders[i.dataset.rem] = Number(i.value); });
+      await api("/settings/workflow", { method: "PUT", body: { mode: form.querySelector('[name="mode"]:checked').value, decision_alert_days: Number(form.querySelector("#sod-alert").value) || 7, reminders } });
       dirty = false;
       toast(tr("تم حفظ الإعداد."));
     } catch (err) { toast(validationMessage(err), "error"); } finally { setBusy(btn, false); }

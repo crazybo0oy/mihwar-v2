@@ -816,4 +816,14 @@ erDiagram
         UUID user_id FK
         TIMESTAMP_WITH_TIME_ZONE occurred_at
     }
+    scenario_requests {
+        UUID scenario_id PK
+        DATE request_date
+        DATE desired_date
+        VARCHAR decision
+        UUID decided_by FK
+        DATE review_date "0011: review date of a deferral"
+    }
 ```
+
+> **2.0.0 – التذكيرات والتقويم (ترحيل `0011`):** عمود واحد جديد `scenario_requests.review_date` (DATE، اختياري): تاريخ مراجعة الطلب المؤجل. لا جداول أو علاقات جديدة؛ إعدادات مدد التذكير صفوف في `system_settings` (المجموعة `reminders`)، والتذكيرات صفوف في `notifications`.

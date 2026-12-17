@@ -141,10 +141,12 @@
 | POST | `/scenarios` | `scenarios.create` | (تغير في b1) `origin`: `request` (الافتراضي، يتطلب `requesting_entity_id`، ويبدأ "طلب جديد") أو `inventory` (المرحلة من الحالة التشغيلية) |
 | GET | `/scenarios` | عرض | (تغير في b1) فلاتر جديدة: `lifecycle_stage`، `stage_group` (requests\|pipeline\|in_service)، `origin`، `priority_id`، `requesting_entity_id`، `self_approved` |
 | GET/PUT | `/scenarios/{id}/request` | عرض / `requests.study` | تبويب الطلب والدراسة (بيانات الطلب، الدراسة الأولية، الجدوى) مع `version` |
-| POST | `/scenarios/{id}/stage` | `requests.study` أو `requests.approve` | إجراء `{action, version, reason?, priority_id?, self_approval_reason?}`: `start_study`، `approve`، `reject`، `defer`، `resume`، `cancel`؛ فصل المهام حسب الإعداد |
+| POST | `/scenarios/{id}/stage` | `requests.study` أو `requests.approve` | إجراء `{action, version, reason?, priority_id?, self_approval_reason?, review_date?}`: `start_study`، `approve`، `reject`، `defer`، `resume`، `cancel`؛ فصل المهام حسب الإعداد. `review_date` (التذكيرات) مع `defer` فقط وبعد اليوم، وإلا 422 (`review_date_defer_only` / `invalid_review_date`)؛ يظهر في `lifecycle.request.review_date` ويفرغ عند الاستئناف |
 | POST | `/scenarios/{id}/stage/override` | `settings.manage` | تعديل يدوي للمرحلة بسبب إلزامي |
 | GET | `/scenarios/{id}/stage-history` | عرض | سجل المراحل (إضافة فقط) |
 | GET/PUT | `/settings/workflow` | `settings.manage` | `{mode: off\|warn\|enforce, decision_alert_days?: 1..365}`: فصل المهام (b1) ومدة تنبيه الطلب بانتظار القرار (b5، الافتراضي 7) |
+| GET/PUT | `/settings/workflow` (التذكيرات) | `settings.manage` | يضيف `reminders`: في GET قائمة `{key, value, default, min, max, label_ar, label_en}` للمدد التسع؛ في PUT كائن اختياري `{key: days}`. مفتاح غير معروف أو قيمة خارج النطاق ← 422 دون حفظ أي شيء. يسجل في التدقيق `settings_change` |
+| GET | `/calendar` | `dashboard.view` | "تقويمي": `date_from`، `date_to` (الافتراضي الشهر الحالي، حتى 400 يوم وإلا 422)، `mine` (ما يخص المستخدم فقط). يرجع `{from, to, kinds, count, items: [{date, kind, title, detail, scenario_id, reference_no, scenario_name, link, mine, status}]}` والأنواع: `meeting`، `phase_end`، `desired_date`، `deferral_review`، `assignment_due` (تكليفات المستخدم، أو كل التكليفات الظاهرة لمن يملك `assignments.manage`)، `evaluation_review`. النطاق = السيناريوهات التي يطلع عليها المستخدم، دون المؤرشف والتجريبي |
 | GET | `/scenarios/{id}/development` | عرض | تبويب التطوير: الاجتماعات والخطة ومراحلها والتسليم والإصدارات وما يسمح به |
 | GET | `/scenarios/{id}/versions` | عرض | سجل إصدارات السيناريو (تسليم / تعديل / ترحيل) |
 | POST/PUT | `/scenarios/{id}/meetings[/{mid}]` | `development.manage` (اجتماع القبول: `acceptance.record`) | تسجيل اجتماع أو تعديله وهو مفتوح |

@@ -4,6 +4,7 @@ import { IS_EN, t } from "./i18n.js";
 
 export const MENU = [
   { id: "dashboard", label: t("لوحة المعلومات"), icon: "layout-dashboard", perms: ["dashboard.view"], phase: 1 },
+  { id: "calendar", label: t("تقويمي"), icon: "calendar-days", perms: ["dashboard.view"], phase: 5 },
   { id: "scenarios", label: t("سجل السيناريوهات"), icon: "library", perms: ["scenarios.view_all", "scenarios.view_assigned"], phase: 2 },
   { id: "scenario-new", label: t("إضافة سيناريو"), icon: "file-plus-2", perms: ["scenarios.create"], phase: 2 },
   { id: "assignments", label: t("التكليفات والمهام"), icon: "list-checks", perms: ["assignments.manage", "assignments.view_own"], phase: 3 },

@@ -123,3 +123,11 @@ def report_print(code: str, request: Request, cu: CurrentUser = Depends(require_
                  db: Session = Depends(get_db)):
     reports.log_print(db, cu, code, client_ip(request))
     return Response(status_code=204)
+
+
+# ------------------------------------------------------------------ 2.0.0: my calendar (read-only)
+@router.get("/calendar", summary="تقويمي: المواعيد المرتبطة بالسيناريوهات التي يطلع عليها المستخدم")
+def my_calendar(date_from: date | None = Query(None), date_to: date | None = Query(None), mine: bool = Query(False),
+                cu: CurrentUser = Depends(require_permission("dashboard.view")), db: Session = Depends(get_db)):
+    from app.services import calendar
+    return calendar.items(db, cu, date_from, date_to, mine)

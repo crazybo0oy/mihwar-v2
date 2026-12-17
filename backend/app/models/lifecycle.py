@@ -63,6 +63,7 @@ class ScenarioRequest(AuditMixin, Base):
     self_approved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
     self_approval_reason: Mapped[str | None] = mapped_column(Text)
     sod_mode: Mapped[str | None] = mapped_column(String(10))
+    review_date: Mapped[date | None] = mapped_column(Date)  # 2.0.0 reminders: review date of a deferral (0011)
 
 
 class ScenarioStageHistory(UUIDPrimaryKey, Base):

@@ -717,6 +717,7 @@ function renderRequest() {
       <strong>${tr("قرار الطلب:")}</strong> ${esc(STAGES[{ approved: "approved_for_execution", rejected: "rejected", deferred: "deferred" }[data.decision]][0])}
       ${data.decided_by_name ? ` · ${esc(data.decided_by_name)}` : ""} · ${fmtDateTime(data.decided_at)}
       ${data.decision_reason ? `<div>${tr("السبب:")} ${esc(data.decision_reason)}</div>` : ""}
+      ${data.review_date ? `<div>${tr("تاريخ مراجعة الطلب المؤجل:")} ${fmtDate(data.review_date)}</div>` : ""}
       ${data.self_approved ? `<div><span class="mh-badge warn">${tr("اعتماد ذاتي")}</span> ${esc(data.self_approval_reason || "")}</div>` : ""}</div>` : "";
   pane.innerHTML = `
     ${reason ? `<div class="alert alert-light border small">${esc(reason)}</div>` : ""}
@@ -783,6 +784,9 @@ function stageAction(action) {
         ${prio.map((o) => `<option value="${esc(o.id)}" ${o.id === cur ? "selected" : ""}>${esc(tn(o))}</option>`).join("")}</select>` : ""}
       <label class="form-label" for="st-reason">${needReason ? tr("السبب (إلزامي)") : tr("ملاحظة (اختيارية)")}</label>
       <textarea class="form-control" id="st-reason" rows="3" maxlength="5000" ${needReason ? "required" : ""}></textarea>
+      ${action === "defer" ? `<label class="form-label mt-3" for="st-review">${tr("تاريخ مراجعة الطلب (اختياري)")}</label>
+        <input type="date" class="form-control" style="max-width:14rem" id="st-review">
+        <div class="form-text">${tr("عند حلول هذا التاريخ يصل تذكير لمن يعتمد الطلبات ولمسجل الطلب.")}</div>` : ""}
       <div id="st-self" class="${selfWarn ? "" : "mh-hidden"} mt-3">
         <div class="alert alert-warning small mb-2">${tr("أنت من سجل هذا الطلب أو أعد دراسته. يسمح بالاعتماد الذاتي بسند مكتوب، ويظهر في البطاقة وقائمة الاعتمادات الذاتية وسجل التدقيق.")}</div>
         <label class="form-label" for="st-self-reason">${tr("سند الاعتماد الذاتي (إلزامي)")}</label>
@@ -806,6 +810,7 @@ function stageAction(action) {
       S.card = await api(`/scenarios/${S.id}/stage`, { method: "POST", body: {
         action, version: S.card.lifecycle.request.version, reason: reason || null,
         priority_id: pr && pr.value ? pr.value : null, self_approval_reason: selfReason || null,
+        ...(content.querySelector("#st-review") && content.querySelector("#st-review").value ? { review_date: content.querySelector("#st-review").value } : {}),
       } });
       closeModal();
       toast(`${tr("تم:")} ${STAGE_ACTIONS[action]}.`);

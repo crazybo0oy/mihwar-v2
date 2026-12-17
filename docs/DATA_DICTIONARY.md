@@ -92,7 +92,7 @@
 | `username` | VARCHAR(60) | لا |  |  |  |
 | `action` | VARCHAR(50) | نعم |  |  |  |
 | `entity_type` | VARCHAR(50) | لا |  |  |  |
-| `entity_id` | VARCHAR(64) | لا |  |  |  |
+| `entity_id` | VARCHAR(64) | لا |  |  | معرف البند. يمنع التكرار: لا يرسل تذكير بالنوع نفسه للبند نفسه مرتين. في التذكيرات التي قد تتكرر بتاريخ جديد يكون `<uuid>:<YYYY-MM-DD>` (التاريخ المرغوب، تاريخ المراجعة، موعد الاجتماع، نهاية المرحلة، آخر تعديل للمسودة، آخر استخدام)، و`<uuid>:<status>` لطلب التعديل المنتظر |
 | `entity_label` | VARCHAR(200) | لا |  |  |  |
 | `succeeded` | BOOLEAN | نعم |  |  |  |
 | `ip_address` | VARCHAR(45) | لا |  |  |  |
@@ -901,6 +901,8 @@
 | `updated_by` | UUID | لا |  | users.id | آخر من عدل السجل |
 | `version` | INTEGER | نعم |  |  | رقم الإصدار للتحكم في التعديل المتزامن |
 
+مفاتيح التذكيرات (2.0.0، المجموعة `reminders`، `value_type=int`، تنشأ عند أول حفظ من الإعدادات، والقيمة الافتراضية تستخدم ما لم تحفظ): `reminder_study_start_days` (3)، `reminder_desired_date_days` (7)، `reminder_meeting_before_days` (1، من 1 إلى 30)، `reminder_meeting_open_days` (3)، `reminder_phase_ending_days` (3)، `reminder_srs_stale_days` (14)، `reminder_handover_days` (7)، `reminder_change_wait_days` (7)، `reminder_usage_gap_days` (90، من 1 إلى 730). البقية من 1 إلى 365. إلى جانب `request_decision_alert_days` (b5، المجموعة `workflow`).
+
 ## `user_roles` – ربط المستخدمين بالأدوار
 
 | العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
@@ -999,6 +1001,7 @@
 | `self_approved` | BOOLEAN | نعم |  |  | اعتماد ذاتي: المعتمِد هو من سجل البطاقة أو أعد الدراسة |
 | `self_approval_reason` | TEXT | لا |  |  | سند الاعتماد الذاتي (إلزامي في مستوى `warn`) |
 | `sod_mode` | VARCHAR(10) | لا |  |  | مستوى فصل المهام وقت الاعتماد. CHECK `ck_scen_req_sod_mode`: off / warn / enforce |
+| `review_date` | DATE | لا |  |  | (ترحيل `0011`) تاريخ مراجعة الطلب المؤجل، يحدد اختياريا مع قرار التأجيل (بعد اليوم) ويفرغ عند الاستئناف أو أي قرار آخر. عند حلوله يرسل تذكير `request_deferral_review` |
 
 ## `scenario_stage_history` – (2.0.0) سجل مراحل السيناريو (إضافة فقط)
 
