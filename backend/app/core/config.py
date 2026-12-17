@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     initial_admin_full_name: str = "مدير النظام"
 
     storage_dir: str = "/app/storage"
+    # Set only when running without Nginx (Windows native mode): the backend then serves the frontend.
+    frontend_dir: str | None = None
     upload_max_mb: int = 20
 
     @field_validator("environment")

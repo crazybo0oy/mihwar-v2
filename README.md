@@ -1,6 +1,8 @@
 # محور – سجل السيناريوهات الافتراضية (MIHWAR)
 
 > **محور 2.0 يعمل جنبا إلى جنب مع محور 1.x:** اسم مشروع Docker هنا `mihwar2` والعنوان `http://localhost:8081`، فلا يلمس قاعدة بيانات النسخة القديمة (`mihwar`، المنفذ 8080). يبدأ النظام الجديد بقاعدة فارغة. لنقل بياناتك القديمة: خذ نسخة احتياطية من النظام القديم بـ `backup_mihwar.bat` (في مجلده)، ثم استعدها هنا بـ `restore_mihwar.bat`، ثم شغل `start_mihwar.bat` فتتم الترقية إلى 2.0 تلقائيا عند التشغيل، ومؤشراتك الأربعة عشر تبقى كما هي (مختبر آليا).
+>
+> **بدون Docker:** شغل `install_mihwar_native.bat` مرة واحدة (يحتاج Python 3.12 وPostgreSQL 16 مثبتين على Windows)، ثم `start_mihwar_native.bat`. التفاصيل في `docs/NATIVE_WINDOWS.md`.
 
 نظام ويب عربي متعدد المستخدمين لمركز التدريب الافتراضي، لحصر السيناريوهات الافتراضية القائمة وجمع بياناتها الفنية والإدارية والتدريبية وتقييم وضعها الراهن وتحديد فرص تحسينها، تمهيدا لمنظومة محور المؤسسية.
 
@@ -22,6 +24,8 @@
 5. نسخة احتياطية: `backup_mihwar.bat`، واستعادة: `restore_mihwar.bat`.
 
 التفاصيل في [دليل التثبيت](docs/INSTALLATION_GUIDE.md).
+
+**دون Docker:** يمكن التشغيل بتثبيت Python وPostgreSQL مباشرة على Windows. راجع [التشغيل دون Docker](docs/NATIVE_WINDOWS.md).
 
 ## التقنيات
 FastAPI · SQLAlchemy · Alembic · Pydantic · PostgreSQL 16 · Nginx · Docker Compose · Bootstrap 5 RTL · Chart.js · Lucide · IBM Plex Sans Arabic
@@ -52,6 +56,7 @@ MIHWAR/
 | دليل المستخدم | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) |
 | دليل مدير النظام | [docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md) |
 | التثبيت والتشغيل المحلي | [docs/INSTALLATION_GUIDE.md](docs/INSTALLATION_GUIDE.md) |
+| التشغيل على Windows دون Docker | [docs/NATIVE_WINDOWS.md](docs/NATIVE_WINDOWS.md) |
 | النشر الخارجي (VPS + HTTPS) | [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md) |
 | النسخ الاحتياطي والاستعادة | [docs/BACKUP_RESTORE.md](docs/BACKUP_RESTORE.md) |
 | الترحيل إلى Oracle | [docs/ORACLE_MIGRATION.md](docs/ORACLE_MIGRATION.md) |

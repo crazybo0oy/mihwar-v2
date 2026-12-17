@@ -26,3 +26,9 @@ storage/branding/*
 backups/
 deployment/certs/*.pem
 deployment/acme/.well-known/
+# Windows native mode (no Docker)
+native.env
+.venv-native/
+logs/
+run/
+storage/.restore-tmp/
