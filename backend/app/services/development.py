@@ -409,6 +409,8 @@ def handover(db: Session, s: Scenario, data, cu: CurrentUser, ip) -> ScenarioHan
             raise Forbidden("تجاوز شرط اختبار القبول يتطلب صلاحية اعتماد الطلبات.", code="override_forbidden")
         if len(override) < 5:
             raise _invalid("اكتب سببا واضحا لتجاوز شرط اختبار القبول.", "reason_required")
+    from app.services.srs import approved_doc
+    srs_doc = approved_doc(db, s)  # 2.0.0-b3: warn (never block) when no approved SRS exists
     vals = data.model_dump(exclude={"override_reason", "version_label"})
     h = ScenarioHandover(scenario_id=s.id, version_label=label, override_reason=override,
                          acceptance_mtg_id=acc.id if acc else None, created_by=cu.id, updated_by=cu.id, **vals)
@@ -452,6 +454,7 @@ def handover(db: Session, s: Scenario, data, cu: CurrentUser, ip) -> ScenarioHan
                      "acceptance_meeting": str(acc.id) if acc else None,
                      **({"override_reason": override} if override else {}),
                      **({"minutes": att.original_name, "minutes_sha256": att.sha256} if att else {}),
+                     "srs_approved_version": srs_doc.version_no if srs_doc else None,
                      "auto_filled": filled})
     _advance(db, s, stage, "in_service", "handover", cu, ip,
              f"تجاوز شرط القبول: {override}" if override else "تسليم السيناريو للقسم المستلم",
@@ -574,11 +577,17 @@ def payload(db: Session, s: Scenario, cu: CurrentUser) -> dict:
             "minutes_name": attachments.get(h.minutes_att_id), "created_by_name": names.get(h.created_by)}
             if h else None),
         "acceptance_ok": acc is not None,
+        "srs_approved": _srs_approved(db, s),
         "attachments": selectable,
         "users": ([{"id": str(u.id), "full_name": u.full_name} for u in sorted(
             _dev_users(db), key=lambda u: u.full_name)] if can["manage"] else []),
     })
     return out
+
+
+def _srs_approved(db: Session, s: Scenario) -> bool:
+    from app.services.srs import approved_doc
+    return approved_doc(db, s) is not None
 
 
 def _dev_users(db: Session) -> list[User]:

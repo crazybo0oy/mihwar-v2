@@ -104,7 +104,8 @@ export function listRow(list, item, lookups, readonly) {
     const html = fieldHtml({ ...f, wide: false }, item ? item[f.name] : null, lookups, { prefix: `r${rowSeq}-`, readonly });
     return html.replace(/class="col-[^"]*/, `class="col ${f.cls || ""}`);
   }).join("");
-  return `<div class="row g-2 align-items-end mh-list-row">${cells}
+  const keep = list.keepId && item && item.id ? ` data-id="${esc(item.id)}"` : "";
+  return `<div class="row g-2 align-items-end mh-list-row"${keep}>${cells}
     ${readonly ? "" : `<div class="col-auto"><button type="button" class="btn btn-sm btn-outline-danger" data-remove aria-label="${t("حذف العنصر")}"><i data-lucide="trash-2"></i></button></div>`}
   </div>`;
 }
@@ -115,8 +116,10 @@ export function collectList(root, list) {
   return [...fs.querySelectorAll(".mh-list-row")].map((row) => {
     const o = {};
     list.fields.forEach((f) => { o[f.name] = readValue(row.querySelector(`[name="${f.name}"]`)); });
+    // 2.0.0-b3: lists with keepId (scenes) send the row id so the server keeps the row and its other fields
+    if (list.keepId && row.dataset.id) Object.defineProperty(o, "id", { value: row.dataset.id, enumerable: false });
     return o;
-  }).filter((o) => Object.values(o).some((v) => v !== null));
+  }).filter((o) => Object.values(o).some((v) => v !== null)).map((o) => (o.id ? { id: o.id, ...o } : o));
 }
 
 export function clearErrors(root) {

@@ -48,6 +48,9 @@ PERMISSIONS: list[tuple[str, str, str]] = [
     ("development.manage", "development", "إدارة التطوير: الاجتماعات وخطة المشروع والتسليم"),
     ("phases.test", "development", "تسجيل نتيجة اختبار مراحل الخطة"),
     ("acceptance.record", "development", "تسجيل اجتماع اختبار القبول ونتيجته"),
+    # 2.0.0-b3: requirements document (SRS) and storyboard
+    ("srs.edit", "development", "تحرير مسودة وثيقة المتطلبات (SRS) والمخطط القصصي"),
+    ("srs.approve", "development", "اعتماد إصدار وثيقة المتطلبات (SRS) بعد اجتماع اعتماد المتطلبات"),
 ]
 
 # When a permission first appears in an existing installation (upgrade), it is granted to every existing role
@@ -79,7 +82,7 @@ ROLES: dict[str, tuple[str, str, str, list[str]]] = {
             "workflow.approve", "workflow.reopen", "evaluations.manage", "improvements.manage",
             "kpis.view", "kpis.manage", "reports.view", "reports.export", "documents.view",
             "documents.upload", "users.view", "requests.study", "requests.approve",
-            "development.manage", "phases.test", "acceptance.record",
+            "development.manage", "phases.test", "acceptance.record", "srs.edit", "srs.approve",
         ],
     ),
     "programmer": (
@@ -88,7 +91,7 @@ ROLES: dict[str, tuple[str, str, str, list[str]]] = {
         "إدخال البيانات الفنية ومعلومات التطوير للسيناريوهات المكلف بها وإرفاق الوثائق المصرح بها.",
         [
             "dashboard.view", "scenarios.view_assigned", "scenarios.edit_technical", "assignments.view_own",
-            "workflow.submit", "documents.view", "documents.upload",
+            "workflow.submit", "documents.view", "documents.upload", "srs.edit",
         ],
     ),
     "employee": (
@@ -98,7 +101,7 @@ ROLES: dict[str, tuple[str, str, str, list[str]]] = {
         [
             "dashboard.view", "scenarios.view_assigned", "scenarios.edit_admin_training", "assignments.view_own",
             "workflow.submit", "documents.view", "documents.upload", "scenarios.create", "requests.study",
-            "development.manage", "phases.test", "acceptance.record",
+            "development.manage", "phases.test", "acceptance.record", "srs.edit", "srs.approve",
         ],
     ),
     "reviewer": (

@@ -5,6 +5,7 @@ import { t as tr } from "../assets/js/i18n.js";
 import { api, upload, validationMessage } from "../assets/js/api.js";
 import { closeModal, emptyState, esc, fmtDate, fmtDateTime, guardModalForm, icons, openModal, setBusy, toast } from "../assets/js/ui.js";
 import { mapBadge } from "./eval-common.js";
+import { renderSrs } from "./scenario-srs.js";
 
 export const MEETING_TYPES = {
   request: [tr("اجتماع الطلب"), "role"], developers: [tr("اجتماع المطورين"), "role"],
@@ -77,7 +78,7 @@ function draw() {
   const c = d.can;
   const canAddMeeting = c.meetings || c.acceptance;
   pane.innerHTML = `
-    <div class="mh-section-info small text-muted mb-2">${tr("سجلات العملية (الاجتماعات والخطة والتسليم) مستقلة عن حالة توثيق البطاقة ولا يمنعها اعتماد البطاقة. الاجتماع المغلق يقفل، والتصحيح بسجل بديل يشير إلى الأصل.")}</div>
+    <div class="mh-section-info small text-muted mb-2">${tr("سجلات العملية (الاجتماعات ووثيقة المتطلبات والخطة والتسليم) مستقلة عن حالة توثيق البطاقة ولا يمنعها اعتماد البطاقة. الاجتماع المغلق يقفل، والتصحيح بسجل بديل يشير إلى الأصل.")}</div>
     <div class="mh-card p-3 mb-3">
       <div class="d-flex justify-content-between align-items-center mb-2"><h2 class="h6 mb-0">${tr("الاجتماعات (")}${d.meetings.length})</h2>
         ${canAddMeeting ? `<button type="button" class="btn btn-sm btn-primary" id="dv-mtg-add"><i data-lucide="plus"></i> ${tr("تسجيل اجتماع")}</button>` : ""}</div>
@@ -101,6 +102,7 @@ function draw() {
             ${mine && m.status === "closed" && !m.replaced_by ? `<button type="button" class="btn btn-sm btn-link" data-mtg-fix="${i}">${tr("تصحيح")}</button>` : ""}</td></tr>`;
         }).join("")}</tbody></table></div>` : emptyState(tr("لم تسجل اجتماعات."), "users")}
     </div>
+    <div id="dv-srs"></div>
     <div class="mh-card p-3 mb-3">
       <h2 class="h6 mb-2">${tr("خطة المشروع")}</h2>
       <form id="dv-plan" class="row g-2 align-items-end mb-3" novalidate>
@@ -135,6 +137,7 @@ function draw() {
     </div>
     ${versionsCard(d)}`;
   icons(pane);
+  renderSrs(pane.querySelector("#dv-srs"), { scenarioId: D.scenarioId }).catch((err) => toast(validationMessage(err), "error"));
   const on = (sel, fn) => { const b = pane.querySelector(sel); if (b) b.addEventListener("click", fn); };
   on("#dv-mtg-add", () => meetingModal(null));
   on("#dv-ph-add", () => phaseModal(null));
@@ -351,7 +354,8 @@ function handoverHtml(d) {
     return `<p class="text-muted small mb-0">${d.stage === "approved_for_execution" ? tr("يتاح التسليم بعد بدء التطوير.") : tr("لم يسجل التسليم بعد.")}</p>`;
   }
   const today = new Date().toISOString().slice(0, 10);
-  return `${d.acceptance_ok ? `<div class="alert alert-success small">${tr("يوجد اجتماع اختبار قبول مغلق بنتيجة معتمدة.")}</div>`
+  return `${d.srs_approved ? "" : `<div class="alert alert-warning small">${tr("تنبيه: لا توجد وثيقة متطلبات (SRS) معتمدة لهذا الطلب. يمكن التسليم، لكن يفضل اعتماد الوثيقة أولا.")}</div>`}
+    ${d.acceptance_ok ? `<div class="alert alert-success small">${tr("يوجد اجتماع اختبار قبول مغلق بنتيجة معتمدة.")}</div>`
     : `<div class="alert alert-warning small">${tr("لا يوجد اجتماع اختبار قبول مغلق بنتيجة \"معتمد\" أو \"معتمد بملاحظات\". التسليم يتطلبه، ويسمح بالتجاوز بسبب مكتوب لمن يملك صلاحية اعتماد الطلبات.")}</div>`}
     <form id="dv-hand" class="row g-2" novalidate>
       <div class="col-md-3"><label class="form-label" for="hd-date">${tr("تاريخ التسليم")} <span class="text-danger">*</span></label><input type="date" class="form-control" id="hd-date" required value="${today}"></div>

@@ -384,3 +384,16 @@ button.mh-stat.is-active { box-shadow: 0 0 0 2px var(--mh-gold); }
 .mh-stepper li.current { background: var(--mh-blue); color: #fff; font-weight: 600; }
 .mh-stepper li.current.side { background: var(--mh-red); }
 .mh-origin-choice .form-check { padding: .6rem 2.2rem; border: 1px solid #dde3ea; border-radius: 8px; height: 100%; }
+
+/* ---------- 2.0.0-b3: SRS and storyboard ---------- */
+.mh-pre { white-space: pre-wrap; }
+.mh-scene-img { max-width: 100%; max-height: 140px; border-radius: 6px; border: 1px solid #dde3ea; object-fit: contain; background: #fff; }
+.mh-scene-noimg { height: 90px; display: flex; align-items: center; justify-content: center; border: 1px dashed #c9d1db; border-radius: 6px; }
+.mh-srs-mark { text-align: center; font-weight: 600; color: var(--mh-navy); border-bottom: 2px solid var(--mh-gold); padding-bottom: .35rem; }
+.mh-srs-mark.is-draft { color: var(--mh-red); }
+.mh-srs-img { display: block; max-width: 100%; max-height: 360px; margin: .5rem auto; border: 1px solid #dde3ea; }
+.mh-srs-scene { break-inside: avoid; border-top: 1px solid #e6eaf0; padding-top: .5rem; margin-top: .5rem; }
+@media print {
+  .mh-srs-print { border: 0; box-shadow: none; padding: 0 !important; }
+  .mh-no-print { display: none !important; }
+}

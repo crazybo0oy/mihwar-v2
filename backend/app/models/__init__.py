@@ -22,3 +22,4 @@ from app.models.lifecycle import ScenarioRequest, ScenarioStageHistory  # noqa: 
 from app.models.development import (  # noqa: F401
     ScenarioHandover, ScenarioMeeting, ScenarioPlan, ScenarioPlanPhase, ScenarioVersion,
 )
+from app.models.srs import SrsDocument, SrsScene, SrsSection  # noqa: F401

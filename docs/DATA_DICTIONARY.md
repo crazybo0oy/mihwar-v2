@@ -652,9 +652,14 @@
 | `scenario_id` | UUID | نعم |  | scenarios.id |  |
 | `title` | VARCHAR(250) | نعم |  |  |  |
 | `description` | TEXT | لا |  |  |  |
+| `interactions` | TEXT | لا |  |  | (2.0.0-b3) التفاعلات في المشهد |
+| `decision_points` | TEXT | لا |  |  | (2.0.0-b3) نقاط القرار |
+| `feedback` | TEXT | لا |  |  | (2.0.0-b3) التغذية الراجعة |
+| `notes` | TEXT | لا |  |  | (2.0.0-b3) ملاحظات |
+| `image_att_id` | UUID | لا |  | attachments.id (`fk_scene_image`) | (2.0.0-b3) صورة المشهد (PNG/JPG/WEBP، دون بيانات EXIF) |
 | `sort_order` | INTEGER | نعم |  |  |  |
 | `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
-| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID. منذ 2.0.0-b3 يبقى ثابتا عند حفظ القائمة (تحديث بالمعرف بدل الحذف والإدراج) فلا تضيع روابط الصور |
 
 ## `scenario_skills` – المهارات المستهدفة
 
@@ -1082,3 +1087,49 @@
 | `handover_id` | UUID | لا |  | scenario_handovers.id (`fk_scen_ver_handover`) | التسليم الذي أنشأ الإصدار |
 
 ترحيل `0008` ينشئ صف `migration` لكل سيناريو له `scenario_version` في البيانات الفنية (بتاريخ `last_update_date`). أسماء القيود والفهارس الجديدة كلها ≤ 30 حرفا.
+
+## `srs_documents` – (2.0.0-b3) إصدارات وثيقة المتطلبات SRS (يرث أعمدة التتبع)
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `id` | UUID | نعم | PK |  |  |
+| `scenario_id` | UUID | نعم |  | scenarios.id (`fk_srs_doc_scenario`) | UNIQUE `uq_srs_doc_version` (scenario_id, version_no) |
+| `change_req_id` | UUID | لا |  | improvement_opportunities.id (`fk_srs_doc_change_req`) | محجوز للدفعة b4. فهرس `ix_srs_doc_change_req` |
+| `version_no` | INTEGER | نعم |  |  | رقم الإصدار 1، 2، ... |
+| `status` | VARCHAR(12) | نعم |  |  | CHECK `ck_srs_doc_status`: draft, approved, superseded. المعتمد والمستبدل **لا يعدلان** (يرفض الخادم حتى للمدير) |
+| `based_on_id` | UUID | لا |  | srs_documents.id (`fk_srs_doc_based_on`) | الإصدار الذي نسخت منه المسودة |
+| `change_summary` | TEXT | لا |  |  | ملخص التغيير |
+| `last_edit_by` | UUID | لا |  | users.id (`fk_srs_doc_last_edit`) | آخر من عدل المسودة (لقاعدة فصل المهام) |
+| `approved_at` / `approved_by` | TIMESTAMPTZ / UUID | لا |  | users.id (`fk_srs_doc_approved_by`) | من سجل الاعتماد ومتى |
+| `approval_mtg_id` | UUID | لا |  | scenario_meetings.id (`fk_srs_doc_mtg`) | اجتماع اعتماد المتطلبات المغلق (اجتماع واحد لإصدار واحد) |
+| `minutes_att_id` | UUID | لا |  | attachments.id (`fk_srs_doc_minutes`) | المحضر الموقع |
+| `minutes_sha256` | VARCHAR(64) | لا |  |  | بصمة المحضر وقت الاعتماد |
+| `entity_approver` | VARCHAR(310) | لا |  |  | ممثل الجهة وصفته (من الاجتماع) |
+| `content_sha256` | VARCHAR(64) | لا |  |  | بصمة المحتوى المجمد (الأقسام + المشاهد + بصمات الصور) |
+| `self_approved` | BOOLEAN | نعم |  |  | اعتماد ذاتي (المعتمد أنشأ الإصدار أو عدله آخر مرة) |
+| `self_appr_reason` | TEXT | لا |  |  | سند الاعتماد الذاتي |
+| `sod_mode` | VARCHAR(10) | لا |  |  | وضع فصل المهام وقت الاعتماد |
+
+## `srs_sections` – (2.0.0-b3) أقسام إصدار الوثيقة (يرث أعمدة التتبع)
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `id` | UUID | نعم | PK |  |  |
+| `srs_id` | UUID | نعم |  | srs_documents.id (`fk_srs_sec_doc`) | فهرس `ix_srs_sec_doc` (srs_id, sort_order) |
+| `section_code` | VARCHAR(60) | نعم |  |  | رمز القسم من القائمة المرجعية `srs_section`. UNIQUE `uq_srs_sec_code` (srs_id, section_code) |
+| `title` / `title_en` | VARCHAR(200) | نعم / لا |  |  | عنوان القسم منسوخا وقت إنشاء الإصدار |
+| `body` | TEXT | لا |  |  | المحتوى |
+| `sort_order` | INTEGER | نعم |  |  | الترتيب |
+
+## `srs_scenes` – (2.0.0-b3) لقطة المخطط القصصي المجمدة عند الاعتماد (يرث أعمدة التتبع)
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `id` | UUID | نعم | PK |  |  |
+| `srs_id` | UUID | نعم |  | srs_documents.id (`fk_srs_scene_doc`) | فهرس `ix_srs_scene_doc` |
+| `source_scene_id` | UUID | لا |  |  | معرف المشهد في `scenario_scenes` وقت الاعتماد (دون مفتاح أجنبي) |
+| `sort_order`, `title`, `description`, `interactions`, `decision_points`, `feedback`, `notes` | | | | | نسخة من المشهد |
+| `image_att_id` | UUID | لا |  | attachments.id (`fk_srs_scene_image`) | الصورة (لا تؤرشف بعد الاعتماد) |
+| `image_sha256` | VARCHAR(64) | لا |  |  | بصمة الصورة وقت الاعتماد |
+
+ترحيل `0009` (مع downgrade) ينشئ الجداول الثلاثة ويضيف أعمدة المخطط القصصي إلى `scenario_scenes`. لا ملء بيانات. القائمة المرجعية الجديدة `srs_section` (12 قسما افتراضيا) ونوع الوثيقة `srs` تضاف عبر `bootstrap`. أسماء القيود والفهارس الجديدة كلها ≤ 30 حرفا.

@@ -188,8 +188,16 @@ class TrainingIn(Versioned):
 
 # ---------------- Tab 4: design ----------------
 class SceneIn(_In):
+    """A storyboard scene. `id` keeps the row (and its image link) across saves; fields that are not sent keep
+    their stored value (the design tab sends title/description only)."""
+    id: UUID | None = None
     title: str = Field(min_length=1, max_length=250)
     description: str | None = _limit(5000)
+    interactions: str | None = _limit(5000)
+    decision_points: str | None = _limit(5000)
+    feedback: str | None = _limit(5000)
+    notes: str | None = _limit(5000)
+    image_att_id: UUID | None = None
 
 
 class DesignIn(Versioned):

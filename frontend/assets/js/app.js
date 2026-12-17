@@ -21,11 +21,13 @@ import * as improvements from "../../pages/improvements.js";
 import * as kpis from "../../pages/kpis.js";
 import * as reports from "../../pages/reports.js";
 import * as settings from "../../pages/settings.js";
+import * as srsPrint from "../../pages/srs-print.js";
 
 const PAGES = { dashboard, users, audit, profile, scenarios, "scenario-new": scenarioNew, scenario, documents, reference, assignments, review,
-  evaluation, improvements, kpis, reports, settings };
+  evaluation, improvements, kpis, reports, settings, "srs-print": srsPrint };
 // Routes reachable by link but not listed in the menu.
-const HIDDEN_ROUTES = { scenario: { id: "scenario", perms: ["scenarios.view_all", "scenarios.view_assigned"], phase: 2, menu: "scenarios" } };
+const HIDDEN_ROUTES = { scenario: { id: "scenario", perms: ["scenarios.view_all", "scenarios.view_assigned"], phase: 2, menu: "scenarios" },
+  "srs-print": { id: "srs-print", perms: ["documents.view"], phase: 2, menu: "scenarios" } };
 
 export const ctx = {
   me: null,

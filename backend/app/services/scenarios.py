@@ -263,15 +263,27 @@ def save_section(db: Session, s: Scenario, section: str, data, cu: CurrentUser, 
         setattr(row, k, v)
     row.updated_by = cu.id
 
+    scenes_changed = False
     for name, child_model in lists.items():
         items = getattr(data, name)
         for it in items:
             _validate_refs(db, it.model_dump())
+        if child_model is ScenarioScene:
+            # 2.0.0-b3: scenes are the storyboard; rows keep their id (image links survive saves)
+            from app.services import srs
+            scenes_changed = srs.apply_scenes(db, s, items, cu)
+            continue
         db.execute(delete(child_model).where(child_model.scenario_id == s.id))
         for i, it in enumerate(items):
             db.add(child_model(scenario_id=s.id, sort_order=i, **it.model_dump()))
     if lists:
         row.updated_at = utcnow()  # child-only edits still bump the tab version
+    if section == "design":
+        from app.services import srs
+        db.flush()
+        srs.derive_design(db, s, row)  # scenes_count / has_storyboard are derived
+        if scenes_changed:
+            srs.after_scene_change(db, s, cu, ip)
 
     db.flush()
     _touch_scenario(db, s, cu)

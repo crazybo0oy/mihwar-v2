@@ -147,10 +147,10 @@ export const DESIGN = [
     { name: "has_id_document", label: t("توجد وثيقة تصميم تعليمي"), type: "bool" },
     { name: "has_tna_document", label: t("توجد وثيقة تحليل احتياج"), type: "bool" },
     { name: "has_measurable_objectives", label: t("الأهداف قابلة للقياس"), type: "bool" },
-    { name: "has_storyboard", label: t("توجد لوحة قصصية (Storyboard)"), type: "bool" },
+    { name: "has_storyboard", label: t("توجد لوحة قصصية (Storyboard) – نعم تلقائيا عند اعتماد وثيقة المتطلبات"), type: "bool" },
   ] },
   { title: t("المشاهد والتفاعل"), fields: [
-    { name: "scenes_count", label: t("عدد المشاهد"), type: "int" },
+    { name: "scenes_count", label: t("عدد المشاهد (يحسب تلقائيا من قائمة المشاهد)"), type: "int" },
     { name: "interactivity_level", label: t("مستوى التفاعل"), type: "enum", options: [["low", t("منخفض")], ["medium", t("متوسط")], ["high", t("مرتفع")]] },
     { name: "interaction_types", label: t("أنواع التفاعل"), max: 500 },
     { name: "scenes_description", label: t("وصف المشاهد"), type: "textarea" },
@@ -170,7 +170,7 @@ export const DESIGN = [
   ] },
 ];
 export const DESIGN_LISTS = [
-  { name: "scenes", title: t("قائمة المشاهد"), addLabel: t("إضافة مشهد"), fields: [
+  { name: "scenes", keepId: true, title: t("قائمة المشاهد (المخطط القصصي: الصور والتفاعلات في تبويب التطوير)"), addLabel: t("إضافة مشهد"), fields: [
     { name: "title", label: t("عنوان المشهد"), cls: "col-md-4" }, { name: "description", label: t("الوصف"), max: 5000 }] },
 ];
 

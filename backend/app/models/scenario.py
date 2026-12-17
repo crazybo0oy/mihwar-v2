@@ -14,6 +14,7 @@ from sqlalchemy import (
     BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, Uuid,
 )
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.sql.elements import conv
 
 from app.models.base import AuditMixin, Base, UUIDPrimaryKey, utcnow
 
@@ -344,6 +345,12 @@ class ScenarioScene(_Child, Base):
     scenario_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("scenarios.id"), nullable=False)
     title: Mapped[str] = mapped_column(String(250), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
+    # 2.0.0-b3 storyboard: the scene list is the working storyboard (rows keep their id across saves)
+    interactions: Mapped[str | None] = mapped_column(Text)
+    decision_points: Mapped[str | None] = mapped_column(Text)
+    feedback: Mapped[str | None] = mapped_column(Text)
+    notes: Mapped[str | None] = mapped_column(Text)
+    image_att_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("attachments.id", name=conv("fk_scene_image")))
 
 
 class ScenarioDevice(_Child, Base):

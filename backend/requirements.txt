@@ -10,3 +10,4 @@ argon2-cffi==25.1.0
 python-multipart==0.0.34
 openpyxl==3.1.5
 tzdata==2026.6
+python-docx==1.2.0

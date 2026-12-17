@@ -59,7 +59,7 @@ def list_for_scenario(scenario_id: UUID, cu: CurrentUser = Depends(require_permi
 @router.post("/scenarios/{scenario_id}/attachments", status_code=201, summary="رفع مرفق")
 async def upload(scenario_id: UUID, request: Request, file: UploadFile = File(...),
                  document_type_id: UUID | None = Form(None), description: str | None = Form(None, max_length=500),
-                 is_cover: bool = Form(False), purpose: str = Form("card", pattern="^(card|development)$"),
+                 is_cover: bool = Form(False), purpose: str = Form("card", pattern="^(card|development|storyboard)$"),
                  cu: CurrentUser = Depends(require_permission("documents.upload")), db: Session = Depends(get_db)):
     s = _scenario(db, cu, scenario_id)
     a = await svc.save_upload(db, s, file, document_type_id, description, is_cover, cu, client_ip(request),
