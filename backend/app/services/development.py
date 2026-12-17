@@ -236,6 +236,8 @@ def close_meeting(db: Session, s: Scenario, mid, data, cu: CurrentUser, ip) -> N
             _advance(db, s, stage, "in_development", "accept_fail", cu, ip, "نتيجة اختبار القبول: غير معتمد")
         elif m.result in ACCEPTED and stage in ("approved_for_execution", "in_development"):
             _advance(db, s, stage, "acceptance", "acceptance", cu, ip, "اعتماد اختبار القبول")
+        from app.services.pipeline import notify_acceptance_result
+        notify_acceptance_result(db, s, m, cu)
     db.commit()
 
 

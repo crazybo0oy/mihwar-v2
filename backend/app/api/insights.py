@@ -14,7 +14,7 @@ from app.models.organization import ReferenceData
 from app.schemas.insights import KpiDefinitionIn, KpiRecordIn
 from app.security.deps import CurrentUser, require_permission
 from app.security.sessions import client_ip
-from app.services import analytics, customization, dashboard, kpis, reports
+from app.services import analytics, customization, dashboard, kpis, pipeline, reports
 
 router = APIRouter(tags=["لوحة المعلومات والمؤشرات والتقارير"])
 
@@ -23,7 +23,9 @@ def filters(date_from: date | None = None, date_to: date | None = None, category
             status_id: UUID | None = None, beneficiary_id: UUID | None = None, technology_id: UUID | None = None,
             priority_id: UUID | None = None, assignee_id: UUID | None = None,
             data_status: str | None = Query(None, pattern="^(not_started|in_progress|pending_review|returned|approved)$"),
-            scenario_id: UUID | None = None) -> dict:
+            scenario_id: UUID | None = None,
+            stage: str | None = Query(None, pattern="^(new_request|under_study|approved_for_execution|in_development|acceptance|in_service|rejected|deferred|cancelled)$"),
+            requesting_id: UUID | None = None, request_priority_id: UUID | None = None) -> dict:
     return {k: v for k, v in locals().items() if v is not None}
 
 
@@ -42,7 +44,15 @@ def get_dashboard(f: dict = Depends(filters), cu: CurrentUser = Depends(require_
         out.update(customization.demo_dashboard(db), count=None, avg_completeness=None)
     else:
         out.update(dashboard.compute(db, cu, f))
+        # 2.0.0: request pipeline across processes 1-3 (live data; not affected by the registry filters)
+        out["pipeline"] = pipeline.dashboard(db, cu)
     return out
+
+
+@router.get("/dashboard/pipeline", summary="خط الطلبات: المراحل، بانتظار القرار، المراحل المتأخرة، طلبات التعديل المفتوحة")
+def get_pipeline(cu: CurrentUser = Depends(require_permission("dashboard.view")), db: Session = Depends(get_db)):
+    return {"as_of": analytics.today().isoformat(), "scope": "all" if cu.has("scenarios.view_all") else "assigned",
+            **pipeline.dashboard(db, cu, limit=100)}
 
 
 @router.get("/dashboard/filter-options", summary="خيارات فلاتر لوحة المعلومات والتقارير")
@@ -58,7 +68,8 @@ def filter_options(cu: CurrentUser = Depends(require_permission("dashboard.view"
             select(User).where(User.archived_at.is_(None)).order_by(User.full_name))]
     return {"categories": refs("scenario_category"), "statuses": refs("operational_status"),
             "beneficiaries": refs("entity"), "technologies": refs("technology"), "priorities": refs("priority"),
-            "assignees": users, "data_statuses": [{"id": k, "name": v} for k, v in analytics.DATA_STATUS_AR.items()]}
+            "assignees": users, "stages": [{"id": k, "name": v} for k, v in pipeline.STAGE_AR.items()],
+            "data_statuses": [{"id": k, "name": v} for k, v in analytics.DATA_STATUS_AR.items()]}
 
 
 # ------------------------------------------------------------------ KPIs

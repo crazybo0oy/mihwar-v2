@@ -109,11 +109,11 @@
 |---|---|---|---|
 | GET | `/dashboard` | `dashboard.view` | البطاقات الاثنتا عشرة والرسوم العشرة بعد الفلاتر، وترتيب العناصر وعناوينها. في وضع العرض التجريبي تعاد القيم اليدوية مع `demo_mode: true` |
 | GET | `/dashboard/filter-options` | `dashboard.view` أو `reports.view` | خيارات الفلاتر (الموظفون لمن يرى جميع السيناريوهات فقط) |
-| GET | `/kpis` | `kpis.view` | المؤشرات الأربعة عشر بالبسط والمقام والنتيجة والمستهدف ونسبة التحقيق وآخر قياس محفوظ |
+| GET | `/kpis` | `kpis.view` | المؤشرات (14، و20 من 2.0.0) بالبسط والمقام والنتيجة والمستهدف ونسبة التحقيق وآخر قياس محفوظ |
 | PUT | `/kpis/{id}` | `kpis.manage` | تعديل بيانات البطاقة الوصفية فقط؛ إرسال `value` أو `numerator` يرفض بـ 422 |
 | POST | `/kpis/records` | `kpis.manage` ورؤية جميع السيناريوهات | حفظ القيم المحسوبة لفترة منتهية `{period_start, period_end, kpi_id?, notes}` |
 | GET | `/kpis/{id}/history` | `kpis.view` | قياسات المؤشر المحفوظة |
-| GET | `/reports` | `reports.view` | قائمة التقارير الثلاثة والعشرين |
+| GET | `/reports` | `reports.view` | قائمة التقارير (23 في 1.x، و29 من 2.0.0) |
 | GET | `/reports/{code}` | `reports.view` | التقرير: `title`، `generated_at`، `period`، `filters`، `columns`، `rows`، `summary` |
 | GET | `/reports/{code}/export?fmt=xlsx\|csv` | `reports.export` | ملف Excel أو CSV؛ يسجل في سجل التدقيق |
 | POST | `/reports/{code}/print-log` | `reports.export` | تسجيل الطباعة/PDF في سجل التدقيق |
@@ -132,3 +132,43 @@
 | POST | `/data/imports/{id}/cancel` | `data.import` | إلغاء دون استيراد |
 | GET | `/data/imports/{id}/errors.csv` | `data.import` | الصفوف الخاطئة والمكررة لتصحيحها |
 | GET | `/data/export` | `data.export` | تصدير كامل ZIP (CSV لكل جدول + manifest.json) |
+
+## نقاط الإصدار 2.0.0 (دورة حياة السيناريو، الدفعات b1 إلى b5)
+كل مسار يتحقق من الصلاحية أولا، ثم من حق المستخدم في رؤية السيناريو نفسه، ثم من مرحلة السيناريو أو حالة طلب التعديل. "عرض" = صلاحية عرض السيناريوهات (`scenarios.view_all` أو `scenarios.view_assigned`). المسارات التي تقبل `?change_req_id=` تعمل في سياق طلب التعديل (b4)، ودونه في سياق التطوير الأول.
+
+| الطريقة | المسار | الصلاحية | الوصف |
+|---|---|---|---|
+| POST | `/scenarios` | `scenarios.create` | (تغير في b1) `origin`: `request` (الافتراضي، يتطلب `requesting_entity_id`، ويبدأ "طلب جديد") أو `inventory` (المرحلة من الحالة التشغيلية) |
+| GET | `/scenarios` | عرض | (تغير في b1) فلاتر جديدة: `lifecycle_stage`، `stage_group` (requests\|pipeline\|in_service)، `origin`، `priority_id`، `requesting_entity_id`، `self_approved` |
+| GET/PUT | `/scenarios/{id}/request` | عرض / `requests.study` | تبويب الطلب والدراسة (بيانات الطلب، الدراسة الأولية، الجدوى) مع `version` |
+| POST | `/scenarios/{id}/stage` | `requests.study` أو `requests.approve` | إجراء `{action, version, reason?, priority_id?, self_approval_reason?}`: `start_study`، `approve`، `reject`، `defer`، `resume`، `cancel`؛ فصل المهام حسب الإعداد |
+| POST | `/scenarios/{id}/stage/override` | `settings.manage` | تعديل يدوي للمرحلة بسبب إلزامي |
+| GET | `/scenarios/{id}/stage-history` | عرض | سجل المراحل (إضافة فقط) |
+| GET/PUT | `/settings/workflow` | `settings.manage` | `{mode: off\|warn\|enforce, decision_alert_days?: 1..365}`: فصل المهام (b1) ومدة تنبيه الطلب بانتظار القرار (b5، الافتراضي 7) |
+| GET | `/scenarios/{id}/development` | عرض | تبويب التطوير: الاجتماعات والخطة ومراحلها والتسليم والإصدارات وما يسمح به |
+| GET | `/scenarios/{id}/versions` | عرض | سجل إصدارات السيناريو (تسليم / تعديل / ترحيل) |
+| POST/PUT | `/scenarios/{id}/meetings[/{mid}]` | `development.manage` (اجتماع القبول: `acceptance.record`) | تسجيل اجتماع أو تعديله وهو مفتوح |
+| POST | `/scenarios/{id}/meetings/{mid}/close` | كالسابق | إغلاق وقفل؛ المحضر الموقع إلزامي لاعتماد المتطلبات واختبار القبول، و`result` لاختبار القبول |
+| POST | `/scenarios/{id}/meetings/{mid}/archive` | كالسابق | حذف (أرشفة) اجتماع مفتوح فقط |
+| PUT | `/scenarios/{id}/plan` | `development.manage` | المنهجية والملاحظات؛ أول حفظ يبدأ التطوير |
+| POST/PUT | `/scenarios/{id}/plan/phases[/{pid}]` | `development.manage` | إضافة مرحلة أو تعديلها (التواريخ المخططة والفعلية والمسؤول) |
+| POST | `/scenarios/{id}/plan/phases/{pid}/archive` | `development.manage` | حذف مرحلة لم تختبر |
+| POST | `/scenarios/{id}/plan/phases/{pid}/test` | `phases.test` | نتيجة اختبار المرحلة `pass\|pass_with_notes\|fail`؛ لا يختبر المسؤول مرحلته |
+| POST | `/scenarios/{id}/handover` | `development.manage` | التسليم (يتطلب قبولا معتمدا أو سبب تجاوز)، ينقل إلى "في الخدمة" وينشئ إصدارا |
+| GET/POST | `/scenarios/{id}/srs` | عرض / `srs.edit` | إصدارات وثيقة المتطلبات والمخطط القصصي؛ إنشاء مسودة جديدة |
+| GET/PUT | `/scenarios/{id}/srs/{sid}` | عرض / `srs.edit` | محتوى إصدار؛ حفظ المسودة (يرفض للمعتمد) |
+| POST | `/scenarios/{id}/srs/{sid}/approve` | `srs.approve` | الاعتماد باجتماع "اعتماد المتطلبات" مغلق، يقفل الإصدار ويجمد المشاهد |
+| GET | `/scenarios/{id}/srs/{sid}/export` | `documents.view` | ملف Word (قالب `storage/templates` إن وجد) |
+| POST | `/scenarios/{id}/srs/{sid}/print-log` | `documents.view` | تسجيل الطباعة/PDF |
+| PUT | `/scenarios/{id}/storyboard` | `srs.edit` | حفظ المشاهد (الصور والتفاعلات ونقاط القرار) |
+| POST | `/scenarios/{id}/changes` | `changes.manage` | تسجيل طلب تعديل (رقم `CHG-YYYY-NNNN`) |
+| POST | `/scenarios/{id}/changes/from-evaluation` | `changes.manage` | طلب تعديل من فجوة أو من التوصية النهائية |
+| GET/PUT | `/scenarios/{id}/changes/{cid}` | عرض / `changes.manage` | التفاصيل والسجل والجاهزية للإغلاق؛ تعديل البيانات (لا يغير الحالة) |
+| PUT | `/scenarios/{id}/changes/{cid}/study` | `changes.manage` | دراسة الأثر والحجم (بسيط / جوهري) |
+| POST | `/scenarios/{id}/changes/{cid}/action` | `changes.manage` أو `changes.approve` | `start_study`، `approve`، `reject`، `defer`، `resume`، `start`، `cancel` |
+| POST | `/scenarios/{id}/changes/{cid}/close` | `changes.manage` | الإغلاق: إصدار جديد وتسليم اختياري |
+| GET | `/improvements/opportunities` | عرض | (تغير في b4) فلاتر `source`، `change_size`، `change_type`، `entity_id` |
+| GET | `/dashboard` | `dashboard.view` | (b5) يضيف `pipeline`: `stages` (عدد في كل مرحلة)، `awaiting_decision` (`count`، `alert_days`، `over_alert`، أعلى 10)، `overdue_phases`، `open_changes` (`by_status`، `by_size`)، `by_entity`. لا يضاف في وضع العرض التجريبي |
+| GET | `/dashboard/pipeline` | `dashboard.view` | (b5) خط الطلبات نفسه بقوائم حتى 100 بند |
+| GET | `/kpis` | `kpis.view` | (b5) 20 مؤشرا: الأربعة عشر السابقة كما هي + 6 مؤشرات عمليات (انظر FUNCTIONAL_REQUIREMENTS.md) |
+| GET | `/reports[/{code}]` | `reports.view` | (b5) 29 تقريرا؛ `process: true` للتقارير الستة الجديدة: `request_register`، `development_progress`، `acceptance_handover`، `change_register`، `self_approvals`، `entity_status`. فلاترها: `date_from`، `date_to`، `stage`، `requesting_id`، `request_priority_id` |

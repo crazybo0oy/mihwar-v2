@@ -23,15 +23,20 @@ router = APIRouter(tags=["تخصيص الواجهة والاستيراد وال�
 def get_workflow_settings(cu: CurrentUser = Depends(require_permission("settings.manage")),
                           db: Session = Depends(get_db)):
     from app.services import lifecycle
-    return {"sod_request_approval": lifecycle.sod_mode(db), "modes": list(lifecycle.SOD_MODES)}
+    from app.services import pipeline
+    return {"sod_request_approval": lifecycle.sod_mode(db), "modes": list(lifecycle.SOD_MODES),
+            "decision_alert_days": pipeline.decision_alert_days(db)}
 
 
 @router.put("/settings/workflow", summary="حفظ إعداد فصل المهام (off / warn / enforce)")
 def save_workflow_settings(data: SodSettingIn, request: Request,
                            cu: CurrentUser = Depends(require_permission("settings.manage")),
                            db: Session = Depends(get_db)):
-    from app.services import lifecycle
-    return {"sod_request_approval": lifecycle.set_sod_mode(db, data.mode, cu, client_ip(request))}
+    from app.services import lifecycle, pipeline
+    if data.decision_alert_days is not None:  # 2.0.0-b5; committed by set_sod_mode below
+        pipeline.set_decision_alert_days(db, data.decision_alert_days, cu, client_ip(request))
+    return {"sod_request_approval": lifecycle.set_sod_mode(db, data.mode, cu, client_ip(request)),
+            "decision_alert_days": pipeline.decision_alert_days(db)}
 
 
 # ------------------------------------------------------------------ public look (also used by the login page)

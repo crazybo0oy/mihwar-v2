@@ -245,7 +245,10 @@ def test_separation_of_duties_off_allows_self_approval_without_reason(admin):
 
 # ------------------------------------------------------------------ KPI / dashboard exclusion
 def _kpis(c):
-    return {x["code"]: (x["numerator"], x["denominator"], x["value"]) for x in c.get("/api/kpis").json()["items"]}
+    """The 14 registry KPIs (the six 2.0.0 process KPIs measure the requests on purpose)."""
+    from app.services.kpis import PROCESS_KPIS
+    return {x["code"]: (x["numerator"], x["denominator"], x["value"]) for x in c.get("/api/kpis").json()["items"]
+            if x["code"] not in PROCESS_KPIS}
 
 
 def test_requests_are_excluded_from_kpis_dashboard_and_reports(admin):

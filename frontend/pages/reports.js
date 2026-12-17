@@ -1,5 +1,5 @@
 import { t as tr, tn } from "../assets/js/i18n.js";
-// Reports (section 23): 23 reports built by the server from live data, with filters, Excel/CSV export and
+// Reports (section 23): 23 registry reports + 6 process reports (2.0.0) built by the server from live data, with filters, Excel/CSV export and
 // print/PDF. Every report shows the extraction date, the period and the filters used.
 import { api, download } from "../assets/js/api.js";
 import { emptyState, esc, fmtNumber, icons, setBusy, toast } from "../assets/js/ui.js";
@@ -7,7 +7,8 @@ import { emptyState, esc, fmtNumber, icons, setBusy, toast } from "../assets/js/
 let catalog = null;
 let options = null;
 
-const FILTERS = ["date_from", "date_to", "category_id", "status_id", "data_status", "beneficiary_id", "technology_id", "priority_id", "assignee_id", "scenario_id"];
+const FILTERS = ["date_from", "date_to", "category_id", "status_id", "data_status", "beneficiary_id", "technology_id", "priority_id", "assignee_id", "scenario_id",
+  "stage", "requesting_id", "request_priority_id"];
 
 function cell(v) {
   if (v === null || v === undefined || v === "") return `<span class="text-muted">${tr("غير متوفر")}</span>`;
@@ -43,6 +44,7 @@ function filterForm(code, params) {
         ${items.map((i) => `<option value="${esc(i.id)}" ${v(name) === String(i.id) ? "selected" : ""}>${esc(tr(i.name))}</option>`).join("")}
       </select></div>`;
   const needsScenario = code === "scenario_card";
+  const isProcess = !!(catalog.items.find((r) => r.code === code) || {}).process;
   return `
     <form class="mh-card mb-3 mh-no-print" id="rep-filters" novalidate aria-label="${tr("فلاتر التقرير")}"><div class="mh-card-body"><div class="row g-2 align-items-end">
       ${needsScenario ? `<div class="col-lg-6"><label class="form-label small mb-1" for="rf-scenario_q">${tr("السيناريو")} <span class="text-danger">*</span></label>
@@ -52,7 +54,10 @@ function filterForm(code, params) {
         <input type="date" class="form-control form-control-sm" id="rf-date_from" name="date_from" value="${esc(v("date_from"))}"></div>
       <div class="col-sm-6 col-lg-3"><label class="form-label small mb-1" for="rf-date_to">${tr("إلى")}</label>
         <input type="date" class="form-control form-control-sm" id="rf-date_to" name="date_to" value="${esc(v("date_to"))}"></div>
-      ${needsScenario ? "" : `
+      ${isProcess ? `
+      ${sel("requesting_id", tr("الجهة الطالبة"), options.beneficiaries)}
+      ${sel("stage", tr("المرحلة"), options.stages || [])}
+      ${sel("request_priority_id", tr("أولوية الطلب"), options.priorities)}` : needsScenario ? "" : `
       ${sel("beneficiary_id", tr("الجهة المستفيدة"), options.beneficiaries)}
       ${sel("category_id", tr("نوع السيناريو"), options.categories)}
       ${sel("status_id", tr("الحالة التشغيلية"), options.statuses)}

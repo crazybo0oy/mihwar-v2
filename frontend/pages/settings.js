@@ -42,7 +42,8 @@ export async function render(el, { ctx, params }) {
 
 // ------------------------------------------------------------------ 2.0.0: separation of duties (request approval)
 async function sodTab(body) {
-  const cur = (await api("/settings/workflow")).sod_request_approval;
+  const wf = await api("/settings/workflow");
+  const cur = wf.sod_request_approval;
   const MODES = [
     ["off", tr("معطل"), tr("لا فحص. يسجل الاعتماد الذاتي كعلامة فقط (غير مستحسن).")],
     ["warn", tr("تنبيه (الافتراضي)"), tr("يسمح لمن سجل الطلب أو أعد دراسته باعتماده بشرط كتابة سند الاعتماد الذاتي، ويظهر بعلامة \"اعتماد ذاتي\" في البطاقة والسجل وسجل التدقيق.")],
@@ -53,6 +54,10 @@ async function sodTab(body) {
       ${MODES.map(([k, l, h]) => `<div class="form-check mb-2"><input class="form-check-input" type="radio" name="mode" id="sod-${k}" value="${k}" ${k === cur ? "checked" : ""}>
         <label class="form-check-label" for="sod-${k}"><strong>${l}</strong><div class="small text-muted">${h}</div></label></div>`).join("")}
       <a class="small" href="#/scenarios">${tr("لعرض الاعتمادات الذاتية: سجل السيناريوهات ← فلتر \"الاعتمادات الذاتية فقط\".")}</a>
+      <hr>
+      <label class="form-label" for="sod-alert">${tr("تنبيه الطلبات بانتظار القرار بعد (يوم)")}</label>
+      <input type="number" class="form-control" style="max-width:10rem" id="sod-alert" name="decision_alert_days" min="1" max="365" value="${esc(String(wf.decision_alert_days ?? 7))}">
+      <div class="form-text">${tr("يرسل إشعار مرة واحدة لمن يعتمد الطلبات عن كل طلب تجاوز هذه المدة منذ تاريخه دون قرار. الافتراضي 7 أيام.")}</div>
     </div>
     <div class="mh-card-foot"><button type="submit" class="btn btn-primary" id="sod-save"><i data-lucide="save"></i> ${tr("حفظ")}</button></div></form>`;
   const form = body.querySelector("#sod-form");
@@ -62,7 +67,7 @@ async function sodTab(body) {
     const btn = body.querySelector("#sod-save");
     setBusy(btn, true);
     try {
-      await api("/settings/workflow", { method: "PUT", body: { mode: form.querySelector('[name="mode"]:checked').value } });
+      await api("/settings/workflow", { method: "PUT", body: { mode: form.querySelector('[name="mode"]:checked').value, decision_alert_days: Number(form.querySelector("#sod-alert").value) || 7 } });
       dirty = false;
       toast(tr("تم حفظ الإعداد."));
     } catch (err) { toast(validationMessage(err), "error"); } finally { setBusy(btn, false); }

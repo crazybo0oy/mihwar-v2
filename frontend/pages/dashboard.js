@@ -1,5 +1,5 @@
 import { IS_EN, LOCALE, t, tn } from "../assets/js/i18n.js";
-// Executive dashboard (section 6): 12 cards, 10 charts, 7 filters. Every figure comes from /api/dashboard,
+// Executive dashboard (section 6): 12 cards, 10 charts, 7 filters, and (2.0.0) the request pipeline section. Every figure comes from /api/dashboard,
 // which computes it from the database on each request; the page refreshes itself every minute and when
 // the tab becomes visible again. In demo display mode the server returns the manual demo values instead,
 // and a clear warning banner is shown.
@@ -143,14 +143,59 @@ async function load(el) {
           </div></div>`;
       }).join("")}
     </div>`;
+  if (d.pipeline) body.insertAdjacentHTML("beforeend", pipelineHtml(d.pipeline));
   icons(body);
   if (window.Chart) {
     visibleCharts.forEach((c) => {
       const canvas = body.querySelector(`[data-chart="${c.key}"] canvas`);
       if (canvas) drawChart(canvas, c, d.charts[c.key]);
     });
+    const pc = body.querySelector("#dash-pipeline-chart canvas");
+    if (pc) drawChart(pc, { key: "pipeline_stages", type: "bar", title: "عدد السيناريوهات في كل مرحلة" }, d.pipeline.stages);
   }
   return d;
+}
+
+// 2.0.0-b5: request pipeline (processes 1-3). Live data from the server; "غير متوفر" when there is nothing.
+function pipelineHtml(p) {
+  const na = `<p class="text-muted mb-0 py-3 text-center">${t("غير متوفر – لا توجد بيانات مسجلة.")}</p>`;
+  const link = (id, text) => `<a href="#/scenario?id=${esc(id)}">${esc(text)}</a>`;
+  const total = p.stages.reduce((a, s) => a + s.value, 0);
+  const aw = p.awaiting_decision;
+  const ov = p.overdue_phases;
+  const oc = p.open_changes;
+  const chips = (items) => `<div class="d-flex flex-wrap gap-2">${items.map((i) => `<span class="mh-chip"><span>${esc(t(i.label))}</span><strong>${fmtNumber(i.value)}</strong></span>`).join("")}</div>`;
+  return `
+    <h2 class="h5 mt-4 mb-3" id="dash-pipeline">${t("خط الطلبات")}</h2>
+    <div class="row g-3 mb-3" id="dash-pipeline-cards">
+      ${[["awaiting", t("طلبات بانتظار القرار"), aw.count, "hourglass", aw.over_alert ? `${fmtNumber(aw.over_alert)} ${t("تجاوزت")} ${fmtNumber(aw.alert_days)} ${t("أيام")}` : ""],
+         ["overdue", t("مراحل متأخرة عن موعدها"), ov.count, "calendar-x", ""],
+         ["changes", t("طلبات تعديل مفتوحة"), oc.count, "git-pull-request", oc.by_size.map((x) => `${t(x.label)}: ${fmtNumber(x.value)}`).join(t("، "))]]
+        .map(([k, label, v, icon, hint]) => `<div class="col-sm-6 col-xl-4" data-pcard="${k}"><div class="mh-stat ${k !== "changes" && v ? "is-alert" : ""}">
+          <div class="mh-stat-icon"><i data-lucide="${icon}"></i></div>
+          <div><div class="mh-stat-value">${fmtNumber(v)}</div><div class="mh-stat-label">${label}</div>
+          ${hint ? `<div class="small text-muted">${esc(hint)}</div>` : ""}</div></div></div>`).join("")}
+    </div>
+    <div class="row g-3">
+      <div class="col-lg-6"><div class="mh-card h-100"><div class="mh-card-head"><h2>${t("عدد السيناريوهات في كل مرحلة")}</h2></div>
+        <div class="mh-card-body" id="dash-pipeline-chart">${total ? `<div class="mh-chart-box"><canvas aria-label="${t("عدد السيناريوهات في كل مرحلة")}" role="img"></canvas></div>` : na}</div></div></div>
+      <div class="col-lg-6"><div class="mh-card h-100"><div class="mh-card-head"><h2>${t("طلبات بانتظار القرار")}</h2></div>
+        <div class="mh-card-body" id="dash-awaiting">${aw.items.length ? `<div class="table-responsive"><table class="table table-sm align-middle mb-0">
+          <thead><tr><th>${t("الطلب")}</th><th>${t("الجهة الطالبة")}</th><th>${t("المرحلة")}</th><th>${t("أيام الانتظار")}</th></tr></thead>
+          <tbody>${aw.items.map((r) => `<tr class="${r.waiting_days > aw.alert_days ? "table-warning" : ""}"><td>${link(r.id, `${r.reference_no} – ${r.name_ar}`)}</td>
+            <td>${esc(r.requesting || t("غير محدد"))}</td><td>${esc(t(r.stage_label))}</td><td>${r.waiting_days === null ? t("غير متوفر") : fmtNumber(r.waiting_days)}</td></tr>`).join("")}</tbody></table></div>` : na}</div></div></div>
+      <div class="col-lg-6"><div class="mh-card h-100"><div class="mh-card-head"><h2>${t("مراحل متأخرة عن موعدها")}</h2></div>
+        <div class="mh-card-body" id="dash-overdue">${ov.items.length ? `<div class="table-responsive"><table class="table table-sm align-middle mb-0">
+          <thead><tr><th>${t("السيناريو")}</th><th>${t("المرحلة")}</th><th>${t("السياق")}</th><th>${t("النهاية المخططة")}</th><th>${t("أيام التأخير")}</th></tr></thead>
+          <tbody>${ov.items.map((r) => `<tr><td>${link(r.scenario_id, `${r.reference_no} – ${r.name_ar}`)}</td><td>${esc(r.phase)}</td>
+            <td>${esc(t(r.context))}</td><td>${esc(r.planned_end)}</td><td>${fmtNumber(r.days_late)}</td></tr>`).join("")}</tbody></table></div>` : na}</div></div></div>
+      <div class="col-lg-6"><div class="mh-card h-100"><div class="mh-card-head"><h2>${t("طلبات التعديل المفتوحة والطلبات حسب الجهة الطالبة")}</h2></div>
+        <div class="mh-card-body" id="dash-changes">
+          <div class="small text-muted mb-1">${t("طلبات التعديل حسب الحالة")}</div><div class="mb-2">${oc.by_status.length ? chips(oc.by_status) : t("غير متوفر")}</div>
+          <div class="small text-muted mb-1">${t("حسب الحجم")}</div><div class="mb-2">${oc.by_size.length ? chips(oc.by_size) : t("غير متوفر")}</div>
+          <div class="small text-muted mb-1">${t("طلبات التصميم الجارية حسب الجهة الطالبة")}</div><div>${p.by_entity.length ? chips(p.by_entity) : t("غير متوفر")}</div>
+        </div></div></div>
+    </div>`;
 }
 
 export async function render(el, { ctx }) {

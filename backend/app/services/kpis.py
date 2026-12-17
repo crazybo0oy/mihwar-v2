@@ -1,4 +1,4 @@
-"""Key performance indicators (section 22): 14 system KPIs computed automatically from the database.
+"""Key performance indicators (section 22): 14 registry KPIs + 6 process KPIs (2.0.0) computed from the database.
 
 Values are never typed in. Each KPI shows numerator, denominator and the measurement period; when the
 denominator is empty the value is None ("لم يتم القياس"). Administrators edit only the metadata
@@ -59,7 +59,27 @@ DEFINITIONS = [
      "عدد التكليفات المكتملة ÷ عدد التكليفات غير الملغاة × 100", "التكليفات والمهام", 90),
     ("card_duration", "متوسط مدة استكمال بطاقة السيناريو", "process", "days", "lower",
      "مجموع الأيام من إنشاء البطاقة إلى اعتماد بياناتها ÷ عدد البطاقات المعتمدة", "مسار المراجعة والاعتماد", 30),
+    # 2.0.0 (batch 5): process KPIs over the request pipeline, computed by services/pipeline.kpi_values. The targets
+    # are proposals the administrator edits (baseline/target/owner) like any other KPI.
+    ("request_decision_days", "متوسط أيام قرار طلب التصميم", "process", "days", "lower",
+     "مجموع الأيام من تاريخ الطلب (وإلا تاريخ تسجيله) إلى تاريخ آخر قرار (اعتماد أو رفض أو تأجيل) ÷ عدد طلبات التصميم التي صدر فيها قرار",
+     "الطلب والدراسة (العملية 1)", 10),
+    ("approval_handover_days", "متوسط أيام التنفيذ من الاعتماد إلى التسليم", "process", "days", "lower",
+     "مجموع الأيام من تاريخ اعتماد طلب التصميم إلى تاريخ أول تسليم ÷ عدد الطلبات المعتمدة التي سلمت",
+     "قرار الطلب وسجل التسليم (العمليتان 1 و2)", 120),
+    ("phases_on_time", "نسبة مراحل الخطة المنجزة في موعدها", "process", "percent", "higher",
+     "عدد المراحل التي اختبرت بنجاح وتاريخ إنجازها (الإنجاز الفعلي وإلا تاريخ الاختبار) لا يتجاوز نهايتها المخططة ÷ عدد المراحل ذات النهاية المخططة التي أنجزت أو حل موعدها × 100",
+     "خطة المشروع ومراحلها (التطوير الأول وطلبات التعديل)", 80),
+    ("acceptance_first_pass", "نسبة النجاح في اختبار القبول من المرة الأولى", "quality", "percent", "higher",
+     "عدد السياقات (تطوير أول أو طلب تعديل) التي كانت نتيجة أول اجتماع اختبار قبول مغلق فيها معتمد أو معتمد بملاحظات ÷ عدد السياقات التي لها اجتماع اختبار قبول مغلق × 100 (لا يحتسب اجتماع صحح بسجل بديل)",
+     "اجتماعات اختبار القبول", 80),
+    ("change_close_minor", "متوسط أيام إغلاق طلب التعديل البسيط", "process", "days", "lower",
+     "مجموع الأيام من تسجيل طلب التعديل البسيط إلى إغلاقه ÷ عدد طلبات التعديل البسيطة المغلقة", "طلبات التعديل والتحسين (العملية 3)", 30),
+    ("change_close_major", "متوسط أيام إغلاق طلب التعديل الجوهري", "process", "days", "lower",
+     "مجموع الأيام من تسجيل طلب التعديل الجوهري إلى إغلاقه ÷ عدد طلبات التعديل الجوهرية المغلقة", "طلبات التعديل والتحسين (العملية 3)", 90),
 ]
+PROCESS_KPIS = ("request_decision_days", "approval_handover_days", "phases_on_time", "acceptance_first_pass",
+                "change_close_minor", "change_close_major")
 
 
 def sync_kpis(db: Session) -> None:
@@ -118,6 +138,9 @@ def compute_all(db: Session, cu: CurrentUser, rows: list[dict] | None = None) ->
             for r in rows if r["approved_at"]]
     durs = [max(0, d) for d in durs]
     out["card_duration"] = (sum(durs), len(durs), sum(durs) / len(durs) if durs else None)
+    # 2.0.0: process KPIs (their own source; the 14 registry KPIs above are unchanged)
+    from app.services import pipeline
+    out.update(pipeline.kpi_values(db, cu))
     return out
 
 

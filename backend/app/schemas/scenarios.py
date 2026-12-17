@@ -101,6 +101,7 @@ class StageOverrideIn(_In):
 
 class SodSettingIn(_In):
     mode: Literal["off", "warn", "enforce"]
+    decision_alert_days: int | None = Field(None, ge=1, le=365)  # 2.0.0-b5: request awaiting decision alert
 
 
 class BasicUpdate(BasicFields):

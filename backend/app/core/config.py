@@ -7,7 +7,7 @@ from functools import lru_cache
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-APP_VERSION = "2.0.0-dev"
+APP_VERSION = "2.0.0"
 KNOWN_EXAMPLE_PASSWORDS = {"Temp-Start-2026", "change-me", "Admin-Pass-2026"}
 
 
