@@ -856,6 +856,9 @@
 | `archived_by` | UUID | لا |  | users.id | من قام بالأرشفة |
 
 قيود CHECK: data_status IN ('not_started','in_progress','pending_review','returned','approved')
+| `lifecycle_stage` | VARCHAR(25) | نعم |  |  | (2.0.0) مرحلة دورة الحياة، CHECK `ck_scenarios_stage`: new_request, under_study, approved_for_execution, in_development, acceptance, in_service, rejected, deferred, cancelled. فهرس `ix_scenarios_stage` |
+| `origin` | VARCHAR(10) | نعم |  |  | (2.0.0) `request` طلب تصميم / `inventory` سيناريو قائم (حصر). CHECK `ck_scenarios_origin` |
+| `priority_id` | UUID | لا |  | reference_data.id | (2.0.0) أولوية الطلب (فئة `priority`). فهرس `ix_scenarios_priority` |
 
 ## `section_verifications` – تحقق المراجع من قسم؛ يزول تلقائيا عند تعديل القسم
 
@@ -950,3 +953,44 @@
 | `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
 
 قيود CHECK: action IN ('submit','return','forward','approve','reopen')
+
+
+## `scenario_requests` – (2.0.0) تبويب "الطلب والدراسة" (1:1 مع scenarios، يرث أعمدة التتبع)
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `scenario_id` | UUID | نعم | PK | scenarios.id (`fk_scen_req_scenario`) |  |
+| `request_date` | DATE | لا |  |  | تاريخ الطلب (افتراضيا يوم التسجيل) |
+| `request_ref_no` | VARCHAR(100) | لا |  |  | رقم الكتاب أو المرجع |
+| `requester_name` | VARCHAR(150) | لا |  |  | اسم ممثل الجهة الطالبة (الجهة نفسها في `scenario_admin_details.requesting_entity_id`) |
+| `requester_contact` | VARCHAR(200) | لا |  |  | وسيلة التواصل |
+| `desired_date` | DATE | لا |  |  | التاريخ المرغوب للتسليم |
+| `idea_summary` | TEXT | لا |  |  | ملخص الفكرة أو المشكلة |
+| `initial_study` | TEXT | لا |  |  | الدراسة الأولية للاحتياج التدريبي |
+| `study_by` | UUID | لا |  | users.id (`fk_scen_req_study_by`) | من أعد الدراسة (تلقائي عند كتابة الدراسة أو الجدوى) |
+| `study_date` | DATE | لا |  |  | تاريخ الدراسة |
+| `feasibility` | VARCHAR(15) | لا |  |  | CHECK `ck_scen_req_feasibility`: feasible / not_feasible / conditional |
+| `est_duration_days` | INTEGER | لا |  |  | المدة التقديرية بالأيام |
+| `est_effort_days` | NUMERIC(7,1) | لا |  |  | الجهد التقديري بأيام العمل |
+| `resources` | TEXT | لا |  |  | الموارد المطلوبة |
+| `risks` | TEXT | لا |  |  | المخاطر |
+| `decision` | VARCHAR(10) | لا |  |  | CHECK `ck_scen_req_decision`: approved / rejected / deferred |
+| `decision_reason` | TEXT | لا |  |  | سبب القرار (إلزامي للرفض والتأجيل) |
+| `decided_by` | UUID | لا |  | users.id (`fk_scen_req_decided_by`) | صاحب القرار = المستخدم الذي ضغط الزر. فهرس `ix_scen_req_decided_by` |
+| `decided_at` | TIMESTAMPTZ | لا |  |  | وقت القرار |
+| `self_approved` | BOOLEAN | نعم |  |  | اعتماد ذاتي: المعتمِد هو من سجل البطاقة أو أعد الدراسة |
+| `self_approval_reason` | TEXT | لا |  |  | سند الاعتماد الذاتي (إلزامي في مستوى `warn`) |
+| `sod_mode` | VARCHAR(10) | لا |  |  | مستوى فصل المهام وقت الاعتماد. CHECK `ck_scen_req_sod_mode`: off / warn / enforce |
+
+## `scenario_stage_history` – (2.0.0) سجل مراحل السيناريو (إضافة فقط)
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `id` | UUID | نعم | PK |  |  |
+| `scenario_id` | UUID | نعم |  | scenarios.id (`fk_stage_hist_scenario`) | فهرس `ix_stage_hist_scenario` (scenario_id, occurred_at) |
+| `from_stage` | VARCHAR(25) | لا |  |  | المرحلة السابقة (فارغة عند الإنشاء أو الترحيل) |
+| `to_stage` | VARCHAR(25) | نعم |  |  | المرحلة الجديدة. CHECK `ck_stage_hist_to` |
+| `action` | VARCHAR(12) | نعم |  |  | CHECK `ck_stage_hist_action`: create, start_study, approve, reject, defer, resume, cancel, override, migrate, status_sync |
+| `reason` | TEXT | لا |  |  | السبب أو الملاحظة |
+| `user_id` | UUID | لا |  | users.id (`fk_stage_hist_user`) | فارغ لصفوف الترحيل |
+| `occurred_at` | TIMESTAMPTZ | نعم |  |  |  |

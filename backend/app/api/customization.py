@@ -9,12 +9,29 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import NotFound
 from app.schemas.insights import DemoIn, IdentityIn, ImportRowIn, UiConfigIn, VersionIn
+from app.schemas.scenarios import SodSettingIn
 from app.security.deps import CurrentUser, require_permission
 from app.security.sessions import client_ip
 from app.services import customization as ui
 from app.services import data_export, importer
 
 router = APIRouter(tags=["تخصيص الواجهة والاستيراد والتصدير"])
+
+
+# ------------------------------------------------------------------ 2.0.0: separation of duties (request approval)
+@router.get("/settings/workflow", summary="إعداد فصل المهام في اعتماد الطلبات")
+def get_workflow_settings(cu: CurrentUser = Depends(require_permission("settings.manage")),
+                          db: Session = Depends(get_db)):
+    from app.services import lifecycle
+    return {"sod_request_approval": lifecycle.sod_mode(db), "modes": list(lifecycle.SOD_MODES)}
+
+
+@router.put("/settings/workflow", summary="حفظ إعداد فصل المهام (off / warn / enforce)")
+def save_workflow_settings(data: SodSettingIn, request: Request,
+                           cu: CurrentUser = Depends(require_permission("settings.manage")),
+                           db: Session = Depends(get_db)):
+    from app.services import lifecycle
+    return {"sod_request_approval": lifecycle.set_sod_mode(db, data.mode, cu, client_ip(request))}
 
 
 # ------------------------------------------------------------------ public look (also used by the login page)

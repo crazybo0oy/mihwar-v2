@@ -6,14 +6,14 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.errors import NotFound
-from app.models.scenario import Scenario, ScenarioImpactRecord, ScenarioUsageRecord
+from app.models.scenario import LIFECYCLE_STAGES, Scenario, ScenarioImpactRecord, ScenarioUsageRecord
 from app.schemas.scenarios import (
-    AdministrativeIn, BasicCreate, BasicUpdate, DesignIn, ImpactIn, ImpactUpdate, ResultsIn, ScenarioPage,
-    TechnicalIn, TrainingIn, UsageProfileIn, UsageRecordIn, UsageRecordUpdate, VersionOnly,
+    AdministrativeIn, BasicCreate, BasicUpdate, DesignIn, ImpactIn, ImpactUpdate, RequestIn, ResultsIn, ScenarioPage,
+    StageActionIn, StageOverrideIn, TechnicalIn, TrainingIn, UsageProfileIn, UsageRecordIn, UsageRecordUpdate, VersionOnly,
 )
 from app.security.deps import CurrentUser, require_permission
 from app.security.sessions import client_ip
-from app.services import access
+from app.services import access, lifecycle
 from app.services import scenarios as svc
 from app.services.scenarios import row_dict
 
@@ -42,6 +42,11 @@ def list_scenarios(
     status: str = Query("current", pattern="^(current|archived|all)$"),
     sort: str = Query("-updated_at", pattern="^-?(reference_no|name_ar|updated_at|created_at)$"),
     page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100),
+    lifecycle_stage: str | None = Query(None, pattern=f"^({'|'.join(LIFECYCLE_STAGES)})$"),
+    stage_group: str | None = Query(None, pattern="^(requests|pipeline|in_service)$"),
+    origin: str | None = Query(None, pattern="^(request|inventory)$"),
+    priority_id: UUID | None = None, requesting_entity_id: UUID | None = None,
+    self_approved: bool | None = None,
     cu: CurrentUser = Depends(require_permission(*VIEW)), db: Session = Depends(get_db),
 ):
     if status != "current" and not cu.has("scenarios.archive"):
@@ -49,7 +54,9 @@ def list_scenarios(
     items, total = svc.list_scenarios(
         db, cu, q=q, operational_status_id=operational_status_id, main_category_id=main_category_id,
         technology_id=technology_id, engine_id=engine_id, beneficiary_entity_id=beneficiary_entity_id,
-        data_status=data_status, year=year, status=status, sort=sort, page=page, page_size=page_size)
+        data_status=data_status, year=year, status=status, sort=sort, page=page, page_size=page_size,
+        lifecycle_stage=lifecycle_stage, stage_group=stage_group, origin=origin, priority_id=priority_id,
+        requesting_entity_id=requesting_entity_id, self_approved=self_approved)
     return {"items": items, "total": total, "page": page, "page_size": page_size}
 
 
@@ -160,3 +167,41 @@ def archive_impact(scenario_id: UUID, record_id: UUID, data: VersionOnly, reques
     svc.archive_child(db, s, _child(db, ScenarioImpactRecord, s.id, record_id), data.version, "impact_record",
                       "results", cu, client_ip(request))
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- 2.0.0 lifecycle: request & study, stage
+@router.get("/{scenario_id}/request", summary="تبويب الطلب والدراسة ومرحلة السيناريو")
+def get_request(scenario_id: UUID, cu: CurrentUser = Depends(require_permission(*VIEW)), db: Session = Depends(get_db)):
+    return lifecycle.card_block(db, _get(db, cu, scenario_id), cu)
+
+
+@router.put("/{scenario_id}/request", summary="حفظ تبويب الطلب والدراسة")
+def save_request(scenario_id: UUID, data: RequestIn, request: Request,
+                 cu: CurrentUser = Depends(require_permission("requests.study")), db: Session = Depends(get_db)):
+    s = _get(db, cu, scenario_id)
+    lifecycle.save_request(db, s, data, cu, client_ip(request))
+    return svc.build_card(db, s, cu)
+
+
+@router.post("/{scenario_id}/stage", summary="إجراء على مرحلة الطلب: بدء الدراسة، اعتماد، رفض، تأجيل، استئناف، إلغاء")
+def stage_action(scenario_id: UUID, data: StageActionIn, request: Request,
+                 cu: CurrentUser = Depends(require_permission("requests.study", "requests.approve")),
+                 db: Session = Depends(get_db)):
+    s = _get(db, cu, scenario_id)
+    lifecycle.transition(db, s, data.action, cu, client_ip(request), version=data.version, reason=data.reason,
+                         priority_id=data.priority_id, self_approval_reason=data.self_approval_reason)
+    return svc.build_card(db, s, cu)
+
+
+@router.post("/{scenario_id}/stage/override", summary="تعديل يدوي لمرحلة السيناريو (المدير، بسبب إلزامي)")
+def stage_override(scenario_id: UUID, data: StageOverrideIn, request: Request,
+                   cu: CurrentUser = Depends(require_permission("settings.manage")), db: Session = Depends(get_db)):
+    s = _get(db, cu, scenario_id)
+    lifecycle.override(db, s, data.stage, data.reason, cu, client_ip(request))
+    return svc.build_card(db, s, cu)
+
+
+@router.get("/{scenario_id}/stage-history", summary="سجل مراحل السيناريو")
+def stage_history(scenario_id: UUID, cu: CurrentUser = Depends(require_permission(*VIEW)),
+                  db: Session = Depends(get_db)):
+    return lifecycle.history(db, _get(db, cu, scenario_id))

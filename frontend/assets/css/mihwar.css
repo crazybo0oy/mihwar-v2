@@ -373,3 +373,14 @@ button.mh-stat.is-active { box-shadow: 0 0 0 2px var(--mh-gold); }
 [dir="ltr"] .lucide-chevron-left, [dir="ltr"] .lucide-panel-right, [dir="ltr"] .lucide-chevrons-left,
 [dir="ltr"] .lucide-chevrons-right { transform: scaleX(-1); }
 .mh-lang-switch { font-weight: 600; min-width: 2.5rem; }
+
+/* 2.0.0: lifecycle stepper (stage of the scenario) */
+.mh-stage-bar { align-items: center; }
+.mh-stepper { list-style: none; display: flex; flex-wrap: wrap; gap: .25rem; margin: 0; padding: 0; counter-reset: st; }
+.mh-stepper li { counter-increment: st; padding: .2rem .65rem; border-radius: 20px; font-size: .78rem; background: #eceff3; color: #56606b; }
+.mh-stepper li::before { content: counter(st) ". "; }
+.mh-stepper li.side::before { content: ""; }
+.mh-stepper li.done { background: #e3f1ea; color: #1f6b45; }
+.mh-stepper li.current { background: var(--mh-blue); color: #fff; font-weight: 600; }
+.mh-stepper li.current.side { background: var(--mh-red); }
+.mh-origin-choice .form-check { padding: .6rem 2.2rem; border: 1px solid #dde3ea; border-radius: 8px; height: 100%; }

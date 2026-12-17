@@ -56,7 +56,7 @@ function filterForm(code, params) {
       ${sel("beneficiary_id", tr("الجهة المستفيدة"), options.beneficiaries)}
       ${sel("category_id", tr("نوع السيناريو"), options.categories)}
       ${sel("status_id", tr("الحالة التشغيلية"), options.statuses)}
-      ${sel("data_status", tr("حالة جمع البيانات"), options.data_statuses)}
+      ${sel("data_status", tr("حالة توثيق البطاقة"), options.data_statuses)}
       ${sel("technology_id", tr("تقنية التطوير"), options.technologies)}
       ${sel("priority_id", tr("أولوية التطوير"), options.priorities)}
       ${options.assignees.length ? sel("assignee_id", tr("الموظف المسؤول"), options.assignees) : ""}`}

@@ -8,7 +8,7 @@ from app.core.config import get_settings
 from app.models.identity import Permission, Role, RolePermission, User, UserRole
 from app.models.organization import ReferenceData
 from app.models.system import SystemSetting
-from app.security.catalog import ADMIN_ROLE, PERMISSIONS, ROLES
+from app.security.catalog import ADMIN_ROLE, PERMISSIONS, RELEASE_COMPANIONS, ROLES
 from app.security.passwords import hash_password, password_policy_errors
 from app.services import audit
 from app.services.reference_catalog import SYSTEM_OPTIONS
@@ -27,17 +27,22 @@ DEFAULT_SETTINGS: dict[str, tuple[str, str, str, str, bool]] = {
     ),
     "reference_prefix": ("MIH-SC", "string", "scenarios", "بادئة الرقم المرجعي للسيناريو", False),
     "display_timezone": ("Asia/Dubai", "string", "general", "المنطقة الزمنية للعرض", True),
+    # 2.0.0: separation of duties for request approval: off | warn (default) | enforce
+    "sod_request_approval": ("warn", "string", "workflow", "فصل المهام في اعتماد طلبات التصميم", False),
 }
 
 
 def sync_rbac(db: Session) -> None:
     existing = {p.code: p for p in db.scalars(select(Permission))}
+    upgrade = bool(existing)  # an installation that already had permissions before this sync
+    introduced: set[str] = set()
     for i, (code, module, name_ar) in enumerate(PERMISSIONS):
         p = existing.get(code)
         if p is None:
             p = Permission(code=code, module=module, name_ar=name_ar, sort_order=i)
             db.add(p)
             existing[code] = p
+            introduced.add(code)
         else:
             p.module, p.name_ar, p.sort_order = module, name_ar, i
     db.flush()
@@ -52,8 +57,16 @@ def sync_rbac(db: Session) -> None:
             db.flush()
         current = set(db.scalars(select(RolePermission.permission_id).where(RolePermission.role_id == role.id)))
         # New roles get their defaults; the admin role always holds every permission.
-        wanted = perms if (created or code == ADMIN_ROLE) else []
-        for pcode in wanted:
+        if created or code == ADMIN_ROLE:
+            wanted = perms
+        elif upgrade:
+            # permissions introduced by a new release reach the existing roles that hold them by default
+            wanted = [c for c in perms if c in introduced]
+            for c in list(wanted):
+                wanted += [x for x in RELEASE_COMPANIONS.get(c, ()) if x in perms]
+        else:
+            wanted = []
+        for pcode in dict.fromkeys(wanted):
             pid = existing[pcode].id
             if pid not in current:
                 db.add(RolePermission(role_id=role.id, permission_id=pid))

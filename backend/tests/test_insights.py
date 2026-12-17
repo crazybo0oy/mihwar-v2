@@ -19,7 +19,7 @@ def opt_names(c, cat):
 
 
 def new_scenario(c, name, **basic):
-    r = c.post("/api/scenarios", json={"name_ar": name, **basic})
+    r = c.post("/api/scenarios", json={"origin": "inventory", "name_ar": name, **basic})
     assert r.status_code == 201, r.text
     return r.json()
 

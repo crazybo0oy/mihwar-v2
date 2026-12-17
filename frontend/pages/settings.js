@@ -17,6 +17,7 @@ const TABS = [
   ["look", tr("الألوان والخط والشعار"), ["settings.manage"]],
   ["layout", tr("عناصر لوحة المعلومات"), ["settings.manage"]],
   ["menus", tr("أسماء القوائم"), ["settings.manage"]],
+  ["requests", tr("فصل المهام في الطلبات"), ["settings.manage"]],
   ["demo", tr("وضع العرض التجريبي"), ["demo.manage"]],
   ["import", tr("استيراد البيانات"), ["data.import"]],
   ["export", tr("تصدير جميع البيانات"), ["data.export"]],
@@ -34,9 +35,38 @@ export async function render(el, { ctx, params }) {
     </ul>
     <div id="st-body"><div class="mh-loading" role="status">${tr("جار التحميل...")}</div></div>`;
   const body = el.querySelector("#st-body");
-  const fn = { identity, look, layout, menus, demo, import: importTab, export: exportTab }[tab];
+  const fn = { identity, look, layout, menus, requests: sodTab, demo, import: importTab, export: exportTab }[tab];
   await fn(body, ctx, params);
   icons(body);
+}
+
+// ------------------------------------------------------------------ 2.0.0: separation of duties (request approval)
+async function sodTab(body) {
+  const cur = (await api("/settings/workflow")).sod_request_approval;
+  const MODES = [
+    ["off", tr("معطل"), tr("لا فحص. يسجل الاعتماد الذاتي كعلامة فقط (غير مستحسن).")],
+    ["warn", tr("تنبيه (الافتراضي)"), tr("يسمح لمن سجل الطلب أو أعد دراسته باعتماده بشرط كتابة سند الاعتماد الذاتي، ويظهر بعلامة \"اعتماد ذاتي\" في البطاقة والسجل وسجل التدقيق.")],
+    ["enforce", tr("منع"), tr("يمنع من سجل الطلب أو أعد دراسته من اعتماده. يستخدم عند وجود معتمد ثان في الفريق.")],
+  ];
+  body.innerHTML = `<form class="mh-card" id="sod-form" novalidate><div class="mh-card-body">
+      <p class="small text-muted">${tr("ينطبق على قرار اعتماد طلبات التصميم. الرفض والتأجيل غير مشمولين.")}</p>
+      ${MODES.map(([k, l, h]) => `<div class="form-check mb-2"><input class="form-check-input" type="radio" name="mode" id="sod-${k}" value="${k}" ${k === cur ? "checked" : ""}>
+        <label class="form-check-label" for="sod-${k}"><strong>${l}</strong><div class="small text-muted">${h}</div></label></div>`).join("")}
+      <a class="small" href="#/scenarios">${tr("لعرض الاعتمادات الذاتية: سجل السيناريوهات ← فلتر \"الاعتمادات الذاتية فقط\".")}</a>
+    </div>
+    <div class="mh-card-foot"><button type="submit" class="btn btn-primary" id="sod-save"><i data-lucide="save"></i> ${tr("حفظ")}</button></div></form>`;
+  const form = body.querySelector("#sod-form");
+  markDirty(form);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = body.querySelector("#sod-save");
+    setBusy(btn, true);
+    try {
+      await api("/settings/workflow", { method: "PUT", body: { mode: form.querySelector('[name="mode"]:checked').value } });
+      dirty = false;
+      toast(tr("تم حفظ الإعداد."));
+    } catch (err) { toast(validationMessage(err), "error"); } finally { setBusy(btn, false); }
+  });
 }
 
 function markDirty(form) { form.addEventListener("input", () => { dirty = true; }); form.addEventListener("change", () => { dirty = true; }); }

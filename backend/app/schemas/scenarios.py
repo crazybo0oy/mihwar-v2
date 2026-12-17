@@ -41,6 +41,7 @@ class BasicFields(_In):
     training_type_id: UUID | None = None
     simulation_type_id: UUID | None = None
     operational_status_id: UUID | None = None
+    priority_id: UUID | None = None
     created_on: date | None = None
     dev_start_date: date | None = None
     dev_end_date: date | None = None
@@ -56,7 +57,50 @@ class BasicFields(_In):
 
 
 class BasicCreate(BasicFields):
-    pass
+    # 2.0.0: adding a card IS the design request (default); "inventory" registers an existing scenario.
+    origin: Literal["request", "inventory"] = "request"
+    requesting_entity_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def _requesting_entity(self):
+        if self.origin == "request" and not self.requesting_entity_id:
+            raise ValueError("الجهة الطالبة مطلوبة عند تسجيل طلب جديد")
+        return self
+
+
+class RequestIn(Versioned):
+    """Tab "Request & Study" (الطلب والدراسة)."""
+    request_date: date | None = None
+    request_ref_no: str | None = _limit(100)
+    requester_name: str | None = _limit(150)
+    requester_contact: str | None = _limit(200)
+    desired_date: date | None = None
+    idea_summary: str | None = _limit(10000)
+    initial_study: str | None = _limit(20000)
+    study_date: date | None = None
+    feasibility: Literal["feasible", "not_feasible", "conditional"] | None = None
+    est_duration_days: int | None = Field(default=None, ge=0, le=100000)
+    est_effort_days: Decimal | None = Field(default=None, ge=0, max_digits=7, decimal_places=1)
+    resources: str | None = _limit(10000)
+    risks: str | None = _limit(10000)
+
+
+class StageActionIn(_In):
+    action: Literal["start_study", "approve", "reject", "defer", "resume", "cancel"]
+    version: int = Field(ge=0, description="Version of the request tab (0 when never saved)")
+    reason: str | None = _limit(5000)
+    priority_id: UUID | None = None
+    self_approval_reason: str | None = _limit(5000)
+
+
+class StageOverrideIn(_In):
+    stage: Literal["new_request", "under_study", "approved_for_execution", "in_development", "acceptance",
+                   "in_service", "rejected", "deferred", "cancelled"]
+    reason: str = Field(min_length=3, max_length=5000)
+
+
+class SodSettingIn(_In):
+    mode: Literal["off", "warn", "enforce"]
 
 
 class BasicUpdate(BasicFields):
@@ -325,6 +369,12 @@ class ScenarioListItem(BaseModel):
     technology: str | None
     beneficiary: str | None
     data_status: str
+    lifecycle_stage: str
+    origin: str
+    priority: str | None = None
+    priority_code: str | None = None
+    requesting: str | None = None
+    self_approved: bool = False
     is_demo: bool
     updated_at: str
     archived_at: str | None

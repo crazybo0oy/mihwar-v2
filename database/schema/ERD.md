@@ -760,4 +760,10 @@ erDiagram
     departments ||--o{ users : "department_id"
     scenarios ||--o{ workflow_history : "scenario_id"
     users ||--o{ workflow_history : "user_id"
+    reference_data ||--o{ scenarios : "priority_id"
+    scenarios ||--o| scenario_requests : "scenario_id"
+    users ||--o{ scenario_requests : "study_by"
+    users ||--o{ scenario_requests : "decided_by"
+    scenarios ||--o{ scenario_stage_history : "scenario_id"
+    users ||--o{ scenario_stage_history : "user_id"
 ```

@@ -33,7 +33,7 @@ def _sql_fails(sql: str, **params):
 
 
 def test_direct_sql_violations_are_refused(admin):
-    sid = admin.post("/api/scenarios", json={"name_ar": "سيناريو القيود"}).json()["id"]
+    sid = admin.post("/api/scenarios", json={"origin": "inventory", "name_ar": "سيناريو القيود"}).json()["id"]
     uid = admin.get("/api/auth/me").json()["id"]
     # period end before start
     _sql_fails("INSERT INTO scenario_usage_records (id, scenario_id, record_type, period_start, period_end, version, "
@@ -51,7 +51,7 @@ def test_direct_sql_violations_are_refused(admin):
                                            "password": "User-Pass-2026", "role_codes": ["viewer"]}).json()["id"]
     _sql_fails("UPDATE users SET username = 'admin' WHERE id = :o", o=other)
     assert other != uid
-    sid2 = admin.post("/api/scenarios", json={"name_ar": "سيناريو ثان للقيود"}).json()["id"]
+    sid2 = admin.post("/api/scenarios", json={"origin": "inventory", "name_ar": "سيناريو ثان للقيود"}).json()["id"]
     _sql_fails("UPDATE scenarios SET reference_no = (SELECT reference_no FROM scenarios WHERE id = :a) WHERE id = :b",
                a=sid, b=sid2)
     # a scenario that has data cannot be physically deleted (no cascades: logical archive only)

@@ -24,6 +24,7 @@ def test_p2_01_create_scenario_and_save_tabs(new_page):
     expect(page.locator("#s-rows")).to_contain_text("لا توجد سيناريوهات مسجلة بعد")
     page.click('a.btn-gold[href="#/scenario-new"]')
     expect(page.locator("h1")).to_have_text("إضافة سيناريو")
+    page.check("#n-origin-inventory")  # 2.0.0: existing scenario (inventory) rather than a new request
     page.fill('[name="name_ar"]', "سيناريو اختبار الواجهة")
     page.fill('[name="name_en"]', "UI Test Scenario")
     page.select_option('[name="operational_status_id"]', label="قيد التطوير")
@@ -31,7 +32,7 @@ def test_p2_01_create_scenario_and_save_tabs(new_page):
     expect(page).to_have_url(re.compile(r"#/scenario\?id="))
     expect(page.locator("#c-head h1")).to_have_text("سيناريو اختبار الواجهة")
     expect(page.locator("#c-head")).to_contain_text(re.compile(r"MIH-SC-\d{4}-0001"))
-    expect(page.locator(".mh-tabs .nav-link")).to_have_count(11)
+    expect(page.locator(".mh-tabs .nav-link")).to_have_count(12)  # 2.0.0: + "Request & Study"
 
     # Technical tab: edit, see unsaved marker, add a device row, save.
     page.click("#tab-technical")

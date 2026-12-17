@@ -18,3 +18,4 @@ from app.models.evaluation import (  # noqa: F401
 from app.models.insights import (  # noqa: F401
     DashboardSetting, DemoDashboardSetting, ImportBatch, KpiDefinition, KpiRecord,
 )
+from app.models.lifecycle import ScenarioRequest, ScenarioStageHistory  # noqa: F401

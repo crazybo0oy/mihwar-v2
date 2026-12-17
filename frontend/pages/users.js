@@ -6,7 +6,7 @@ import {
 
 const MODULE_NAMES = {
   dashboard: t("لوحة المعلومات"), scenarios: t("السيناريوهات"), assignments: t("التكليفات"), workflow: t("المراجعة والاعتماد"),
-  evaluations: t("التقييم"), improvements: t("فرص التحسين"), kpis: t("مؤشرات الأداء"), reports: t("التقارير"), documents: t("الوثائق"),
+  evaluations: t("التقييم"), improvements: t("فرص التحسين"), requests: t("طلبات التصميم"), kpis: t("مؤشرات الأداء"), reports: t("التقارير"), documents: t("الوثائق"),
   users: t("المستخدمون والصلاحيات"), reference: t("البيانات المرجعية"), settings: t("الإعدادات"), data: t("الاستيراد والتصدير"), audit: t("التدقيق"),
 };
 

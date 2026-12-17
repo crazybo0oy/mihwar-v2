@@ -2,14 +2,21 @@ import { t, tn } from "../assets/js/i18n.js";
 // Scenario registry: search, filters, sort, pagination, archive view.
 import { api } from "../assets/js/api.js";
 import { debounce, emptyState, esc, fmtDateTime, icons, pager } from "../assets/js/ui.js";
-import { DATA_STATUS } from "./scenario-fields.js";
+import { DATA_STATUS, ORIGINS, STAGES } from "./scenario-fields.js";
 
 const state = {
   q: "", operational_status_id: "", main_category_id: "", technology_id: "", engine_id: "",
-  beneficiary_entity_id: "", data_status: "", year: "", status: "current", sort: "-updated_at", page: 1, page_size: 20,
+  beneficiary_entity_id: "", data_status: "", year: "", stage_group: "", lifecycle_stage: "", origin: "",
+  priority_id: "", requesting_entity_id: "", self_approved: "", status: "current", sort: "-updated_at", page: 1, page_size: 20,
 };
 const SORTS = [["-updated_at", t("الأحدث تحديثا")], ["updated_at", t("الأقدم تحديثا")], ["reference_no", t("الرقم المرجعي")],
   ["name_ar", t("الاسم (أ–ي)")], ["-created_at", t("الأحدث إضافة")]];
+
+function stageBadge(code) {
+  const [label, kind] = STAGES[code] || [code, "off"];
+  return `<span class="mh-badge ${kind}">${esc(label)}</span>`;
+}
+const GROUPS = [["requests", t("الطلبات")], ["pipeline", t("قيد التنفيذ")], ["in_service", t("في الخدمة")]];
 
 export function statusBadge(code) {
   const [label, kind] = DATA_STATUS[code] || [code, "off"];
@@ -23,7 +30,7 @@ function select(name, label, items, value) {
 
 export async function render(el, { ctx, params }) {
   if (params.get("q") !== null) state.q = params.get("q");
-  const opts = await fetchOptions(["operational_status", "scenario_category", "technology", "dev_engine", "entity"]);
+  const opts = await fetchOptions(["operational_status", "scenario_category", "technology", "dev_engine", "entity", "priority"]);
   const canArchive = ctx.has("scenarios.archive");
   const year = new Date().getFullYear();
   const years = Array.from({ length: 12 }, (_, i) => year - i);
@@ -38,7 +45,17 @@ export async function render(el, { ctx, params }) {
         ${select("technology_id", t("التقنية"), opts.technology, state.technology_id)}
         ${select("engine_id", t("المحرك"), opts.dev_engine, state.engine_id)}
         ${select("beneficiary_entity_id", t("الجهة المستفيدة"), opts.entity, state.beneficiary_entity_id)}
-        <select class="form-select" name="data_status" aria-label="${t("حالة البيانات")}"><option value="">${t("حالة البيانات: الكل")}</option>
+        ${select("requesting_entity_id", t("الجهة الطالبة"), opts.entity, state.requesting_entity_id)}
+        <select class="form-select" name="stage_group" aria-label="${t("المجموعة")}"><option value="">${t("المجموعة: الكل")}</option>
+          ${GROUPS.map(([k, l]) => `<option value="${k}" ${state.stage_group === k ? "selected" : ""}>${l}</option>`).join("")}</select>
+        <select class="form-select" name="lifecycle_stage" aria-label="${t("مرحلة السيناريو")}"><option value="">${t("المرحلة: الكل")}</option>
+          ${Object.entries(STAGES).map(([k, [l]]) => `<option value="${k}" ${state.lifecycle_stage === k ? "selected" : ""}>${l}</option>`).join("")}</select>
+        <select class="form-select" name="origin" aria-label="${t("نوع التسجيل")}"><option value="">${t("نوع التسجيل: الكل")}</option>
+          ${Object.entries(ORIGINS).map(([k, l]) => `<option value="${k}" ${state.origin === k ? "selected" : ""}>${l}</option>`).join("")}</select>
+        ${select("priority_id", t("أولوية الطلب"), opts.priority, state.priority_id)}
+        <select class="form-select" name="self_approved" aria-label="${t("الاعتماد الذاتي")}"><option value="">${t("الاعتماد الذاتي: الكل")}</option>
+          <option value="true" ${state.self_approved === "true" ? "selected" : ""}>${t("الاعتمادات الذاتية فقط")}</option></select>
+        <select class="form-select" name="data_status" aria-label="${t("حالة توثيق البطاقة")}"><option value="">${t("حالة توثيق البطاقة: الكل")}</option>
           ${Object.entries(DATA_STATUS).map(([k, [l]]) => `<option value="${k}" ${state.data_status === k ? "selected" : ""}>${l}</option>`).join("")}</select>
         <select class="form-select" name="year" aria-label="${t("سنة التطوير")}"><option value="">${t("السنة: الكل")}</option>
           ${years.map((y) => `<option ${String(y) === String(state.year) ? "selected" : ""}>${y}</option>`).join("")}</select>
@@ -50,7 +67,7 @@ export async function render(el, { ctx, params }) {
         <button class="btn btn-outline-secondary" type="reset">${t("مسح")}</button>
       </form></div>
       <div class="table-responsive"><table class="table mh-table" aria-label="${t("سجل السيناريوهات")}">
-        <thead><tr><th>${t("الرقم المرجعي")}</th><th>${t("اسم السيناريو")}</th><th>${t("التصنيف")}</th><th>${t("الحالة التشغيلية")}</th><th>${t("التقنية")}</th><th>${t("الجهة المستفيدة")}</th><th>${t("حالة البيانات")}</th><th>${t("آخر تحديث")}</th></tr></thead>
+        <thead><tr><th>${t("الرقم المرجعي")}</th><th>${t("اسم السيناريو")}</th><th>${t("التصنيف")}</th><th>${t("الحالة التشغيلية")}</th><th>${t("التقنية")}</th><th>${t("الجهة المستفيدة")}</th><th>${t("المرحلة")}</th><th>${t("الأولوية")}</th><th>${t("حالة توثيق البطاقة")}</th><th>${t("آخر تحديث")}</th></tr></thead>
         <tbody id="s-rows"></tbody></table></div>
       <div id="s-pager"></div>
     </div>`;
@@ -84,9 +101,11 @@ async function load() {
       <td>${esc(s.operational_status || "—")}</td>
       <td>${esc(s.technology || "—")}</td>
       <td>${esc(s.beneficiary || "—")}</td>
+      <td>${stageBadge(s.lifecycle_stage)}${s.self_approved ? ` <span class="mh-badge warn">${t("اعتماد ذاتي")}</span>` : ""}</td>
+      <td>${esc(s.priority || "—")}</td>
       <td>${statusBadge(s.data_status)}</td>
       <td class="small text-nowrap">${fmtDateTime(s.updated_at)}</td>
-    </tr>`).join("") : `<tr><td colspan="8">${emptyState(state.q ? t("لا توجد سيناريوهات مطابقة للبحث.") : t("لا توجد سيناريوهات مسجلة بعد."), "library")}</td></tr>`;
+    </tr>`).join("") : `<tr><td colspan="10">${emptyState(state.q ? t("لا توجد سيناريوهات مطابقة للبحث.") : t("لا توجد سيناريوهات مسجلة بعد."), "library")}</td></tr>`;
   icons(rows);
   rows.querySelectorAll("tr[data-id]").forEach((tr) => {
     const go = () => { location.hash = `#/scenario?id=${tr.dataset.id}`; };

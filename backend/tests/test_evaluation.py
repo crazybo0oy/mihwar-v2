@@ -10,7 +10,7 @@ from app.services import evaluations, workflow
 
 @pytest.fixture
 def scen(admin):
-    r = admin.post("/api/scenarios", json={"name_ar": "سيناريو التقييم"})
+    r = admin.post("/api/scenarios", json={"origin": "inventory", "name_ar": "سيناريو التقييم"})
     assert r.status_code == 201
     return r.json()
 
@@ -251,7 +251,7 @@ def test_gaps_opportunities_and_recommendation(admin, make_user, scen):
     assert admin.post(f"/api/scenarios/{sid}/opportunities/{o2['id']}/archive",
                       json={"version": o2["version"]}).status_code == 200
     # Final recommendation with history
-    other = admin.post("/api/scenarios", json={"name_ar": "سيناريو آخر"}).json()
+    other = admin.post("/api/scenarios", json={"origin": "inventory", "name_ar": "سيناريو آخر"}).json()
     rec = {"recommendation": "merge", "priority_id": pr["high"], "justification": "تشابه المحتوى",
            "current_version": None}
     assert admin.put(f"/api/scenarios/{sid}/recommendation", json=rec).status_code == 422  # merge target missing

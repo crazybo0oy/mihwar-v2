@@ -41,7 +41,17 @@ PERMISSIONS: list[tuple[str, str, str]] = [
     ("data.export", "data", "تصدير جميع البيانات"),
     ("demo.manage", "settings", "إدارة وضع العرض التجريبي"),
     ("audit.view", "audit", "الاطلاع على سجل التدقيق"),
+    # 2.0.0: design requests (process 1)
+    ("requests.study", "requests", "تسجيل الطلب ودراسته وتسجيل الجدوى"),
+    ("requests.approve", "requests", "اعتماد طلب التصميم أو رفضه أو تأجيله وتحديد الأولوية"),
 ]
+
+# When a permission first appears in an existing installation (upgrade), it is granted to every existing role
+# whose defaults include it, together with these companion codes (if also in that role's defaults), so nobody
+# loses what the new release gives their role. Fresh installs simply get the defaults below.
+RELEASE_COMPANIONS: dict[str, tuple[str, ...]] = {
+    "requests.study": ("scenarios.create",),
+}
 
 ALL_CODES = [p[0] for p in PERMISSIONS]
 
@@ -64,7 +74,7 @@ ROLES: dict[str, tuple[str, str, str, list[str]]] = {
             "assignments.manage", "assignments.view_own", "workflow.review", "workflow.return",
             "workflow.approve", "workflow.reopen", "evaluations.manage", "improvements.manage",
             "kpis.view", "kpis.manage", "reports.view", "reports.export", "documents.view",
-            "documents.upload", "users.view",
+            "documents.upload", "users.view", "requests.study", "requests.approve",
         ],
     ),
     "programmer": (
@@ -82,7 +92,7 @@ ROLES: dict[str, tuple[str, str, str, list[str]]] = {
         "إدخال البيانات الإدارية والتدريبية للسيناريوهات المكلف بها واستكمال المهام.",
         [
             "dashboard.view", "scenarios.view_assigned", "scenarios.edit_admin_training", "assignments.view_own",
-            "workflow.submit", "documents.view", "documents.upload",
+            "workflow.submit", "documents.view", "documents.upload", "scenarios.create", "requests.study",
         ],
     ),
     "reviewer": (

@@ -18,6 +18,7 @@ from app.models.scenario import (
     ScenarioResults, ScenarioScene, ScenarioSkill, ScenarioTechnical, ScenarioTraining, ScenarioUsageProfile,
     ScenarioUsageRecord,
 )
+from app.services.lifecycle import STAGE_BY_STATUS
 from app.services.scenarios import _search_text
 
 DEMO_PREFIX = "DEMO-SC"
@@ -127,6 +128,7 @@ def seed_demo_scenarios(db: Session, year: int | None = None) -> int:
             operational_status_id=R("operational_status", status), created_on=start - timedelta(days=20),
             dev_start_date=start, dev_end_date=end, first_run_date=end + timedelta(days=14) if end and status == "active" else None,
             keywords="تجريبي، محاكاة، تدريب", data_status=data_status, is_demo=True,
+            origin="inventory", lifecycle_stage=STAGE_BY_STATUS.get(status, "in_service"),
         )
         s.search_text = _search_text(s)
         db.add(s)

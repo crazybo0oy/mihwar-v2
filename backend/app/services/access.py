@@ -2,14 +2,18 @@
 
 Viewing
 - `scenarios.view_all`: every scenario.
-- `scenarios.view_assigned`: scenarios where the user holds a non-cancelled assignment.
+- `scenarios.view_assigned`: scenarios where the user holds a non-cancelled assignment, plus (2.0.0) the
+  cards the user registered (created_by), so a specialist who registers a request can follow it.
+Lifecycle (2.0.0): the "Request & Study" tab and the request decision are governed by `requests.study` /
+`requests.approve` in services/lifecycle.py, NOT by the approved-card lock below (data_status is only the
+card documentation status).
 Editing a card section
 - never while the scenario is archived or approved (an approved card must be reopened first);
 - `scenarios.edit`: every section;
 - otherwise the section's permission (technical / admin-training) AND an active assignment that
   includes the section, and not while the card is waiting for review.
 """
-from sqlalchemy import and_, exists, false, select, true
+from sqlalchemy import and_, exists, false, or_, select, true
 from sqlalchemy.orm import object_session
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -41,7 +45,7 @@ def visibility_filter(cu: CurrentUser) -> ColumnElement[bool]:
     if cu.has("scenarios.view_all"):
         return true()
     if cu.has("scenarios.view_assigned"):
-        return _assignment_exists(cu, Scenario.id)
+        return or_(_assignment_exists(cu, Scenario.id), Scenario.created_by == cu.id)
     return false()
 
 
@@ -52,6 +56,8 @@ def can_view(cu: CurrentUser, scenario) -> bool:
         return True
     if not cu.has("scenarios.view_assigned"):
         return False
+    if scenario.created_by is not None and scenario.created_by == cu.id:
+        return True
     db = object_session(scenario)
     return bool(db.scalar(select(_assignment_exists(cu, scenario.id))))
 
