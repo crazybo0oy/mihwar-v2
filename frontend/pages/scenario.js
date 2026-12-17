@@ -1,5 +1,5 @@
 import { t as tr, tn } from "../assets/js/i18n.js";
-// Scenario card: eleven tabs, each saved independently with optimistic locking and unsaved-change warnings.
+// Scenario card: tabs (+ 2.0.0 request and development process tabs), each saved independently with optimistic locking and unsaved-change warnings.
 import { api, upload, validationMessage } from "../assets/js/api.js";
 import {
   clearErrors, collect, collectList, groupsHtml, linkParent, listHtml, listRow, showErrors,
@@ -15,6 +15,7 @@ import {
 import { fetchOptions, statusBadge } from "./scenarios.js";
 import { renderEvaluation } from "./scenario-evaluation.js";
 import { renderImprovements } from "./scenario-improvements.js";
+import { renderDevelopment } from "./scenario-development.js";
 import { ASSIGN_STATUS, PRIORITY, SECTION_LABELS, WF_ACTIONS, assignmentModal, badge, dueText, progressBar } from "./workflow-common.js";
 
 let S = null; // page state
@@ -41,14 +42,14 @@ export async function render(el, { ctx, params }) {
       <div class="mh-tabs-scroll"><ul class="nav nav-tabs mh-tabs" role="tablist">
         ${TABS.map((t, i) => `<li class="nav-item" role="presentation">
           <button class="nav-link" type="button" role="tab" id="tab-${t.id}" data-tab="${t.id}" aria-controls="pane-${t.id}">
-            ${t.special ? '<i data-lucide="badge-check"></i>' : `<span class="mh-tab-no">${i + 1}</span>`} ${esc(tr(t.label))}<span class="mh-mine-dot mh-hidden" title="${tr("مكلف به")}">●</span><span class="mh-dirty-dot mh-hidden" title="${tr("تعديلات غير محفوظة")}" aria-label="${tr("تعديلات غير محفوظة")}"></span></button></li>`).join("")}
+            ${t.special || t.process ? `<i data-lucide="${t.icon}"></i>` : `<span class="mh-tab-no">${TABS.slice(0, i).filter((x) => !x.process).length + 1}</span>`} ${esc(tr(t.label))}<span class="mh-mine-dot mh-hidden" title="${tr("مكلف به")}">●</span><span class="mh-dirty-dot mh-hidden" title="${tr("تعديلات غير محفوظة")}" aria-label="${tr("تعديلات غير محفوظة")}"></span></button></li>`).join("")}
       </ul></div>
       <div class="p-3">${TABS.map((t) => `<div class="mh-pane mh-hidden" role="tabpanel" id="pane-${t.id}" aria-labelledby="tab-${t.id}"></div>`).join("")}</div>
     </div>`;
   renderHead();
   TABS.forEach((t) => renderPane(t.id));
   el.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
-  showTab(TABS.some((t) => t.id === S.tab) ? S.tab : "basic");
+  showTab(TABS.some((t) => t.id === S.tab) && (S.tab !== "development" || card.lifecycle.dev_tab) ? S.tab : "basic");
 }
 
 function canEdit(section) {
@@ -130,6 +131,9 @@ function renderHead() {
   </div>`);
   head.querySelectorAll("[data-wf]").forEach((x) => x.addEventListener("click", () => wfAction(x.dataset.wf)));
   head.querySelector("#c-missing").addEventListener("click", () => showTab("review"));
+  // 2.0.0-b2: the development tab appears once the request is approved for execution (inventory cards: versions only)
+  const devTab = S.el.querySelector("#tab-development");
+  if (devTab) devTab.closest("li").classList.toggle("mh-hidden", !S.card.lifecycle.dev_tab);
   const mine = new Set(wf.my_sections);
   S.el.querySelectorAll(".mh-mine-dot").forEach((d) => {
     const tabId = d.closest("[data-tab]").dataset.tab;
@@ -182,6 +186,8 @@ function loadLazy(id) {
   const fail = (err) => { if (pane.isConnected) { pane.innerHTML = emptyState(err.message || tr("تعذر التحميل."), "triangle-alert"); icons(pane); } };
   if (id === "evaluation") {
     renderEvaluation(pane, { scenarioId: S.id, setDirty: (on) => setDirty("evaluation", on) }).catch(fail);
+  } else if (id === "development") {
+    renderDevelopment(pane, { scenarioId: S.id, onStageChange: () => reload() }).catch(fail);
   } else if (id === "improvements") {
     renderImprovements(pane, { scenarioId: S.id, canViewDocuments: !!S.card.permissions.view_documents }).catch(fail);
   }

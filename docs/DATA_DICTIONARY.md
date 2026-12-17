@@ -990,7 +990,95 @@
 | `scenario_id` | UUID | نعم |  | scenarios.id (`fk_stage_hist_scenario`) | فهرس `ix_stage_hist_scenario` (scenario_id, occurred_at) |
 | `from_stage` | VARCHAR(25) | لا |  |  | المرحلة السابقة (فارغة عند الإنشاء أو الترحيل) |
 | `to_stage` | VARCHAR(25) | نعم |  |  | المرحلة الجديدة. CHECK `ck_stage_hist_to` |
-| `action` | VARCHAR(12) | نعم |  |  | CHECK `ck_stage_hist_action`: create, start_study, approve, reject, defer, resume, cancel, override, migrate, status_sync |
+| `action` | VARCHAR(12) | نعم |  |  | CHECK `ck_stage_hist_action`: create, start_study, approve, reject, defer, resume, cancel, override, migrate, status_sync، و(2.0.0-b2) dev_start, acceptance, accept_fail, handover |
 | `reason` | TEXT | لا |  |  | السبب أو الملاحظة |
 | `user_id` | UUID | لا |  | users.id (`fk_stage_hist_user`) | فارغ لصفوف الترحيل |
 | `occurred_at` | TIMESTAMPTZ | نعم |  |  |  |
+
+
+## `scenario_meetings` – (2.0.0-b2) سجل الاجتماعات الموحد (يرث أعمدة التتبع)
+المفتوح يعدل ويحذف (أرشفة)؛ المغلق مقفل، والتصحيح بسجل جديد يشير إلى الأصل (`replaces_id`).
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `id` | UUID | نعم | PK |  |  |
+| `scenario_id` | UUID | نعم |  | scenarios.id (`fk_scen_mtg_scenario`) | فهرس `ix_scen_mtg_scenario` (scenario_id, meeting_date) |
+| `change_req_id` | UUID | لا |  | improvement_opportunities.id (`fk_scen_mtg_change_req`) | محجوز للدفعة b4 (طلبات التغيير). فهرس `ix_scen_mtg_change_req` |
+| `meeting_type` | VARCHAR(25) | نعم |  |  | CHECK `ck_scen_mtg_type`: request, developers, requirements_approval, acceptance_test, other |
+| `meeting_date` | DATE | نعم |  |  | تاريخ الاجتماع |
+| `subject` | VARCHAR(200) | لا |  |  | الموضوع |
+| `attendees` | TEXT | لا |  |  | الحضور |
+| `entity_rep_name` | VARCHAR(150) | لا |  |  | اسم ممثل الجهة الطالبة |
+| `entity_rep_role` | VARCHAR(150) | لا |  |  | صفته |
+| `decisions` | TEXT | لا |  |  | القرارات |
+| `result` | VARCHAR(20) | لا |  |  | لاجتماع اختبار القبول فقط (إلزامي عند الإغلاق). CHECK `ck_scen_mtg_result`: accepted, accepted_with_notes, rejected |
+| `status` | VARCHAR(10) | نعم |  |  | CHECK `ck_scen_mtg_status`: open, closed |
+| `closed_by` | UUID | لا |  | users.id (`fk_scen_mtg_closed_by`) | من أغلق الاجتماع |
+| `closed_at` | TIMESTAMPTZ | لا |  |  | وقت الإغلاق |
+| `minutes_att_id` | UUID | لا |  | attachments.id (`fk_scen_mtg_minutes`) | المحضر. **إلزامي لإغلاق** اعتماد المتطلبات واختبار القبول |
+| `minutes_sha256` | VARCHAR(64) | لا |  |  | بصمة المحضر وقت الإغلاق |
+| `replaces_id` | UUID | لا |  | scenario_meetings.id (`fk_scen_mtg_replaces`) | السجل الأصلي المغلق الذي يصححه هذا السجل |
+
+## `scenario_plans` – (2.0.0-b2) خطة المشروع (مراحل فقط، يرث أعمدة التتبع)
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `id` | UUID | نعم | PK |  |  |
+| `scenario_id` | UUID | نعم |  | scenarios.id (`fk_scen_plan_scenario`) | فهرس `ix_scen_plan_scenario`. خطة واحدة للتطوير الأول (change_req_id فارغ) |
+| `change_req_id` | UUID | لا |  | improvement_opportunities.id (`fk_scen_plan_change_req`) | محجوز للدفعة b4 |
+| `methodology` | VARCHAR(10) | لا |  |  | CHECK `ck_scen_plan_method`: agile, waterfall, other |
+| `notes` | TEXT | لا |  |  | ملاحظات الخطة |
+
+## `scenario_plan_phases` – (2.0.0-b2) مراحل الخطة واختبارها (يرث أعمدة التتبع)
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `id` | UUID | نعم | PK |  |  |
+| `plan_id` | UUID | نعم |  | scenario_plans.id (`fk_plan_phase_plan`) | فهرس `ix_plan_phase_plan` (plan_id, sort_order) |
+| `sort_order` | INTEGER | نعم |  |  | الترتيب |
+| `name` | VARCHAR(200) | نعم |  |  | اسم المرحلة |
+| `deliverable` | TEXT | لا |  |  | المخرج الرئيسي |
+| `planned_start` / `planned_end` | DATE | لا |  |  | التواريخ المخططة (النهاية ≥ البداية) |
+| `actual_start` / `actual_end` | DATE | لا |  |  | التواريخ الفعلية |
+| `responsible_id` | UUID | لا |  | users.id (`fk_plan_phase_responsible`) | المسؤول عن التنفيذ؛ **لا يسجل نتيجة اختبار مرحلته** |
+| `notes` | TEXT | لا |  |  | ملاحظات |
+| `test_result` | VARCHAR(20) | لا |  |  | CHECK `ck_plan_phase_result`: pass, pass_with_notes, fail |
+| `test_date` | DATE | لا |  |  | تاريخ الاختبار |
+| `tested_by` | UUID | لا |  | users.id (`fk_plan_phase_tested_by`) | المختبر = المستخدم المسجل الدخول |
+| `tested_at` | TIMESTAMPTZ | لا |  |  | وقت تسجيل النتيجة |
+| `entity_joined` | BOOLEAN | لا |  |  | هل شاركت الجهة الطالبة |
+| `test_notes` | TEXT | لا |  |  | ملاحظات الاختبار |
+| `attachment_id` | UUID | لا |  | attachments.id (`fk_plan_phase_attachment`) | مرفق المرحلة أو تقرير الاختبار |
+
+## `scenario_handovers` – (2.0.0-b2) تسليم السيناريو للقسم المعني (يرث أعمدة التتبع)
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `id` | UUID | نعم | PK |  |  |
+| `scenario_id` | UUID | نعم |  | scenarios.id (`fk_scen_hand_scenario`) | فهرس `ix_scen_hand_scenario` |
+| `change_req_id` | UUID | لا |  | improvement_opportunities.id (`fk_scen_hand_change_req`) | محجوز للدفعة b4 |
+| `handover_date` | DATE | نعم |  |  | تاريخ التسليم |
+| `receiving_dept_id` | UUID | نعم |  | departments.id (`fk_scen_hand_dept`) | القسم المستلم |
+| `receiver_name` | VARCHAR(150) | نعم |  |  | اسم المستلم |
+| `item_package` / `item_op_guide` / `item_trainer_guide` / `item_source_files` | BOOLEAN | نعم |  |  | المسلمات: حزمة السيناريو، دليل التشغيل، دليل المدرب، الملفات المصدرية |
+| `item_other` | VARCHAR(500) | لا |  |  | مسلمات أخرى |
+| `notes` | TEXT | لا |  |  | ملاحظات |
+| `version_label` | VARCHAR(50) | نعم |  |  | رقم الإصدار المسلم (افتراضيا 1.0) |
+| `minutes_att_id` | UUID | لا |  | attachments.id (`fk_scen_hand_minutes`) | محضر التسليم |
+| `acceptance_mtg_id` | UUID | لا |  | scenario_meetings.id (`fk_scen_hand_acc_mtg`) | اجتماع القبول المعتمد الذي استند إليه التسليم |
+| `override_reason` | TEXT | لا |  |  | سبب تجاوز شرط القبول (لمن يملك `requests.approve`) |
+
+## `scenario_versions` – (2.0.0-b2) سجل إصدارات السيناريو (يرث أعمدة التتبع)
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `id` | UUID | نعم | PK |  |  |
+| `scenario_id` | UUID | نعم |  | scenarios.id (`fk_scen_ver_scenario`) | UNIQUE `uq_scen_ver_label` (scenario_id, version_label) |
+| `version_label` | VARCHAR(50) | نعم |  |  | رقم الإصدار |
+| `released_on` | DATE | لا |  |  | تاريخ الإصدار |
+| `summary` | TEXT | لا |  |  | الملخص |
+| `source` | VARCHAR(10) | نعم |  |  | CHECK `ck_scen_ver_source`: handover, change, migration |
+| `change_req_id` | UUID | لا |  | improvement_opportunities.id (`fk_scen_ver_change_req`) | محجوز للدفعة b4. فهرس `ix_scen_ver_change_req` |
+| `handover_id` | UUID | لا |  | scenario_handovers.id (`fk_scen_ver_handover`) | التسليم الذي أنشأ الإصدار |
+
+ترحيل `0008` ينشئ صف `migration` لكل سيناريو له `scenario_version` في البيانات الفنية (بتاريخ `last_update_date`). أسماء القيود والفهارس الجديدة كلها ≤ 30 حرفا.

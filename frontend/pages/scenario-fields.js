@@ -20,6 +20,7 @@ export const STAGE_ACTIONS = {
   start_study: t("بدء الدراسة"), approve: t("اعتماد الطلب"), reject: t("رفض الطلب"), defer: t("تأجيل الطلب"),
   resume: t("استئناف الدراسة"), cancel: t("إلغاء الطلب"), create: t("تسجيل البطاقة"), override: t("تعديل يدوي للمرحلة"),
   migrate: t("ترحيل 2.0.0"), status_sync: t("مزامنة مع الحالة التشغيلية"),
+  dev_start: t("بدء التطوير"), acceptance: t("اختبار القبول"), accept_fail: t("لم يعتمد القبول"), handover: t("التسليم"),
 };
 
 export const REQUEST = [
@@ -299,6 +300,7 @@ export const IMPACT = [
 
 export const TABS = [
   { id: "request", label: t("الطلب والدراسة"), icon: "clipboard-list", groups: REQUEST },
+  { id: "development", label: t("التطوير"), icon: "hammer", lazy: true, process: true },
   { id: "basic", label: t("البيانات الأساسية"), icon: "file-text", groups: BASIC },
   { id: "administrative", label: t("البيانات الإدارية"), icon: "building-2", groups: ADMIN },
   { id: "training", label: t("البيانات التدريبية"), icon: "graduation-cap", groups: TRAINING, lists: TRAINING_LISTS },

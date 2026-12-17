@@ -279,6 +279,7 @@ def history(db: Session, s: Scenario) -> list[dict]:
 
 def card_block(db: Session, s: Scenario, cu: CurrentUser) -> dict:
     from app.services.access import can_view
+    from app.services.development import tab_mode
     from app.services.scenarios import row_dict
     row = db.get(ScenarioRequest, s.id)
     data = row_dict(row) if row else {"version": 0}
@@ -299,5 +300,6 @@ def card_block(db: Session, s: Scenario, cu: CurrentUser) -> dict:
         "stage": stage, "origin": s.origin, "is_request": is_request_stage(stage),
         "request": data, "actions": actions, "history": history(db, s),
         "sod": {"mode": mode, "is_self": is_self(s, row, cu)},
+        "dev_tab": tab_mode(s),
     }
 

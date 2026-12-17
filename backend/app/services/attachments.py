@@ -70,13 +70,21 @@ def _is_text(sample: bytes) -> bool:
 
 
 async def save_upload(db: Session, s: Scenario, file: UploadFile, document_type_id, description: str | None,
-                      is_cover: bool, cu: CurrentUser, ip: str | None) -> Attachment:
+                      is_cover: bool, cu: CurrentUser, ip: str | None, purpose: str = "card") -> Attachment:
     access.ensure_view(cu, s)
     if not cu.has("documents.upload"):
         raise Forbidden("ليست لديك صلاحية إرفاق الوثائق.")
     if s.archived_at is not None:
         raise Forbidden("لا يمكن الإرفاق بسيناريو مؤرشف.")
-    if s.data_status == "approved":
+    # 2.0.0-b2: minutes / test evidence of the development process are process records, outside the
+    # approved-card lock (they do not change the card's documented data).
+    from app.services.development import can_upload_for_development
+    dev = purpose == "development"
+    if dev and not can_upload_for_development(cu, s):
+        raise Forbidden("ليست لديك صلاحية إرفاق وثائق التطوير لهذا السيناريو في مرحلته الحالية.")
+    if is_cover and dev:
+        raise AppError("لا تضاف الصورة التعريفية من تبويب التطوير.", code="cover_type", status_code=422)
+    if s.data_status == "approved" and not dev:
         raise Forbidden("البطاقة معتمدة. يلزم إعادة فتحها قبل إضافة مرفقات.")
     original = _clean_name(file.filename)
     ext = _ext(original)
@@ -134,11 +142,13 @@ async def save_upload(db: Session, s: Scenario, file: UploadFile, document_type_
     )
     db.add(a)
     db.flush()
-    from app.services.workflow import mark_section_activity
-    mark_section_activity(db, s, "basic" if is_cover else "attachments", cu)
+    if not dev:
+        from app.services.workflow import mark_section_activity
+        mark_section_activity(db, s, "basic" if is_cover else "attachments", cu)
     audit.record(db, "upload", user=cu.user, ip=ip, entity_type="attachment", entity_id=a.id,
                  entity_label=f"{s.reference_no} – {original}",
-                 changes={"file": original, "size_bytes": size, "type": ext, "cover": is_cover})
+                 changes={"file": original, "size_bytes": size, "type": ext, "cover": is_cover, "sha256": a.sha256,
+                          **({"purpose": purpose} if dev else {})})
     db.commit()
     return a
 
@@ -157,6 +167,10 @@ def archive_attachment(db: Session, s: Scenario, a: Attachment, cu: CurrentUser,
         raise Forbidden("يمكن حذف المرفق من رافعه أو من يملك صلاحية تعديل السيناريو.")
     if s.data_status == "approved" or s.archived_at is not None:
         raise Forbidden("لا يمكن حذف مرفق من بطاقة معتمدة أو مؤرشفة.")
+    from app.services.development import attachment_locked
+    if attachment_locked(db, a.id):
+        raise Forbidden("المرفق دليل لاجتماع مغلق أو اختبار مرحلة أو محضر تسليم، ولا يمكن حذفه.",
+                        code="attachment_locked")
     a.archived_at, a.archived_by, a.updated_by = utcnow(), cu.id, cu.id
     audit.record(db, "archive", user=cu.user, ip=ip, entity_type="attachment", entity_id=a.id,
                  entity_label=f"{s.reference_no} – {a.original_name}")

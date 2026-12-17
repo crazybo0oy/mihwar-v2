@@ -70,6 +70,8 @@ SYSTEM_OPTIONS: dict[str, list[tuple[str, str, str | None]]] = {
         ("image", "الصور", "Images"),
         ("impact_evidence", "أدلة النتائج والأثر", "Results and impact evidence"),
         ("approved_reference", "المراجع المعتمدة", "Approved references"),
+        ("meeting_minutes", "محضر اجتماع", "Meeting minutes"),  # 2.0.0-b2
+        ("handover_minutes", "محضر تسليم", "Handover minutes"),  # 2.0.0-b2
         ("other", "وثائق أخرى", "Other documents"),
     ],
     "priority": [

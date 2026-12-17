@@ -44,6 +44,10 @@ PERMISSIONS: list[tuple[str, str, str]] = [
     # 2.0.0: design requests (process 1)
     ("requests.study", "requests", "تسجيل الطلب ودراسته وتسجيل الجدوى"),
     ("requests.approve", "requests", "اعتماد طلب التصميم أو رفضه أو تأجيله وتحديد الأولوية"),
+    # 2.0.0-b2: development (process 2)
+    ("development.manage", "development", "إدارة التطوير: الاجتماعات وخطة المشروع والتسليم"),
+    ("phases.test", "development", "تسجيل نتيجة اختبار مراحل الخطة"),
+    ("acceptance.record", "development", "تسجيل اجتماع اختبار القبول ونتيجته"),
 ]
 
 # When a permission first appears in an existing installation (upgrade), it is granted to every existing role
@@ -75,6 +79,7 @@ ROLES: dict[str, tuple[str, str, str, list[str]]] = {
             "workflow.approve", "workflow.reopen", "evaluations.manage", "improvements.manage",
             "kpis.view", "kpis.manage", "reports.view", "reports.export", "documents.view",
             "documents.upload", "users.view", "requests.study", "requests.approve",
+            "development.manage", "phases.test", "acceptance.record",
         ],
     ),
     "programmer": (
@@ -93,6 +98,7 @@ ROLES: dict[str, tuple[str, str, str, list[str]]] = {
         [
             "dashboard.view", "scenarios.view_assigned", "scenarios.edit_admin_training", "assignments.view_own",
             "workflow.submit", "documents.view", "documents.upload", "scenarios.create", "requests.study",
+            "development.manage", "phases.test", "acceptance.record",
         ],
     ),
     "reviewer": (

@@ -20,7 +20,7 @@ from app.models.scenario import LIFECYCLE_STAGES
 FEASIBILITY = ("feasible", "not_feasible", "conditional")
 DECISIONS = ("approved", "rejected", "deferred")
 STAGE_ACTIONS = ("create", "start_study", "approve", "reject", "defer", "resume", "cancel", "override",
-                 "migrate", "status_sync")
+                 "migrate", "status_sync", "dev_start", "acceptance", "accept_fail", "handover")  # last four: 2.0.0-b2
 _STAGES_SQL = ",".join(f"'{x}'" for x in LIFECYCLE_STAGES)
 
 
