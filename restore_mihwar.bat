@@ -10,5 +10,5 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-echo [OK] http://localhost:8080
+echo [OK] http://localhost:8081
 pause

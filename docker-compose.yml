@@ -1,6 +1,6 @@
 # MIHWAR – local deployment (Windows 11 + Docker Desktop, or Linux).
 # Usage: start_mihwar.bat / stop_mihwar.bat, or `docker compose up -d` / `docker compose stop`.
-name: mihwar
+name: mihwar2
 
 services:
   db:
@@ -51,7 +51,7 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "127.0.0.1:${MIHWAR_HTTP_PORT:-8080}:8080"
+      - "127.0.0.1:${MIHWAR_HTTP_PORT:-8081}:8080"
     volumes:
       - ./frontend:/usr/share/nginx/html:ro
       - ./deployment/nginx/local.conf:/etc/nginx/conf.d/default.conf:ro

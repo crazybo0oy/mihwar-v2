@@ -10,7 +10,7 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-echo [OK] MIHWAR stopped. Your data is preserved in the Docker volume "mihwar_mihwar_pgdata".
+echo [OK] MIHWAR stopped. Your data is preserved in the Docker volume "mihwar2_mihwar_pgdata".
 echo [OK] تم إيقاف النظام. البيانات محفوظة.
 timeout /t 5 >nul
 exit /b 0
