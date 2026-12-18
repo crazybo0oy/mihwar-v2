@@ -14,7 +14,7 @@ def opt(c, cat, code):
 
 
 def create(c, name="سيناريو الإسعافات الأولية", **extra):
-    r = c.post("/api/scenarios", json={"name_ar": name, **extra})
+    r = c.post("/api/scenarios", json={"origin": "inventory", "name_ar": name, **extra})
     assert r.status_code == 201, r.text
     return r.json()
 
@@ -75,7 +75,7 @@ def test_validation_rules(admin):
     assert r.status_code == 422  # measured value without a data source
     r = admin.put(f"/api/scenarios/{s['id']}/results", json={"version": 0, "pass_rate": 120, "data_source": "x"})
     assert r.status_code == 422
-    r = admin.post("/api/scenarios", json={"name_ar": "اختبار", "dev_start_date": "2026-05-01", "dev_end_date": "2026-01-01"})
+    r = admin.post("/api/scenarios", json={"origin": "inventory", "name_ar": "اختبار", "dev_start_date": "2026-05-01", "dev_end_date": "2026-01-01"})
     assert r.status_code == 422
     r = admin.put(f"/api/scenarios/{s['id']}/basic", json={"name_ar": "اختبار", "version": 1, "unknown": 1})
     assert r.status_code == 422
@@ -91,7 +91,7 @@ def test_section_permissions(admin, make_user):
     card = viewer.get(f"/api/scenarios/{s['id']}").json()
     assert not any(card["permissions"][k] for k in ("basic", "technical", "archive", "upload"))
     assert viewer.put(f"/api/scenarios/{s['id']}/technical", json={"version": 0}).status_code == 403
-    assert viewer.post("/api/scenarios", json={"name_ar": "ممنوع"}).status_code == 403
+    assert viewer.post("/api/scenarios", json={"origin": "inventory", "name_ar": "ممنوع"}).status_code == 403
     assert viewer.post(f"/api/scenarios/{s['id']}/archive", json={"version": 1}).status_code == 403
     # Programmers only see assigned scenarios; assignments arrive in phase 3, so none yet.
     prog = make_user("prog.sc", ["programmer"])

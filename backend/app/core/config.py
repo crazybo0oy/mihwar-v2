@@ -7,7 +7,7 @@ from functools import lru_cache
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-APP_VERSION = "1.1.0"
+APP_VERSION = "2.0.0"
 KNOWN_EXAMPLE_PASSWORDS = {"Temp-Start-2026", "change-me", "Admin-Pass-2026"}
 
 
@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     initial_admin_full_name: str = "مدير النظام"
 
     storage_dir: str = "/app/storage"
+    # Set only when running without Nginx (Windows native mode): the backend then serves the frontend.
+    frontend_dir: str | None = None
     upload_max_mb: int = 20
 
     @field_validator("environment")

@@ -19,7 +19,7 @@ def opt_names(c, cat):
 
 
 def new_scenario(c, name, **basic):
-    r = c.post("/api/scenarios", json={"name_ar": name, **basic})
+    r = c.post("/api/scenarios", json={"origin": "inventory", "name_ar": name, **basic})
     assert r.status_code == 201, r.text
     return r.json()
 
@@ -71,7 +71,7 @@ def test_kpis_computed_with_numerator_denominator_and_period_records(admin):
     new_scenario(admin, "مؤشر 3")  # status not recorded: outside the denominator of active_share
     save_technical(admin, a["id"], has_source_files=True, has_technical_docs=False)
     k = {x["code"]: x for x in admin.get("/api/kpis").json()["items"]}
-    assert len(k) == 14
+    assert len(k) == 20  # 14 registry KPIs + 6 process KPIs (2.0.0)
     assert (k["active_share"]["numerator"], k["active_share"]["denominator"], k["active_share"]["value"]) == (1, 2, 50)
     # only scenarios that answered the question count in the denominator
     assert (k["source_files"]["numerator"], k["source_files"]["denominator"]) == (1, 1)
@@ -94,7 +94,7 @@ def test_kpis_computed_with_numerator_denominator_and_period_records(admin):
         assert bad.status_code == 422
     # period record stores the computed figures; future period end rejected
     r = admin.post("/api/kpis/records", json={"period_start": "2026-01-01", "period_end": "2026-03-31"})
-    assert r.status_code == 201 and r.json()["saved"] == 14
+    assert r.status_code == 201 and r.json()["saved"] == 20
     hist = admin.get(f"/api/kpis/{kid}/history").json()["items"]
     assert hist[0]["numerator"] == 1 and hist[0]["denominator"] == 2 and hist[0]["value"] == 50
     assert admin.post("/api/kpis/records", json={"period_start": "2026-01-01", "period_end": "2099-01-01"}).status_code == 422
@@ -113,7 +113,7 @@ def test_all_23_reports_build_and_export(admin):
     st = opts(admin, "operational_status")
     s = new_scenario(admin, "سيناريو التقارير", operational_status_id=st["active"])
     cat = admin.get("/api/reports").json()
-    assert len(cat["items"]) == 23 and cat["can_export"] is True
+    assert len(cat["items"]) == 29 and cat["can_export"] is True
     for item in cat["items"]:
         params = {"scenario_id": s["id"]} if item["code"] == "scenario_card" else {}
         r = admin.get(f"/api/reports/{item['code']}", params=params)
@@ -382,4 +382,4 @@ def test_demo_mode_isolated_from_real_data(admin, make_user):
 
 
 def test_report_catalog_complete():
-    assert len(reports.CATALOG) == 23
+    assert len(reports.CATALOG) == 29

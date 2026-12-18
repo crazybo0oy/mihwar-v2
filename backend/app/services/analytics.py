@@ -45,10 +45,19 @@ def _children(db, model, ids, label_col=None):
     return out
 
 
-def dataset(db: Session, cu: CurrentUser, f: dict | None = None, *, with_completeness: bool = True) -> list[dict]:
-    """Rows for visible current scenarios, after the dashboard/report filters in `f`."""
+def dataset(db: Session, cu: CurrentUser, f: dict | None = None, *, with_completeness: bool = True,
+            include_requests: bool = False) -> list[dict]:
+    """Rows for visible current scenarios, after the dashboard/report filters in `f`.
+
+    2.0.0: design requests that are not (yet) approved for execution - lifecycle stages new_request,
+    under_study, rejected, deferred, cancelled - are excluded by default, so the 14 KPIs, the dashboard and
+    the 23 reports keep measuring the scenario registry exactly as before (inventory values unchanged).
+    """
+    from app.services.lifecycle import REQUEST_STAGES
     f = {k: v for k, v in (f or {}).items() if v not in (None, "", [])}
     q = select(Scenario).where(Scenario.archived_at.is_(None), access.visibility_filter(cu))
+    if not include_requests:
+        q = q.where(Scenario.lifecycle_stage.not_in(REQUEST_STAGES))
     if f.get("date_from"):
         q = q.where(func.coalesce(Scenario.created_on, func.date(Scenario.created_at)) >= f["date_from"])
     if f.get("date_to"):

@@ -14,10 +14,17 @@ from sqlalchemy import (
     BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, Uuid,
 )
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.sql.elements import conv
 
 from app.models.base import AuditMixin, Base, UUIDPrimaryKey, utcnow
 
 DATA_STATUSES = ("not_started", "in_progress", "pending_review", "returned", "approved")
+# Lifecycle stage (2.0.0): where the scenario is in its journey. Separate from data_status (card documentation
+# status) and from the operational status. See services/lifecycle.py.
+LIFECYCLE_STAGES = ("new_request", "under_study", "approved_for_execution", "in_development", "acceptance",
+                    "in_service", "rejected", "deferred", "cancelled")
+ORIGINS = ("request", "inventory")
+_STAGES_SQL = ",".join(f"'{x}'" for x in LIFECYCLE_STAGES)
 
 
 def ref_fk(nullable: bool = True):
@@ -41,7 +48,11 @@ class Scenario(UUIDPrimaryKey, AuditMixin, Base):
         CheckConstraint(
             "data_status IN ('not_started','in_progress','pending_review','returned','approved')", name="data_status"
         ),
+        CheckConstraint(f"lifecycle_stage IN ({_STAGES_SQL})", name="stage"),
+        CheckConstraint("origin IN ('request','inventory')", name="origin"),
         Index("ix_scenarios_name_ar", "name_ar"),
+        Index("ix_scenarios_stage", "lifecycle_stage"),
+        Index("ix_scenarios_priority", "priority_id"),
     )
 
     reference_no: Mapped[str] = mapped_column(String(30), unique=True, nullable=False)
@@ -63,6 +74,11 @@ class Scenario(UUIDPrimaryKey, AuditMixin, Base):
     # Normalised Arabic/English text for portable LIKE search (maintained by the service layer).
     search_text: Mapped[str | None] = mapped_column(String(2000))
     is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # 2.0.0: lifecycle. Inventory (existing) scenarios default to in_service; requests start at new_request.
+    lifecycle_stage: Mapped[str] = mapped_column(String(25), nullable=False, default="in_service",
+                                                 server_default="in_service")
+    origin: Mapped[str] = mapped_column(String(10), nullable=False, default="inventory", server_default="inventory")
+    priority_id: Mapped[uuid.UUID | None] = ref_fk()
 
 
 class _Detail(AuditMixin):
@@ -329,6 +345,12 @@ class ScenarioScene(_Child, Base):
     scenario_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("scenarios.id"), nullable=False)
     title: Mapped[str] = mapped_column(String(250), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
+    # 2.0.0-b3 storyboard: the scene list is the working storyboard (rows keep their id across saves)
+    interactions: Mapped[str | None] = mapped_column(Text)
+    decision_points: Mapped[str | None] = mapped_column(Text)
+    feedback: Mapped[str | None] = mapped_column(Text)
+    notes: Mapped[str | None] = mapped_column(Text)
+    image_att_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("attachments.id", name=conv("fk_scene_image")))
 
 
 class ScenarioDevice(_Child, Base):

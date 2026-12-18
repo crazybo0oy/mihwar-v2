@@ -1,0 +1,369 @@
+"""2.0.0 batch 3: requirements document (SRS) versions, immutability of approved versions, approval rules
+(closed requirements-approval meeting with signed minutes), separation of duties, storyboard (stable scene ids,
+image rules, metadata stripping, frozen snapshot), Word export, handover warning, permissions, migration 0009."""
+import io
+import json
+import os
+import struct
+import zlib
+
+from alembic import command
+from alembic.config import Config
+from docx import Document
+from sqlalchemy import delete, select, text
+
+from app.core.database import get_engine
+from app.models.identity import Permission, Role, RolePermission
+from app.services.bootstrap import bootstrap
+from tests.test_development import (  # noqa: F401
+    approved_request, close, department, dev, handover, meeting, mid_of, upload,
+)
+from tests.test_lifecycle import card, requesting_entity, set_sod  # noqa: F401
+
+BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRS_PERMS = {"srs.edit", "srs.approve"}
+
+
+def _chunk(kind: bytes, data: bytes) -> bytes:
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+
+def png(with_text=True) -> bytes:
+    ihdr = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
+    idat = zlib.compress(b"\x00\xff\x00\x00")
+    meta = _chunk(b"tEXt", b"Author\x00Secret Person GPS 25.2,55.3") if with_text else b""
+    return b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + meta + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
+
+
+def jpeg_with_exif() -> bytes:
+    exif = b"Exif\x00\x00GPS-LOCATION-SECRET"
+    seg = lambda m, d: b"\xff" + bytes([m]) + struct.pack(">H", len(d) + 2) + d  # noqa: E731
+    return (b"\xff\xd8" + seg(0xE0, b"JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00") + seg(0xE1, exif)
+            + seg(0xDB, b"\x00" + bytes(64)) + seg(0xDA, b"\x01\x01\x00\x00\x3f\x00") + b"\x12\x34" + b"\xff\xd9")
+
+
+def img(c, sid, name="scene.png", data=None, ctype="image/png", expect=201):
+    r = c.post(f"/api/scenarios/{sid}/attachments", files={"file": (name, data or png(), ctype)},
+               data={"purpose": "storyboard"})
+    assert r.status_code == expect, r.text
+    return r.json()
+
+
+def srs(c, sid):
+    r = c.get(f"/api/scenarios/{sid}/srs")
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def new_version(c, sid, expect=201, **body):
+    r = c.post(f"/api/scenarios/{sid}/srs", json=body)
+    assert r.status_code == expect, r.text
+    return r.json()
+
+
+def version(c, sid, vid):
+    r = c.get(f"/api/scenarios/{sid}/srs/{vid}")
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def save(c, sid, v, bodies: dict, expect=200):
+    r = c.put(f"/api/scenarios/{sid}/srs/{v['id']}", json={"version": v["version"], "sections": [
+        {"section_code": k, "body": b} for k, b in bodies.items()]})
+    assert r.status_code == expect, r.text
+    return r.json()
+
+
+def approve(c, sid, v, mtg, expect=200, **extra):
+    r = c.post(f"/api/scenarios/{sid}/srs/{v['id']}/approve", json={"version": v["version"], "meeting_id": mtg, **extra})
+    assert r.status_code == expect, r.text
+    return r.json()
+
+
+def req_meeting(c, sid):
+    att = upload(c, sid, "محضر اعتماد.pdf")
+    d = meeting(c, sid, "requirements_approval", entity_rep_name="ممثل الجهة", entity_rep_role="مدير الإدارة",
+                minutes_att_id=att)
+    m = mid_of(d, "requirements_approval")
+    close(c, sid, m)
+    return m["id"]
+
+
+def storyboard(c, sid, scenes, expect=200):
+    r = c.put(f"/api/scenarios/{sid}/storyboard", json={"version": srs(c, sid)["storyboard"]["version"],
+                                                         "scenes": scenes})
+    assert r.status_code == expect, r.text
+    return r.json()
+
+
+# ------------------------------------------------------------------ versions, prefill, immutability
+def test_versions_prefill_approval_and_immutability(admin):
+    sid = approved_request(admin)
+    r = admin.put(f"/api/scenarios/{sid}/training", json={"version": 0, "objectives": [
+        {"objective_text": "أن يطبق المتدرب إجراءات السلامة"}, {"objective_text": "أن يتخذ القرار المناسب"}]})
+    assert r.status_code == 200, r.text
+    d = srs(admin, sid)
+    assert d["available"] and d["can"]["create"] and d["versions"] == []
+    created = new_version(admin, sid)
+    v1 = version(admin, sid, created["created_id"])
+    codes = [x["section_code"] for x in v1["sections"]]
+    assert codes[:3] == ["introduction", "scope", "definitions"] and len(codes) == 12
+    obj = next(x for x in v1["sections"] if x["section_code"] == "objectives")
+    assert "1. أن يطبق المتدرب" in obj["body"] and "2. أن يتخذ" in obj["body"]
+    assert "الجهة الطالبة" in next(x for x in v1["sections"] if x["section_code"] == "stakeholders")["body"]
+    assert new_version(admin, sid, expect=409)["error"]["code"] == "draft_exists"
+    v1 = save(admin, sid, v1, {"functional": "يسجل النظام قرار المتدرب", "scope": "نطاق محدد"})
+    assert save(admin, sid, {**v1, "version": 1}, {"scope": "x"}, expect=409)["error"]["code"] == "version_conflict"
+    assert save(admin, sid, v1, {"unknown": "x"}, expect=422)["error"]["code"] == "invalid_section"
+
+    # approval needs a CLOSED requirements-approval meeting with signed minutes
+    d = meeting(admin, sid, "requirements_approval")
+    open_mtg = mid_of(d, "requirements_approval")["id"]
+    assert approve(admin, sid, v1, open_mtg, expect=409)["error"]["code"] == "meeting_required"
+    dev_mtg = mid_of(meeting(admin, sid, "developers"), "developers")
+    close(admin, sid, dev_mtg)
+    assert approve(admin, sid, v1, dev_mtg["id"], expect=409)["error"]["code"] == "meeting_required"
+    mtg = req_meeting(admin, sid)
+    assert [m["id"] for m in srs(admin, sid)["meetings"]] == [mtg]
+    out = approve(admin, sid, v1, mtg)
+    a1 = out["versions"][0]
+    assert a1["status"] == "approved" and a1["approval_mtg_id"] == mtg and len(a1["minutes_sha256"]) == 64
+    assert len(a1["content_sha256"]) == 64 and a1["entity_approver"] == "ممثل الجهة – مدير الإدارة"
+    assert out["meetings"] == []  # a meeting approves one version only
+
+    # approved = immutable, even for the administrator, independent from data_status
+    v1 = version(admin, sid, a1["id"])
+    assert save(admin, sid, v1, {"scope": "تعديل بعد الاعتماد"}, expect=409)["error"]["code"] == "srs_locked"
+    assert approve(admin, sid, v1, mtg, expect=409)["error"]["code"] == "srs_locked"
+    with get_engine().begin() as conn:
+        conn.execute(text("UPDATE scenarios SET data_status = 'approved' WHERE id = :i"), {"i": sid})
+    # any edit after approval = a new draft version copied from the approved one
+    v2 = version(admin, sid, new_version(admin, sid, change_summary="إضافة متطلب")["created_id"])
+    assert v2["version_no"] == 2 and v2["status"] == "draft"
+    assert next(x for x in v2["sections"] if x["section_code"] == "scope")["body"] == "نطاق محدد"
+    v2 = save(admin, sid, v2, {"scope": "نطاق موسع"})
+    assert approve(admin, sid, v2, mtg, expect=409)["error"]["code"] == "meeting_required"  # already used
+    out = approve(admin, sid, v2, req_meeting(admin, sid))
+    assert [(v["version_no"], v["status"]) for v in out["versions"]] == [(2, "approved"), (1, "superseded")]
+    assert next(x for x in version(admin, sid, a1["id"])["sections"] if x["section_code"] == "scope")["body"] == "نطاق محدد"
+    acts = [x["action"] for x in admin.get("/api/audit-logs", params={"entity_type": "srs_document"}).json()["items"]]
+    assert {"srs_create", "srs_update", "srs_approve"} <= set(acts)
+
+
+def test_inventory_and_request_stage_cards_have_no_srs(admin):
+    inv = admin.post("/api/scenarios", json={"origin": "inventory", "name_ar": "سيناريو قائم"}).json()["id"]
+    d = srs(admin, inv)
+    assert not d["available"] and not d["can"]["create"]
+    assert new_version(admin, inv, expect=409)["error"]["code"] == "not_a_request"
+    img(admin, inv, expect=403)
+
+
+# ------------------------------------------------------------------ separation of duties
+def test_self_approval_warn_and_enforce(admin, make_user):
+    head = make_user("head.srs", ["section_head"])
+    sid = approved_request(admin)
+    mtg = req_meeting(admin, sid)
+    v = version(admin, sid, new_version(admin, sid)["created_id"])
+    v = save(admin, sid, v, {"scope": "نطاق"})
+    set_sod(admin, "enforce")
+    assert approve(admin, sid, v, mtg, expect=403)["error"]["code"] == "sod_enforced"
+    set_sod(admin, "warn")
+    assert approve(admin, sid, v, mtg, expect=409)["error"]["code"] == "self_approval_reason_required"
+    out = approve(admin, sid, v, mtg, self_approval_reason="لا يوجد معتمد آخر هذا الأسبوع")
+    assert out["versions"][0]["self_approved"] is True and out["versions"][0]["sod_mode"] == "warn"
+    # another person approves without any reason and is not flagged
+    v2 = version(admin, sid, new_version(admin, sid)["created_id"])
+    v2 = save(admin, sid, v2, {"scope": "نطاق 2"})
+    set_sod(admin, "enforce")
+    out = approve(head, sid, v2, req_meeting(admin, sid))
+    assert out["versions"][0]["status"] == "approved" and out["versions"][0]["self_approved"] is False
+
+
+# ------------------------------------------------------------------ storyboard
+def test_storyboard_images_stable_ids_snapshot_and_auto_draft(admin):
+    sid = approved_request(admin)
+    # image rules: PNG/JPG/WEBP only, never SVG; metadata removed
+    img(admin, sid, "x.svg", b"<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>",
+        "image/svg+xml", expect=422)
+    pdf = img(admin, sid, "x.pdf", b"%PDF-1.4\n", "application/pdf", expect=422)
+    assert pdf["error"]["code"] == "image_type"
+    assert img(admin, sid, "fake.png", b"not a png at all", expect=422)["error"]["code"] == "file_signature"
+    p = img(admin, sid)
+    raw = admin.get(f"/api/attachments/{p['id']}/download").content
+    assert raw.startswith(b"\x89PNG") and b"tEXt" not in raw and b"Secret Person" not in raw and b"IDAT" in raw
+    j = img(admin, sid, "photo.jpg", jpeg_with_exif(), "image/jpeg")
+    raw = admin.get(f"/api/attachments/{j['id']}/download").content
+    assert raw.startswith(b"\xff\xd8") and b"GPS-LOCATION-SECRET" not in raw and raw.endswith(b"\xff\xd9")
+    assert b"JFIF" in raw
+
+    out = storyboard(admin, sid, [
+        {"title": "الوصول إلى الموقع", "description": "وصف", "interactions": "لمس الباب", "decision_points": "الدخول أم الانتظار",
+         "feedback": "تنبيه صوتي", "image_att_id": p["id"]},
+        {"title": "تقييم المصاب", "image_att_id": j["id"]}])
+    scenes = out["storyboard"]["scenes"]
+    assert [s["image_name"] for s in scenes] == ["scene.png", "photo.jpg"]
+    design = card(admin, sid)["sections"]["design"]
+    assert design["scenes_count"] == 2
+    # the design tab saves title/description only: ids keep the image and storyboard fields
+    r = admin.put(f"/api/scenarios/{sid}/design", json={"version": design["version"], "scenes_count": 99, "scenes": [
+        {"id": scenes[1]["id"], "title": "تقييم المصاب (معدل)"}, {"id": scenes[0]["id"], "title": "الوصول", "description": "وصف"},
+        {"title": "مشهد جديد"}]})
+    assert r.status_code == 200, r.text
+    after = srs(admin, sid)["storyboard"]["scenes"]
+    assert [s["title"] for s in after] == ["تقييم المصاب (معدل)", "الوصول", "مشهد جديد"]
+    assert after[0]["id"] == scenes[1]["id"] and after[0]["image_att_id"] == j["id"]
+    assert after[1]["image_att_id"] == p["id"] and after[1]["interactions"] == "لمس الباب"
+    assert card(admin, sid)["sections"]["design"]["scenes_count"] == 3  # derived, the sent 99 is ignored
+    # a scene image in use cannot be archived (A1)
+    r = admin.post(f"/api/attachments/{p['id']}/archive", json={})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "attachment_locked"
+    # images of another scenario are refused
+    other = approved_request(admin, "طلب آخر")
+    foreign = img(admin, other)
+    storyboard(admin, sid, [{"title": "س", "image_att_id": foreign["id"]}], expect=422)
+
+    # approval freezes the storyboard; a later storyboard edit opens a new draft automatically
+    v = version(admin, sid, new_version(admin, sid)["created_id"])
+    assert v["scenes_frozen"] is False and len(v["scenes"]) == 3
+    v = save(admin, sid, v, {"scope": "نطاق"})
+    set_sod(admin, "off")
+    out = approve(admin, sid, v, req_meeting(admin, sid))
+    assert out["storyboard"]["approved_exists"]
+    assert card(admin, sid)["sections"]["design"]["has_storyboard"] is True
+    out = storyboard(admin, sid, [{"id": after[0]["id"], "title": "مشهد واحد فقط"}])
+    assert [(x["version_no"], x["status"]) for x in out["versions"]] == [(2, "draft"), (1, "approved")]
+    frozen = version(admin, sid, out["versions"][1]["id"])
+    assert frozen["scenes_frozen"] and [s["title"] for s in frozen["scenes"]] == \
+        ["تقييم المصاب (معدل)", "الوصول", "مشهد جديد"]
+    assert frozen["scenes"][1]["image_sha256"] == p["sha256"]
+    # p is no longer in the live storyboard but stays locked as part of the approved version
+    r = admin.post(f"/api/attachments/{p['id']}/archive", json={})
+    assert r.status_code == 403
+    # storyboard edits are process records: allowed on an approved card, workflow untouched
+    with get_engine().begin() as conn:
+        conn.execute(text("UPDATE scenarios SET data_status = 'approved' WHERE id = :i"), {"i": sid})
+    storyboard(admin, sid, [{"id": after[0]["id"], "title": "مشهد معدل على بطاقة معتمدة"}])
+    img(admin, sid, "late.png")
+    assert card(admin, sid)["basic"]["data_status"] == "approved"
+
+
+# ------------------------------------------------------------------ export
+def test_word_export_is_valid_rtl_docx_with_status_and_images(admin):
+    sid = approved_request(admin)
+    p = img(admin, sid)
+    storyboard(admin, sid, [{"title": "المشهد الأول", "feedback": "رسالة <b>عريضة</b> & رمز", "image_att_id": p["id"]}])
+    v = version(admin, sid, new_version(admin, sid)["created_id"])
+    v = save(admin, sid, v, {"functional": "متطلب 1\nمتطلب 2 \x07 مع رمز تحكم"})
+    r = admin.get(f"/api/scenarios/{sid}/srs/{v['id']}/export", params={"format": "docx"})
+    assert r.status_code == 200, r.text
+    assert "-v1-draft.docx" in r.headers["content-disposition"]
+    doc = Document(io.BytesIO(r.content))
+    texts = "\n".join(p.text for p in doc.paragraphs)
+    assert "المتطلبات الوظيفية" in texts and "متطلب 2" in texts and "\x07" not in texts
+    assert "المشهد 1: المشهد الأول" in texts and "رسالة <b>عريضة</b> & رمز" in texts
+    assert "مسودة" in doc.sections[0].header.paragraphs[-1].text
+    assert len(doc.inline_shapes) == 1
+    assert doc.paragraphs[0]._p.pPr.find("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}bidi") is not None
+    set_sod(admin, "off")
+    approve(admin, sid, v, req_meeting(admin, sid))
+    r = admin.get(f"/api/scenarios/{sid}/srs/{v['id']}/export")
+    doc = Document(io.BytesIO(r.content))
+    assert "-v1-approved.docx" in r.headers["content-disposition"]
+    assert "معتمدة – الإصدار 1" in doc.sections[0].header.paragraphs[-1].text
+    assert admin.post(f"/api/scenarios/{sid}/srs/{v['id']}/print-log", json={}).status_code == 200
+    fmts = [json.loads(x["changes"])["format"] for x in admin.get("/api/audit-logs", params={"entity_type": "srs_document"}).json()["items"]
+            if x["action"] == "srs_export"]
+    assert sorted(fmts) == ["docx", "docx", "print"]
+
+
+# ------------------------------------------------------------------ handover warning, permissions
+def test_handover_warns_without_approved_srs(admin):
+    sid = approved_request(admin)
+    meeting(admin, sid, "developers")
+    d = dev(admin, sid)
+    assert d["srs_approved"] is False
+    handover(admin, sid, override_reason="تسليم عاجل دون اختبار قبول")  # not blocked by the missing SRS
+    h = next(x for x in admin.get("/api/audit-logs", params={"entity_type": "scenario_handover"}).json()["items"])
+    assert json.loads(h["changes"])["srs_approved_version"] is None
+
+
+def test_permissions(admin, make_user):
+    prog = make_user("prog.srs", ["programmer"])
+    viewer = make_user("viewer.srs", ["viewer"])
+    emp = make_user("emp.srs", ["employee"])
+    sid = approved_request(admin)
+    assert prog.get(f"/api/scenarios/{sid}/srs").status_code == 404  # not assigned
+    assert admin.post("/api/assignments", json={"scenario_id": sid, "assignee_id": prog.user["id"],
+                                                "sections": ["technical"]}).status_code == 201
+    d = srs(prog, sid)
+    assert d["can"]["edit"] and not d["can"]["approve"] and d["can"]["upload"]
+    v = version(prog, sid, new_version(prog, sid)["created_id"])
+    v = save(prog, sid, v, {"scope": "كتبه المبرمج"})
+    mtg = req_meeting(admin, sid)
+    approve(prog, sid, v, mtg, expect=403)
+    assert viewer.post(f"/api/scenarios/{sid}/srs", json={}).status_code == 403
+    assert viewer.put(f"/api/scenarios/{sid}/storyboard", json={"version": 0, "scenes": []}).status_code == 403
+    v = version(admin, sid, v["id"])
+    assert viewer.get(f"/api/scenarios/{sid}/srs/{v['id']}/export").status_code == 200  # documents.view
+    # the employee who did not edit it approves (sees the card because assigned)
+    admin.post("/api/assignments", json={"scenario_id": sid, "assignee_id": emp.user["id"], "sections": ["administrative"]})
+    set_sod(admin, "enforce")
+    assert approve(emp, sid, v, mtg)["versions"][0]["approved_by_name"] == emp.user["full_name"]
+
+
+def test_upgrade_grants_srs_permissions_to_existing_roles(db):
+    new = list(db.scalars(select(Permission.id).where(Permission.code.in_(SRS_PERMS))))
+    db.execute(delete(RolePermission).where(RolePermission.permission_id.in_(new)))
+    db.execute(delete(Permission).where(Permission.id.in_(new)))
+    db.commit()
+    bootstrap(db)
+    db.expire_all()
+    have = {code: {p.code for p in db.scalar(select(Role).where(Role.code == code)).permissions}
+            for code in ("admin", "section_head", "employee", "programmer", "reviewer", "viewer")}
+    assert SRS_PERMS <= have["admin"] and SRS_PERMS <= have["section_head"] and SRS_PERMS <= have["employee"]
+    assert "srs.edit" in have["programmer"] and "srs.approve" not in have["programmer"]
+    assert not (SRS_PERMS & (have["reviewer"] | have["viewer"]))
+
+
+# ------------------------------------------------------------------ migration 0009 up / down
+def test_migration_0009_up_and_down(admin):
+    sid = approved_request(admin)
+    p = img(admin, sid)
+    storyboard(admin, sid, [{"title": "مشهد", "interactions": "تفاعل", "image_att_id": p["id"]}])
+    new_version(admin, sid)
+    cfg = Config(os.path.join(BACKEND_DIR, "alembic.ini"))
+    cfg.set_main_option("script_location", os.path.join(BACKEND_DIR, "migrations"))
+    eng = get_engine()
+    eng.dispose()
+    try:
+        command.downgrade(cfg, "0008")
+        with eng.connect() as conn:
+            tables = {r[0] for r in conn.execute(text(
+                "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema()"))}
+            cols = {r[0] for r in conn.execute(text(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'scenario_scenes'"))}
+            titles = [r[0] for r in conn.execute(text("SELECT title FROM scenario_scenes"))]
+        assert not {"srs_documents", "srs_sections", "srs_scenes"} & tables
+        assert "image_att_id" not in cols and "interactions" not in cols and titles == ["مشهد"]
+        command.upgrade(cfg, "head")
+        with eng.connect() as conn:
+            names = [r[0] for r in conn.execute(text(
+                "SELECT conname FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid WHERE t.relname IN "
+                "('srs_documents','srs_sections','srs_scenes') OR conname = 'fk_scene_image'"))]
+            names += [r[0] for r in conn.execute(text(
+                "SELECT indexname FROM pg_indexes WHERE tablename IN ('srs_documents','srs_sections','srs_scenes')"))]
+        assert "fk_scene_image" in names and max(len(n) for n in names) <= 30, [n for n in names if len(n) > 30]
+    finally:
+        command.upgrade(cfg, "head")
+        eng.dispose()
+
+
+def test_webp_metadata_chunks_are_removed():
+    from app.services.image_meta import strip_webp
+    ch = lambda k, d: k + struct.pack("<I", len(d)) + d + (b"\x00" if len(d) % 2 else b"")  # noqa: E731
+    body = ch(b"VP8X", bytes([0x0C]) + bytes(9)) + ch(b"VP8L", b"\x2f\x00\x00\x00\x00") + ch(b"EXIF", b"GPS-SECRET") \
+        + ch(b"XMP ", b"<x>name</x>")
+    data = b"RIFF" + struct.pack("<I", len(body) + 4) + b"WEBP" + body
+    out = strip_webp(data)
+    assert b"GPS-SECRET" not in out and b"XMP " not in out and b"VP8L" in out
+    assert struct.unpack("<I", out[4:8])[0] == len(out) - 8 and out[20] & 0x0C == 0

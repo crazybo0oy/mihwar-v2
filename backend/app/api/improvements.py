@@ -17,6 +17,7 @@ from app.services import improvements as svc
 router = APIRouter(tags=["الفجوات وفرص التحسين"])
 VIEW = ("scenarios.view_all", "scenarios.view_assigned")
 MANAGE = "improvements.manage"
+CHANGES = "changes.manage"  # 2.0.0-b4: opportunities = change & improvement requests
 
 
 def _scenario(db: Session, cu: CurrentUser, scenario_id: UUID) -> Scenario:
@@ -61,7 +62,7 @@ def archive_gap(scenario_id: UUID, gap_id: UUID, data: VersionIn, request: Reque
 
 @router.post("/scenarios/{scenario_id}/opportunities", status_code=201, summary="إضافة فرصة تحسين")
 def add_opportunity(scenario_id: UUID, data: OpportunityIn, request: Request,
-                    cu: CurrentUser = Depends(require_permission(MANAGE)), db: Session = Depends(get_db)):
+                    cu: CurrentUser = Depends(require_permission(CHANGES)), db: Session = Depends(get_db)):
     s = _scenario(db, cu, scenario_id)
     svc.add_opportunity(db, s, data, cu, client_ip(request))
     return _card(db, s, cu)
@@ -69,7 +70,7 @@ def add_opportunity(scenario_id: UUID, data: OpportunityIn, request: Request,
 
 @router.put("/scenarios/{scenario_id}/opportunities/{opp_id}", summary="تعديل فرصة تحسين")
 def update_opportunity(scenario_id: UUID, opp_id: UUID, data: OpportunityUpdate, request: Request,
-                       cu: CurrentUser = Depends(require_permission(MANAGE)), db: Session = Depends(get_db)):
+                       cu: CurrentUser = Depends(require_permission(CHANGES)), db: Session = Depends(get_db)):
     s = _scenario(db, cu, scenario_id)
     svc.update_opportunity(db, s, opp_id, data, cu, client_ip(request))
     return _card(db, s, cu)
@@ -77,7 +78,7 @@ def update_opportunity(scenario_id: UUID, opp_id: UUID, data: OpportunityUpdate,
 
 @router.post("/scenarios/{scenario_id}/opportunities/{opp_id}/archive", summary="حذف فرصة تحسين (منطقي)")
 def archive_opportunity(scenario_id: UUID, opp_id: UUID, data: VersionIn, request: Request,
-                        cu: CurrentUser = Depends(require_permission(MANAGE)), db: Session = Depends(get_db)):
+                        cu: CurrentUser = Depends(require_permission(CHANGES)), db: Session = Depends(get_db)):
     s = _scenario(db, cu, scenario_id)
     svc.archive_opportunity(db, s, opp_id, data.version, cu, client_ip(request))
     return _card(db, s, cu)
@@ -97,9 +98,13 @@ def list_opportunities(q: str | None = Query(None, max_length=200), priority_id:
                        view: str | None = Query(None, pattern="^(open|overdue|urgent)$"),
                        sort: str = Query("priority", max_length=30),
                        page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100),
+                       source: str | None = Query(None, pattern="^(evaluation|requesting_entity|internal)$"),
+                       change_size: str | None = Query(None, pattern="^(minor|major)$"),
+                       change_type: str | None = Query(None, max_length=25), entity_id: UUID | None = None,
                        cu: CurrentUser = Depends(require_permission(*VIEW)), db: Session = Depends(get_db)):
     return svc.list_opportunities(db, cu, q=q, priority_id=priority_id, status=status, gap_type_id=gap_type_id,
-                                  view=view, sort=sort, page=page, page_size=page_size)
+                                  view=view, sort=sort, page=page, page_size=page_size, source=source,
+                                  change_size=change_size, change_type=change_type, entity_id=entity_id)
 
 
 @router.get("/improvements/gaps", summary="الفجوات لكل السيناريوهات")

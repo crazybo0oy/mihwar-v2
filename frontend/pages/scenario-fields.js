@@ -5,7 +5,45 @@ export const DATA_STATUS = {
   returned: [t("معاد للتعديل"), "danger"], approved: [t("معتمد"), "ok"],
 };
 
-export const REF_CATEGORIES = ["scenario_category", "scenario_subcategory", "training_type", "simulation_type",
+// 2.0.0: lifecycle stage of the scenario (separate from the card documentation status above).
+export const STAGES = {
+  new_request: [t("طلب جديد"), "warn"], under_study: [t("قيد الدراسة"), "role"],
+  approved_for_execution: [t("معتمد للتنفيذ"), "ok"], in_development: [t("قيد التطوير"), "role"],
+  acceptance: [t("اختبار القبول"), "role"], in_service: [t("في الخدمة"), "ok"],
+  rejected: [t("مرفوض"), "danger"], deferred: [t("مؤجل"), "warn"], cancelled: [t("ملغى"), "off"],
+};
+// Main path shown in the stepper; rejected/deferred/cancelled are shown as a side badge.
+export const STAGE_PATH = ["new_request", "under_study", "approved_for_execution", "in_development", "acceptance", "in_service"];
+export const ORIGINS = { request: t("طلب تصميم"), inventory: t("سيناريو قائم (حصر)") };
+export const FEASIBILITY = { feasible: t("مجد"), conditional: t("مجد بشروط"), not_feasible: t("غير مجد") };
+export const STAGE_ACTIONS = {
+  start_study: t("بدء الدراسة"), approve: t("اعتماد الطلب"), reject: t("رفض الطلب"), defer: t("تأجيل الطلب"),
+  resume: t("استئناف الدراسة"), cancel: t("إلغاء الطلب"), create: t("تسجيل البطاقة"), override: t("تعديل يدوي للمرحلة"),
+  migrate: t("ترحيل 2.0.0"), status_sync: t("مزامنة مع الحالة التشغيلية"),
+  dev_start: t("بدء التطوير"), acceptance: t("اختبار القبول"), accept_fail: t("لم يعتمد القبول"), handover: t("التسليم"),
+};
+
+export const REQUEST = [
+  { title: t("بيانات الطلب"), fields: [
+    { name: "request_date", label: t("تاريخ الطلب"), type: "date" },
+    { name: "request_ref_no", label: t("رقم الكتاب أو المرجع"), max: 100 },
+    { name: "desired_date", label: t("التاريخ المرغوب للتسليم"), type: "date" },
+    { name: "requester_name", label: t("اسم ممثل الجهة الطالبة"), max: 150 },
+    { name: "requester_contact", label: t("وسيلة التواصل"), max: 200 },
+    { name: "idea_summary", label: t("ملخص الفكرة أو المشكلة"), type: "textarea" },
+  ] },
+  { title: t("الدراسة الأولية والجدوى"), fields: [
+    { name: "initial_study", label: t("الدراسة الأولية للاحتياج التدريبي"), type: "textarea", rows: 4, max: 20000 },
+    { name: "study_date", label: t("تاريخ الدراسة"), type: "date" },
+    { name: "feasibility", label: t("قرار الجدوى"), type: "enum", options: Object.entries(FEASIBILITY) },
+    { name: "est_duration_days", label: t("المدة التقديرية (يوم)"), type: "int" },
+    { name: "est_effort_days", label: t("الجهد التقديري (يوم عمل)"), type: "dec", step: "0.5" },
+    { name: "resources", label: t("الموارد المطلوبة"), type: "textarea", rows: 2 },
+    { name: "risks", label: t("المخاطر"), type: "textarea", rows: 2 },
+  ] },
+];
+
+export const REF_CATEGORIES = ["priority", "scenario_category", "scenario_subcategory", "training_type", "simulation_type",
   "operational_status", "entity", "target_group", "skill", "course", "technology", "dev_engine", "device", "document_type"];
 
 export const BASIC = [
@@ -20,6 +58,7 @@ export const BASIC = [
     { name: "training_type_id", label: t("نوع التدريب"), type: "ref", ref: "training_type" },
     { name: "simulation_type_id", label: t("نوع المحاكاة"), type: "ref", ref: "simulation_type" },
     { name: "operational_status_id", label: t("الحالة التشغيلية"), type: "ref", ref: "operational_status" },
+    { name: "priority_id", label: t("أولوية الطلب"), type: "ref", ref: "priority" },
   ] },
   { title: t("التواريخ"), fields: [
     { name: "created_on", label: t("تاريخ الإنشاء"), type: "date" },
@@ -108,10 +147,10 @@ export const DESIGN = [
     { name: "has_id_document", label: t("توجد وثيقة تصميم تعليمي"), type: "bool" },
     { name: "has_tna_document", label: t("توجد وثيقة تحليل احتياج"), type: "bool" },
     { name: "has_measurable_objectives", label: t("الأهداف قابلة للقياس"), type: "bool" },
-    { name: "has_storyboard", label: t("توجد لوحة قصصية (Storyboard)"), type: "bool" },
+    { name: "has_storyboard", label: t("توجد لوحة قصصية (Storyboard) – نعم تلقائيا عند اعتماد وثيقة المتطلبات"), type: "bool" },
   ] },
   { title: t("المشاهد والتفاعل"), fields: [
-    { name: "scenes_count", label: t("عدد المشاهد"), type: "int" },
+    { name: "scenes_count", label: t("عدد المشاهد (يحسب تلقائيا من قائمة المشاهد)"), type: "int" },
     { name: "interactivity_level", label: t("مستوى التفاعل"), type: "enum", options: [["low", t("منخفض")], ["medium", t("متوسط")], ["high", t("مرتفع")]] },
     { name: "interaction_types", label: t("أنواع التفاعل"), max: 500 },
     { name: "scenes_description", label: t("وصف المشاهد"), type: "textarea" },
@@ -131,7 +170,7 @@ export const DESIGN = [
   ] },
 ];
 export const DESIGN_LISTS = [
-  { name: "scenes", title: t("قائمة المشاهد"), addLabel: t("إضافة مشهد"), fields: [
+  { name: "scenes", keepId: true, title: t("قائمة المشاهد (المخطط القصصي: الصور والتفاعلات في تبويب التطوير)"), addLabel: t("إضافة مشهد"), fields: [
     { name: "title", label: t("عنوان المشهد"), cls: "col-md-4" }, { name: "description", label: t("الوصف"), max: 5000 }] },
 ];
 
@@ -260,6 +299,8 @@ export const IMPACT = [
 ];
 
 export const TABS = [
+  { id: "request", label: t("الطلب والدراسة"), icon: "clipboard-list", groups: REQUEST },
+  { id: "development", label: t("التطوير"), icon: "hammer", lazy: true, process: true },
   { id: "basic", label: t("البيانات الأساسية"), icon: "file-text", groups: BASIC },
   { id: "administrative", label: t("البيانات الإدارية"), icon: "building-2", groups: ADMIN },
   { id: "training", label: t("البيانات التدريبية"), icon: "graduation-cap", groups: TRAINING, lists: TRAINING_LISTS },
@@ -268,7 +309,7 @@ export const TABS = [
   { id: "usage", label: t("الاستخدام والتشغيل"), icon: "activity", groups: USAGE },
   { id: "results", label: t("النتائج والأثر"), icon: "award", groups: RESULTS },
   { id: "evaluation", label: t("تقييم الوضع الراهن"), icon: "gauge", lazy: true },
-  { id: "improvements", label: t("الفجوات وفرص التحسين"), icon: "trending-up", lazy: true },
+  { id: "improvements", label: t("طلبات التعديل والتحسين"), icon: "git-pull-request", lazy: true },
   { id: "attachments", label: t("المرفقات"), icon: "paperclip" },
   { id: "review", label: t("الاكتمال والمراجعة"), icon: "badge-check", special: true },
 ];

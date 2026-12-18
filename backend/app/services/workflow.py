@@ -503,5 +503,9 @@ def run_due_notifications(db: Session, force: bool = False) -> dict:
                    .execution_options(synchronize_session=False))
     from app.services.evaluations import run_review_notifications
     reviews = run_review_notifications(db)
+    from app.services.pipeline import run_notifications as run_process_notifications
+    process = run_process_notifications(db)
+    from app.services.reminders import run as run_reminders
+    reminders = run_reminders(db)
     db.commit()
-    return {"due_soon": len(soon), "overdue": len(late), **reviews}
+    return {"due_soon": len(soon), "overdue": len(late), **reviews, **process, **reminders}

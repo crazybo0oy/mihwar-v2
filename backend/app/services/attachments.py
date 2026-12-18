@@ -40,7 +40,8 @@ ALLOWED: dict[str, tuple[str, object]] = {
     "txt": ("text/plain; charset=utf-8", None),
     "csv": ("text/csv; charset=utf-8", None),
 }
-IMAGE_EXT = {"png", "jpg", "jpeg", "webp"}
+IMAGE_EXT = {"png", "jpg", "jpeg", "webp"}  # never SVG (it can carry script)
+STORYBOARD_MAX_MB = 5  # security review A4
 CHUNK = 1024 * 1024
 
 
@@ -70,16 +71,30 @@ def _is_text(sample: bytes) -> bool:
 
 
 async def save_upload(db: Session, s: Scenario, file: UploadFile, document_type_id, description: str | None,
-                      is_cover: bool, cu: CurrentUser, ip: str | None) -> Attachment:
+                      is_cover: bool, cu: CurrentUser, ip: str | None, purpose: str = "card") -> Attachment:
     access.ensure_view(cu, s)
     if not cu.has("documents.upload"):
         raise Forbidden("ليست لديك صلاحية إرفاق الوثائق.")
     if s.archived_at is not None:
         raise Forbidden("لا يمكن الإرفاق بسيناريو مؤرشف.")
-    if s.data_status == "approved":
+    # 2.0.0-b2: minutes / test evidence of the development process are process records, outside the
+    # approved-card lock (they do not change the card's documented data).
+    from app.services.development import can_upload_for_development
+    from app.services.srs import can_upload_storyboard
+    board = purpose == "storyboard"  # 2.0.0-b3: storyboard scene images (process record, like development)
+    dev = purpose == "development" or board
+    if purpose == "development" and not can_upload_for_development(cu, s):
+        raise Forbidden("ليست لديك صلاحية إرفاق وثائق التطوير لهذا السيناريو في مرحلته الحالية.")
+    if board and not can_upload_storyboard(cu, s):
+        raise Forbidden("ليست لديك صلاحية إضافة صور المخطط القصصي لهذا السيناريو في مرحلته الحالية.")
+    if is_cover and dev:
+        raise AppError("لا تضاف الصورة التعريفية من تبويب التطوير.", code="cover_type", status_code=422)
+    if s.data_status == "approved" and not dev:
         raise Forbidden("البطاقة معتمدة. يلزم إعادة فتحها قبل إضافة مرفقات.")
     original = _clean_name(file.filename)
     ext = _ext(original)
+    if board and ext not in IMAGE_EXT:
+        raise AppError("صورة المشهد يجب أن تكون PNG أو JPG أو WEBP.", code="image_type", status_code=422)
     if ext not in ALLOWED:
         raise AppError("نوع الملف غير مسموح. الأنواع المسموحة: " + "، ".join(sorted(ALLOWED)), code="file_type",
                        status_code=422)
@@ -90,7 +105,8 @@ async def save_upload(db: Session, s: Scenario, file: UploadFile, document_type_
         if dt is None or dt.category != "document_type" or not dt.is_active:
             raise AppError("تصنيف الوثيقة غير صحيح.", code="invalid_reference", status_code=422)
     content_type, check = ALLOWED[ext]
-    max_bytes = get_settings().upload_max_mb * 1024 * 1024
+    max_mb = min(get_settings().upload_max_mb, STORYBOARD_MAX_MB) if board else get_settings().upload_max_mb
+    max_bytes = max_mb * 1024 * 1024
 
     now = datetime.now(timezone.utc)
     rel_dir = f"{now:%Y}/{now:%m}"
@@ -112,7 +128,7 @@ async def save_upload(db: Session, s: Scenario, file: UploadFile, document_type_
                     head += chunk[: 4096 - len(head)]
                 size += len(chunk)
                 if size > max_bytes:
-                    raise AppError(f"حجم الملف يتجاوز الحد المسموح ({get_settings().upload_max_mb} ميجابايت).",
+                    raise AppError(f"حجم الملف يتجاوز الحد المسموح ({max_mb} ميجابايت).",
                                    code="file_too_large", status_code=413)
                 sha.update(chunk)
                 out.write(chunk)
@@ -121,6 +137,18 @@ async def save_upload(db: Session, s: Scenario, file: UploadFile, document_type_
         valid = _is_text(head) if check is None else check(head)
         if not valid:
             raise AppError("محتوى الملف لا يطابق نوعه.", code="file_signature", status_code=422)
+        if board:  # security review A3: drop EXIF / XMP / text metadata without re-encoding
+            from app.services.image_meta import strip_metadata
+            with open(abs_path, "rb") as f:
+                raw = f.read()
+            try:
+                clean = strip_metadata(ext, raw)
+            except (ValueError, IndexError, KeyError):
+                raise AppError("تعذر قراءة الصورة. احفظها من جديد بصيغة PNG أو JPG وأعد رفعها.",
+                               code="file_signature", status_code=422) from None
+            with open(abs_path, "wb") as f:
+                f.write(clean)
+            sha, size = hashlib.sha256(clean), len(clean)
     except BaseException:
         if os.path.exists(abs_path):
             os.remove(abs_path)
@@ -134,11 +162,13 @@ async def save_upload(db: Session, s: Scenario, file: UploadFile, document_type_
     )
     db.add(a)
     db.flush()
-    from app.services.workflow import mark_section_activity
-    mark_section_activity(db, s, "basic" if is_cover else "attachments", cu)
+    if not dev:
+        from app.services.workflow import mark_section_activity
+        mark_section_activity(db, s, "basic" if is_cover else "attachments", cu)
     audit.record(db, "upload", user=cu.user, ip=ip, entity_type="attachment", entity_id=a.id,
                  entity_label=f"{s.reference_no} – {original}",
-                 changes={"file": original, "size_bytes": size, "type": ext, "cover": is_cover})
+                 changes={"file": original, "size_bytes": size, "type": ext, "cover": is_cover, "sha256": a.sha256,
+                          **({"purpose": purpose} if dev else {}), **({"metadata_stripped": True} if board else {})})
     db.commit()
     return a
 
@@ -157,6 +187,14 @@ def archive_attachment(db: Session, s: Scenario, a: Attachment, cu: CurrentUser,
         raise Forbidden("يمكن حذف المرفق من رافعه أو من يملك صلاحية تعديل السيناريو.")
     if s.data_status == "approved" or s.archived_at is not None:
         raise Forbidden("لا يمكن حذف مرفق من بطاقة معتمدة أو مؤرشفة.")
+    from app.services.development import attachment_locked
+    if attachment_locked(db, a.id):
+        raise Forbidden("المرفق دليل لاجتماع مغلق أو اختبار مرحلة أو محضر تسليم، ولا يمكن حذفه.",
+                        code="attachment_locked")
+    from app.services.srs import attachment_in_storyboard
+    if attachment_in_storyboard(db, a.id):
+        raise Forbidden("المرفق صورة في المخطط القصصي أو جزء من وثيقة متطلبات معتمدة، ولا يمكن حذفه.",
+                        code="attachment_locked")
     a.archived_at, a.archived_by, a.updated_by = utcnow(), cu.id, cu.id
     audit.record(db, "archive", user=cu.user, ip=ip, entity_type="attachment", entity_id=a.id,
                  entity_label=f"{s.reference_no} – {a.original_name}")

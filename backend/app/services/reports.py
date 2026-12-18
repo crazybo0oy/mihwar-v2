@@ -1,4 +1,4 @@
-"""The 23 reports of section 23.
+"""The 23 reports of section 23, plus the six process reports of 2.0.0 (services/reports_process.py).
 
 Every report is built from live data through `analytics.dataset` (scenario reports) or the workflow /
 improvement / KPI services, then rendered by the same engine to JSON (screen and print), Excel or CSV.
@@ -23,7 +23,7 @@ from app.models.organization import ReferenceData
 from app.models.scenario import Scenario, ScenarioUsageRecord
 from app.models.identity import User
 from app.security.deps import CurrentUser
-from app.services import access, analytics, audit, dashboard, improvements, kpis, workflow
+from app.services import access, analytics, audit, dashboard, improvements, kpis, pipeline, reports_process, workflow
 from app.services.analytics import pct
 
 NA = "غير متوفر"
@@ -52,21 +52,24 @@ CATALOG = [
     ("assignments", "تقرير تكليفات الموظفين", "التكليفات", "جميع التكليفات وحالتها ونسبة إنجازها."),
     ("staff_progress", "تقرير الإنجاز حسب الموظف", "التكليفات", "عدد المهام المكتملة والمفتوحة والمتأخرة لكل موظف."),
     ("overdue_tasks", "تقرير المهام المتأخرة", "التكليفات", "التكليفات المفتوحة التي تجاوزت موعدها المستهدف."),
-    ("kpis", "تقرير مؤشرات الأداء", "المؤشرات", "المؤشرات الأربعة عشر بالبسط والمقام والمستهدف ونسبة التحقيق."),
+    ("kpis", "تقرير مؤشرات الأداء", "المؤشرات", "مؤشرات السجل الأربعة عشر ومؤشرات العمليات الستة بالبسط والمقام والمستهدف ونسبة التحقيق."),
     ("executive", "التقرير التنفيذي لرئيس القسم", "تنفيذي", "ملخص البطاقات والمؤشرات والأولويات والمهام المتأخرة."),
-]
+] + reports_process.CATALOG  # 2.0.0-b5: six process reports (request pipeline)
 TITLES = {c: t for c, t, *_ in CATALOG}
 
 FILTER_LABELS = {
     "date_from": "من تاريخ", "date_to": "إلى تاريخ", "category_id": "التصنيف", "status_id": "الحالة التشغيلية",
     "data_status": "حالة جمع البيانات", "beneficiary_id": "الجهة المستفيدة", "technology_id": "تقنية التطوير",
     "priority_id": "أولوية التطوير", "assignee_id": "الموظف المسؤول", "scenario_id": "السيناريو",
+    "stage": "المرحلة", "requesting_id": "الجهة الطالبة", "request_priority_id": "أولوية الطلب",
 }
-REF_FILTERS = ("category_id", "status_id", "beneficiary_id", "technology_id", "priority_id")
+REF_FILTERS = ("category_id", "status_id", "beneficiary_id", "technology_id", "priority_id", "requesting_id",
+               "request_priority_id")
 
 
 def catalog(cu: CurrentUser) -> list[dict]:
-    return [{"code": c, "title": t, "group": g, "description": d} for c, t, g, d in CATALOG]
+    return [{"code": c, "title": t, "group": g, "description": d, "process": c in reports_process.CODES}
+            for c, t, g, d in CATALOG]
 
 
 def _rec(r):
@@ -502,9 +505,9 @@ BUILDERS = {
     "objectives": _objectives, "technologies": _technologies, "devices": _devices, "usage": _usage,
     "training_results": _training_results, "results_impact": _results_impact, "gaps_opportunities": _gaps,
     "dev_priorities": _dev_priorities, "assignments": _assignments, "staff_progress": _staff,
-    "overdue_tasks": _overdue, "kpis": _kpis, "executive": _executive,
+    "overdue_tasks": _overdue, "kpis": _kpis, "executive": _executive, **reports_process.BUILDERS,
 }
-assert set(BUILDERS) == set(TITLES) and len(BUILDERS) == 23
+assert set(BUILDERS) == set(TITLES) and len(BUILDERS) == 29
 
 
 def _filter_labels(db: Session, f: dict) -> list[dict]:
@@ -526,6 +529,8 @@ def _filter_labels(db: Session, f: dict) -> list[dict]:
             val = f"{s.reference_no} – {s.name_ar}" if s else str(v)
         elif k == "data_status":
             val = analytics.DATA_STATUS_AR.get(v, v)
+        elif k == "stage":
+            val = pipeline.STAGE_AR.get(v, v)
         else:
             val = str(v)
         out.append({"label": FILTER_LABELS.get(k, k), "value": val})
@@ -538,7 +543,8 @@ def build(db: Session, cu: CurrentUser, code: str, filters: dict) -> dict:
     f = {k: v for k, v in filters.items() if v not in (None, "")}
     if f.get("scenario_id"):
         access.ensure_view(cu, db.get(Scenario, f["scenario_id"]))
-    rows = analytics.dataset(db, cu, f)
+    # process reports read services/pipeline (requests included) and do not need the registry dataset
+    rows = [] if code in reports_process.CODES else analytics.dataset(db, cu, f)
     ctx = {"db": db, "cu": cu, "filters": f, "rows": rows}
     cols, out, summary = BUILDERS[code](ctx)
     tz = ZoneInfo(get_settings().display_timezone)

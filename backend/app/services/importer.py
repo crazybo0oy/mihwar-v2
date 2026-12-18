@@ -22,7 +22,7 @@ from app.models.insights import ImportBatch
 from app.models.organization import ReferenceData
 from app.models.scenario import Scenario, ScenarioAdministrative, ScenarioTechnical
 from app.security.deps import CurrentUser
-from app.services import audit
+from app.services import audit, lifecycle
 from app.services.scenarios import _search_text, next_reference_no, normalize
 
 MAX_BYTES = 5 * 1024 * 1024
@@ -381,7 +381,9 @@ def commit(db: Session, b: ImportBatch, version: int, cu: CurrentUser, ip: str |
         for k in ("created_on", "first_run_date"):
             basic[k] = date.fromisoformat(basic[k]) if basic[k] else None
         ref = clean.get("reference_no") or next_reference_no(db)
-        s = Scenario(reference_no=ref, created_by=cu.id, updated_by=cu.id, **basic)
+        # Imported rows are existing scenarios (inventory); stage mapped from the operational status.
+        s = Scenario(reference_no=ref, created_by=cu.id, updated_by=cu.id, origin="inventory",
+                     lifecycle_stage=lifecycle.inventory_stage(db, basic.get("operational_status_id")), **basic)
         s.search_text = _search_text(s)
         if any(clean[k] is not None for k in ADMIN | TECH):
             s.data_status = "in_progress"

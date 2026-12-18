@@ -73,7 +73,7 @@ def scenario_names(api):
 
 
 def test_backup_then_restore_recovers_database_and_files(api):
-    s1 = api.req("POST", "/scenarios", json={"name_ar": "سيناريو قبل النسخ"}).json()
+    s1 = api.req("POST", "/scenarios", json={"origin": "inventory", "name_ar": "سيناريو قبل النسخ"}).json()
     up = api.req("POST", f"/scenarios/{s1['id']}/attachments", files={"file": ("doc.pdf", PDF, "application/pdf")})
     assert up.status_code == 201, up.text
     att = up.json()["id"]
@@ -89,7 +89,7 @@ def test_backup_then_restore_recovers_database_and_files(api):
     assert f"schema_revision={head}" in open(os.path.join(src, "backup-info.txt")).read()
 
     # simulate loss: new data, archived scenario, deleted file, removed logo
-    api.req("POST", "/scenarios", json={"name_ar": "سيناريو بعد النسخ"})
+    api.req("POST", "/scenarios", json={"origin": "inventory", "name_ar": "سيناريو بعد النسخ"})
     ver = api.req("GET", f"/scenarios/{s1['id']}").json()["basic"]["version"]
     assert api.req("POST", f"/scenarios/{s1['id']}/archive", json={"version": ver}).status_code == 200
     for root, _, files in os.walk(os.path.join(os.environ["MIHWAR_STORAGE_PATH"], "uploads")):

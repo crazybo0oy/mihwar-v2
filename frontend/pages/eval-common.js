@@ -6,10 +6,18 @@ import { progressBar } from "./workflow-common.js";
 export const LEVELS = { 1: t("ضعيف جدا"), 2: t("ضعيف"), 3: t("مقبول"), 4: t("جيد"), 5: t("ممتاز") };
 const LEVEL_CLS = { 1: "danger", 2: "danger", 3: "warn", 4: "role", 5: "ok" };
 export const SEVERITY = { critical: [t("حرجة"), "danger"], high: [t("مرتفعة"), "warn"], medium: [t("متوسطة"), "role"], low: [t("منخفضة"), "off"] };
+// 2.0.0-b4: opportunities are change & improvement requests (statuses change through actions only)
 export const OPP_STATUS = {
-  proposed: [t("مقترحة"), "role"], approved: [t("معتمدة للتنفيذ"), "role"], in_progress: [t("قيد التنفيذ"), "warn"],
-  completed: [t("منفذة"), "ok"], deferred: [t("مؤجلة"), "off"], cancelled: [t("ملغاة"), "off"],
+  proposed: [t("مسجل"), "role"], under_study: [t("دراسة الأثر"), "role"], approved: [t("معتمد للتنفيذ"), "role"],
+  in_progress: [t("قيد التنفيذ"), "warn"], completed: [t("مغلق (منفذ)"), "ok"], deferred: [t("مؤجل"), "off"],
+  rejected: [t("مرفوض"), "danger"], cancelled: [t("ملغى"), "off"],
 };
+export const CHANGE_SOURCE = { evaluation: t("التقييم"), requesting_entity: t("الجهة الطالبة"), internal: t("داخلي") };
+export const CHANGE_TYPE = {
+  bug_fix: t("إصلاح خلل"), content_update: t("تحديث المحتوى"), design_improvement: t("تحسين التصميم"),
+  technical_update: t("تحديث فني"), requirements_change: t("تغيير المتطلبات"), other: t("أخرى"),
+};
+export const CHANGE_SIZE = { minor: [t("بسيط"), "role"], major: [t("جوهري"), "warn"] };
 export const PRIORITY_CLS = { urgent: "danger", high: "warn", medium: "role", low: "off" };
 export const RECOMMENDATION = {
   continue: t("الاستمرار بالتشغيل"), update_content: t("تحديث المحتوى التدريبي"), improve_design: t("تطوير التصميم التعليمي"),

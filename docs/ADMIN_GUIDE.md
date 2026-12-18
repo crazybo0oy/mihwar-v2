@@ -46,7 +46,7 @@
 | إزالة البيانات التجريبية فقط | `docker compose exec backend python -m app.cli remove-demo` |
 | إرسال تنبيهات المواعيد الآن | `docker compose exec backend python -m app.cli notify-due` |
 | سجلات الخادم | `docker compose logs backend --tail 200` |
-| حالة النظام | `http://localhost:8080/api/health` |
+| حالة النظام | `http://localhost:8081/api/health` |
 
 تنبيهات المواعيد تُفحص تلقائيا عند فتح الإشعارات أو التكليفات؛ الأمر أعلاه لإرسالها فورا. تحميل ملف تصدير كامل في قاعدة جديدة موضح في `ORACLE_MIGRATION.md`.
 

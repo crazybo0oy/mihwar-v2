@@ -22,6 +22,7 @@ CATEGORIES: dict[str, tuple[str, str | None]] = {
     "document_type": ("أنواع الوثائق", None),
     "gap_type": ("أنواع الفجوات", None),
     "priority": ("أولويات التطوير", None),
+    "srs_section": ("أقسام وثيقة المتطلبات (SRS)", None),  # 2.0.0-b3
 }
 
 # category -> [(code, name_ar, name_en)]
@@ -70,6 +71,9 @@ SYSTEM_OPTIONS: dict[str, list[tuple[str, str, str | None]]] = {
         ("image", "الصور", "Images"),
         ("impact_evidence", "أدلة النتائج والأثر", "Results and impact evidence"),
         ("approved_reference", "المراجع المعتمدة", "Approved references"),
+        ("meeting_minutes", "محضر اجتماع", "Meeting minutes"),  # 2.0.0-b2
+        ("handover_minutes", "محضر تسليم", "Handover minutes"),  # 2.0.0-b2
+        ("srs", "وثيقة المتطلبات (SRS)", "Requirements document (SRS)"),  # 2.0.0-b3
         ("other", "وثائق أخرى", "Other documents"),
     ],
     "priority": [
@@ -77,6 +81,23 @@ SYSTEM_OPTIONS: dict[str, list[tuple[str, str, str | None]]] = {
         ("high", "مرتفعة", "High"),
         ("medium", "متوسطة", "Medium"),
         ("low", "منخفضة", "Low"),
+    ],
+    # 2.0.0-b3: default SRS structure until the owner's template arrives. The administrator renames, reorders,
+    # deactivates or adds sections from the reference-data screen; a new SRS version copies the active ones.
+    # Codes objectives / stakeholders / scenario_flow / technical are pre-filled from the card on the first draft.
+    "srs_section": [
+        ("introduction", "المقدمة والغرض من الوثيقة", "Introduction and purpose"),
+        ("scope", "نطاق السيناريو", "Scope"),
+        ("definitions", "التعريفات والمصطلحات", "Definitions and terms"),
+        ("stakeholders", "أصحاب المصلحة والفئة المستهدفة", "Stakeholders and target group"),
+        ("objectives", "الأهداف التعليمية", "Learning objectives"),
+        ("functional", "المتطلبات الوظيفية", "Functional requirements"),
+        ("non_functional", "المتطلبات غير الوظيفية", "Non-functional requirements"),
+        ("scenario_flow", "سير السيناريو", "Scenario flow"),
+        ("assessment", "التقييم واحتساب النتائج", "Assessment and scoring"),
+        ("technical", "المتطلبات الفنية والأجهزة", "Technical requirements and devices"),
+        ("constraints", "القيود والافتراضات", "Constraints and assumptions"),
+        ("acceptance", "معايير القبول", "Acceptance criteria"),
     ],
     "gap_type": [
         ("data", "فجوة في البيانات والتوثيق", "Data and documentation"),

@@ -30,6 +30,10 @@ def create_app() -> FastAPI:
         return response
 
     app.include_router(api_router)
+    if settings.frontend_dir:
+        from app.web import mount_frontend
+
+        mount_frontend(app, settings.frontend_dir)
     return app
 
 

@@ -169,6 +169,15 @@ erDiagram
         DATE completed_on
         TIMESTAMP_WITH_TIME_ZONE urgent_sent_at
         BOOLEAN is_demo
+        VARCHAR request_no UK
+        VARCHAR source
+        UUID requesting_entity_id FK
+        VARCHAR change_type
+        VARCHAR change_size
+        UUID recommendation_id FK
+        VARCHAR decision
+        BOOLEAN self_approved
+        VARCHAR closed_version
         UUID id PK
         TIMESTAMP_WITH_TIME_ZONE created_at
         TIMESTAMP_WITH_TIME_ZONE updated_at
@@ -760,4 +769,61 @@ erDiagram
     departments ||--o{ users : "department_id"
     scenarios ||--o{ workflow_history : "scenario_id"
     users ||--o{ workflow_history : "user_id"
+    reference_data ||--o{ scenarios : "priority_id"
+    scenarios ||--o| scenario_requests : "scenario_id"
+    users ||--o{ scenario_requests : "study_by"
+    users ||--o{ scenario_requests : "decided_by"
+    scenarios ||--o{ scenario_stage_history : "scenario_id"
+    users ||--o{ scenario_stage_history : "user_id"
+    scenarios ||--o{ scenario_meetings : "scenario_id"
+    scenario_meetings ||--o| scenario_meetings : "replaces_id"
+    attachments ||--o{ scenario_meetings : "minutes_att_id"
+    improvement_opportunities ||--o{ scenario_meetings : "change_req_id"
+    scenarios ||--o{ scenario_plans : "scenario_id"
+    scenario_plans ||--o{ scenario_plan_phases : "plan_id"
+    users ||--o{ scenario_plan_phases : "responsible_id / tested_by"
+    attachments ||--o{ scenario_plan_phases : "attachment_id"
+    scenarios ||--o{ scenario_handovers : "scenario_id"
+    departments ||--o{ scenario_handovers : "receiving_dept_id"
+    scenario_meetings ||--o{ scenario_handovers : "acceptance_mtg_id"
+    attachments ||--o{ scenario_handovers : "minutes_att_id"
+    scenarios ||--o{ scenario_versions : "scenario_id"
+    scenario_handovers ||--o{ scenario_versions : "handover_id"
+    attachments ||--o{ scenario_scenes : "image_att_id"
+    scenarios ||--o{ srs_documents : "scenario_id"
+    srs_documents ||--o| srs_documents : "based_on_id"
+    scenario_meetings ||--o| srs_documents : "approval_mtg_id"
+    attachments ||--o{ srs_documents : "minutes_att_id"
+    users ||--o{ srs_documents : "approved_by / last_edit_by"
+    improvement_opportunities ||--o{ srs_documents : "change_req_id"
+    srs_documents ||--o{ srs_sections : "srs_id"
+    srs_documents ||--o{ srs_scenes : "srs_id"
+    attachments ||--o{ srs_scenes : "image_att_id"
+    improvement_opportunities ||--o{ change_req_history : "change_req_id"
+    users ||--o{ change_req_history : "user_id"
+    reference_data ||--o{ improvement_opportunities : "requesting_entity_id"
+    scenario_recommendations ||--o{ improvement_opportunities : "recommendation_id"
+    improvement_opportunities ||--o{ scenario_plans : "change_req_id"
+    improvement_opportunities ||--o{ scenario_handovers : "change_req_id"
+    improvement_opportunities ||--o{ scenario_versions : "change_req_id"
+    change_req_history {
+        UUID id PK
+        UUID change_req_id FK
+        VARCHAR from_status
+        VARCHAR to_status
+        VARCHAR action
+        TEXT reason
+        UUID user_id FK
+        TIMESTAMP_WITH_TIME_ZONE occurred_at
+    }
+    scenario_requests {
+        UUID scenario_id PK
+        DATE request_date
+        DATE desired_date
+        VARCHAR decision
+        UUID decided_by FK
+        DATE review_date "0011: review date of a deferral"
+    }
 ```
+
+> **2.0.0 – التذكيرات والتقويم (ترحيل `0011`):** عمود واحد جديد `scenario_requests.review_date` (DATE، اختياري): تاريخ مراجعة الطلب المؤجل. لا جداول أو علاقات جديدة؛ إعدادات مدد التذكير صفوف في `system_settings` (المجموعة `reminders`)، والتذكيرات صفوف في `notifications`.

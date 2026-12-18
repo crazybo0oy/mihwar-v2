@@ -12,9 +12,15 @@ from app.models.workflow import (  # noqa: F401
     Approval, Assignment, AssignmentSection, ReviewComment, ScenarioFieldFlag, SectionVerification, WorkflowHistory,
 )
 from app.models.evaluation import (  # noqa: F401
-    EvaluationCriteriaSet, EvaluationCriterion, EvaluationCriterionVersion, EvaluationScore, ImprovementOpportunity,
+    ChangeRequestHistory, EvaluationCriteriaSet, EvaluationCriterion, EvaluationCriterionVersion, EvaluationScore,
+    ImprovementOpportunity,
     ScenarioEvaluation, ScenarioGap, ScenarioRecommendation,
 )
 from app.models.insights import (  # noqa: F401
     DashboardSetting, DemoDashboardSetting, ImportBatch, KpiDefinition, KpiRecord,
 )
+from app.models.lifecycle import ScenarioRequest, ScenarioStageHistory  # noqa: F401
+from app.models.development import (  # noqa: F401
+    ScenarioHandover, ScenarioMeeting, ScenarioPlan, ScenarioPlanPhase, ScenarioVersion,
+)
+from app.models.srs import SrsDocument, SrsScene, SrsSection  # noqa: F401

@@ -32,7 +32,7 @@ def _clone(c):
 
 def test_parallel_creation_gives_unique_reference_numbers(admin):
     clients = [_clone(admin) for _ in range(8)]
-    res = _parallel(8, lambda i: clients[i].post("/api/scenarios", json={"name_ar": f"سيناريو متزامن {i}"}))
+    res = _parallel(8, lambda i: clients[i].post("/api/scenarios", json={"origin": "inventory", "name_ar": f"سيناريو متزامن {i}"}))
     assert [r.status_code for r in res] == [201] * 8, [r.text for r in res if r.status_code != 201]
     refs = [r.json()["reference_no"] for r in res]
     assert len(set(refs)) == 8
@@ -43,7 +43,7 @@ def test_parallel_creation_gives_unique_reference_numbers(admin):
 
 
 def test_simultaneous_edits_of_the_same_section_one_wins_the_other_gets_a_conflict(admin):
-    sid = admin.post("/api/scenarios", json={"name_ar": "سيناريو تعديل متزامن"}).json()["id"]
+    sid = admin.post("/api/scenarios", json={"origin": "inventory", "name_ar": "سيناريو تعديل متزامن"}).json()["id"]
     v = admin.get(f"/api/scenarios/{sid}").json()["basic"]["version"]
     clients = [_clone(admin) for _ in range(4)]
     res = _parallel(4, lambda i: clients[i].put(f"/api/scenarios/{sid}/basic",
@@ -58,7 +58,7 @@ def test_simultaneous_edits_of_the_same_section_one_wins_the_other_gets_a_confli
 
 def test_parallel_assignment_numbers_are_unique(admin, make_user):
     emp = make_user("prog_conc", ["programmer"], login=False)
-    sids = [admin.post("/api/scenarios", json={"name_ar": f"سيناريو تكليف {i}"}).json()["id"] for i in range(6)]
+    sids = [admin.post("/api/scenarios", json={"origin": "inventory", "name_ar": f"سيناريو تكليف {i}"}).json()["id"] for i in range(6)]
     clients = [_clone(admin) for _ in range(6)]
     res = _parallel(6, lambda i: clients[i].post("/api/assignments", json={
         "scenario_id": sids[i], "assignee_id": emp["id"], "sections": ["technical"], "due_date": "2030-01-31"}))

@@ -49,15 +49,15 @@ if errorlevel 1 (
 )
 
 echo [..] Waiting for the system / بانتظار جاهزية النظام ...
-powershell -NoProfile -ExecutionPolicy Bypass -File "deployment\windows\wait-ready.ps1" -Port 8080
+powershell -NoProfile -ExecutionPolicy Bypass -File "deployment\windows\wait-ready.ps1" -Port 8081
 if errorlevel 1 (
   echo [X] The system did not become ready. Run: docker compose logs backend
   pause
   exit /b 1
 )
 
-echo [OK] MIHWAR is running at http://localhost:8080
-echo [OK] النظام يعمل على العنوان http://localhost:8080
-start "" "http://localhost:8080"
+echo [OK] MIHWAR is running at http://localhost:8081
+echo [OK] النظام يعمل على العنوان http://localhost:8081
+start "" "http://localhost:8081"
 timeout /t 5 >nul
 exit /b 0

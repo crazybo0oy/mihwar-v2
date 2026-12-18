@@ -89,7 +89,10 @@ class OpportunityIn(_In):
     target_date: date | None = None
     estimated_cost: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
     resources: str | None = Field(default=None, max_length=5000)
-    status: Literal["proposed", "approved", "in_progress", "completed", "deferred", "cancelled"] = "proposed"
+    # 2.0.0-b4: statuses change through the change-request actions only; kept for older clients (must be
+    # absent or equal to the current status)
+    status: Literal["proposed", "under_study", "approved", "in_progress", "completed", "deferred", "rejected",
+                    "cancelled"] | None = None
     outcome: str | None = Field(default=None, max_length=5000)
     evidence: str | None = Field(default=None, max_length=5000)
     attachment_id: UUID | None = None

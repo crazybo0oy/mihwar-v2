@@ -1,5 +1,4 @@
 """Gaps, improvement opportunities and final recommendations (tab 9 and the improvements module)."""
-from datetime import timedelta
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, aliased
@@ -14,12 +13,9 @@ from app.models.organization import ReferenceData
 from app.models.scenario import Attachment, Scenario
 from app.security.deps import CurrentUser
 from app.services import access, audit
-from app.services.notifications import notify
 
 SEVERITY = {"critical": "حرجة", "high": "مرتفعة", "medium": "متوسطة", "low": "منخفضة"}
-STATUS = {"proposed": "مقترحة", "approved": "معتمدة للتنفيذ", "in_progress": "قيد التنفيذ", "completed": "منفذة",
-          "deferred": "مؤجلة", "cancelled": "ملغاة"}
-OPEN_STATUSES = ("proposed", "approved", "in_progress", "deferred")
+from app.services.changes import OPEN as OPEN_STATUSES, SIZES, SOURCES, STATUS, TYPES  # noqa: E402  (2.0.0-b4)
 RECOMMENDATION = {
     "continue": "الاستمرار بالتشغيل", "update_content": "تحديث المحتوى التدريبي",
     "improve_design": "تطوير التصميم التعليمي", "improve_technical": "تطوير الجوانب الفنية",
@@ -126,76 +122,31 @@ def archive_gap(db: Session, s: Scenario, gap_id, version: int, cu: CurrentUser,
 
 
 # ------------------------------------------------------------------ opportunities
-def _opp_values(db: Session, s: Scenario, data, current: ImprovementOpportunity | None = None) -> dict:
-    vals = data.model_dump(exclude={"version"})
-    _ref(db, "priority", vals["priority_id"], current.priority_id if current else None)
-    if vals.get("gap_id"):
-        _own(db, ScenarioGap, vals["gap_id"], s)
-    if vals.get("attachment_id"):
-        a = db.get(Attachment, vals["attachment_id"])
-        if a is None or a.scenario_id != s.id or a.archived_at is not None:
-            raise _invalid("المرفق المختار غير موجود في مرفقات هذا السيناريو.")
-    if vals["status"] == "completed":
-        if not (vals.get("outcome") or "").strip():
-            raise _invalid("اكتب نتائج تنفيذ التحسين قبل تحديد الحالة \"منفذة\".")
-        vals["completed_on"] = vals.get("completed_on") or (current.completed_on if current else None) or _today()
-    else:
-        vals["completed_on"] = None
-    return vals
-
-
-def _maybe_urgent(db: Session, s: Scenario, o: ImprovementOpportunity, cu: CurrentUser) -> None:
-    pr = db.get(ReferenceData, o.priority_id)
-    if pr.code != "urgent" or o.urgent_sent_at is not None or o.status in ("completed", "cancelled"):
-        return
-    from app.services.workflow import users_with
-    for u in users_with(db, "improvements.manage"):
-        if u.id != cu.id:
-            notify(db, u.id, "improvement_urgent", "فرصة تحسين عاجلة: " + s.name_ar[:150], o.opportunity[:300],
-                   link=f"#/scenario?id={s.id}&tab=improvements", entity_type="improvement", entity_id=o.id)
-    o.urgent_sent_at = utcnow()
-
-
 def add_opportunity(db: Session, s: Scenario, data, cu: CurrentUser, ip: str | None, *, demo=False):
-    _ensure_manage(cu, s)
-    o = ImprovementOpportunity(scenario_id=s.id, created_by=cu.id, updated_by=cu.id, is_demo=demo,
-                               **_opp_values(db, s, data))
-    db.add(o)
-    db.flush()
-    _maybe_urgent(db, s, o, cu)
-    audit.record(db, "create", user=cu.user, entity_type="improvement", entity_id=o.id, entity_label=_label(s),
-                 ip=ip, changes={"opportunity": {"from": None, "to": o.opportunity[:200]},
-                                 "status": {"from": None, "to": o.status}})
-    db.commit()
-    return o
+    """2.0.0-b4: an opportunity is a change & improvement request (CHG number, status via actions)."""
+    from app.services import changes
+    return changes.register(db, s, data, cu, ip, demo=demo)
 
 
 def update_opportunity(db: Session, s: Scenario, opp_id, data, cu: CurrentUser, ip: str | None):
-    _ensure_manage(cu, s)
-    o = _own(db, ImprovementOpportunity, opp_id, s)
-    _check_version(o, data.version)
-    vals = _opp_values(db, s, data, o)
-    before = {k: getattr(o, k) for k in vals}
-    for k, v in vals.items():
-        setattr(o, k, v)
-    o.updated_by = cu.id
-    db.flush()
-    _maybe_urgent(db, s, o, cu)
-    audit.record(db, "update", user=cu.user, entity_type="improvement", entity_id=o.id, entity_label=_label(s),
-                 ip=ip, changes=audit.diff({k: str(v) if v is not None else None for k, v in before.items()},
-                                           {k: str(v) if v is not None else None for k, v in vals.items()}))
-    db.commit()
-    return o
+    from app.services import changes
+    return changes.update_request(db, s, opp_id, data, cu, ip)
 
 
 def archive_opportunity(db: Session, s: Scenario, opp_id, version: int, cu: CurrentUser, ip: str | None) -> None:
-    _ensure_manage(cu, s)
+    access.ensure_view(cu, s)
+    if s.archived_at is not None:
+        raise Forbidden("لا يمكن التعديل على سيناريو مؤرشف. استعده أولا.")
+    if not cu.has("changes.manage"):
+        raise Forbidden("ليست لديك صلاحية إدارة طلبات التعديل والتحسين.")
     o = _own(db, ImprovementOpportunity, opp_id, s)
     _check_version(o, version)
+    if o.status in ("approved", "in_progress", "completed"):
+        raise Conflict("لا يحذف طلب تعديل معتمد أو قيد التنفيذ أو مغلق. استخدم الإلغاء.", code="change_in_use")
     o.archived_at, o.archived_by, o.updated_by = utcnow(), cu.id, cu.id
     db.flush()
     audit.record(db, "archive", user=cu.user, entity_type="improvement", entity_id=o.id, entity_label=_label(s),
-                 ip=ip)
+                 ip=ip, changes={"request_no": o.request_no})
     db.commit()
 
 
@@ -274,6 +225,11 @@ def opp_out(o: ImprovementOpportunity, refs, gaps, names, attachments, today) ->
             "attachment_name": attachments.get(o.attachment_id),
             "completed_on": o.completed_on.isoformat() if o.completed_on else None,
             "overdue": bool(o.target_date and o.target_date < today and o.status in OPEN_STATUSES),
+            "request_no": o.request_no, "source": o.source, "source_label": SOURCES.get(o.source),
+            "change_type": o.change_type, "change_type_label": TYPES.get(o.change_type),
+            "change_size": o.change_size, "change_size_label": SIZES.get(o.change_size),
+            "requesting_entity_id": str(o.requesting_entity_id) if o.requesting_entity_id else None,
+            "justification": o.justification, "self_approved": o.self_approved, "closed_version": o.closed_version,
             "version": o.version, "is_demo": o.is_demo, "updated_at": o.updated_at.isoformat(),
             "updated_by_name": names.get(o.updated_by)}
 
@@ -287,6 +243,11 @@ def rec_out(db: Session, r: ScenarioRecommendation, refs, names) -> dict:
             "merge_with": _label(other) if other else None, "justification": r.justification,
             "version": r.version, "created_at": r.created_at.isoformat(), "created_by_name": names.get(r.created_by),
             "archived_at": r.archived_at.isoformat() if r.archived_at else None}
+
+
+def changes_info(db: Session, s: Scenario, cu: CurrentUser) -> dict:
+    from app.services import changes
+    return changes.card_info(db, s, cu)
 
 
 def scenario_improvements(db: Session, s: Scenario, cu: CurrentUser) -> dict:
@@ -313,12 +274,14 @@ def scenario_improvements(db: Session, s: Scenario, cu: CurrentUser) -> dict:
         "recommendation_history": [rec_out(db, r, refs, names) for r in recs if r.archived_at is not None],
         "can_manage": can_manage(cu, s),
         "severities": SEVERITY, "statuses": STATUS, "recommendations": RECOMMENDATION,
+        "changes": changes_info(db, s, cu),
     }
 
 
 # ------------------------------------------------------------------ module lists
 def list_opportunities(db: Session, cu: CurrentUser, *, q=None, priority_id=None, status=None, gap_type_id=None,
-                       view=None, sort="priority", page=1, page_size=20) -> dict:
+                       view=None, sort="priority", page=1, page_size=20, source=None, change_size=None,
+                       change_type=None, entity_id=None) -> dict:
     from app.services.scenarios import normalize
     Pr = aliased(ReferenceData)
     Gt = aliased(ReferenceData)
@@ -334,7 +297,16 @@ def list_opportunities(db: Session, cu: CurrentUser, *, q=None, priority_id=None
         for term in normalize(q).split()[:8]:
             qy = qy.where(or_(Scenario.search_text.like(f"%{term}%"),
                               func.lower(Scenario.reference_no).like(f"%{term}%"),
-                              ImprovementOpportunity.opportunity.ilike(f"%{term}%")))
+                              ImprovementOpportunity.opportunity.ilike(f"%{term}%"),
+                              func.lower(ImprovementOpportunity.request_no).like(f"%{term}%")))
+    if source:
+        qy = qy.where(ImprovementOpportunity.source == source)
+    if change_size:
+        qy = qy.where(ImprovementOpportunity.change_size == change_size)
+    if change_type:
+        qy = qy.where(ImprovementOpportunity.change_type == change_type)
+    if entity_id:
+        qy = qy.where(ImprovementOpportunity.requesting_entity_id == entity_id)
     if priority_id:
         qy = qy.where(ImprovementOpportunity.priority_id == priority_id)
     if status:
@@ -350,7 +322,7 @@ def list_opportunities(db: Session, cu: CurrentUser, *, q=None, priority_id=None
     total = db.scalar(select(func.count()).select_from(qy.order_by(None).subquery())) or 0
     sorts = {"priority": Pr.sort_order, "target": ImprovementOpportunity.target_date,
              "reference_no": Scenario.reference_no, "updated": ImprovementOpportunity.updated_at,
-             "status": ImprovementOpportunity.status}
+             "status": ImprovementOpportunity.status, "request_no": ImprovementOpportunity.request_no}
     col = sorts.get(sort.lstrip("-"), Pr.sort_order)
     order = col.desc().nulls_last() if sort.startswith("-") else col.asc().nulls_last()
     rows = db.execute(qy.order_by(order, ImprovementOpportunity.target_date.asc().nulls_last(), Scenario.reference_no)

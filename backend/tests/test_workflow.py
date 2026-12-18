@@ -7,7 +7,7 @@ from app.services import workflow
 
 @pytest.fixture
 def scen(admin):
-    r = admin.post("/api/scenarios", json={"name_ar": "سيناريو التكليفات"})
+    r = admin.post("/api/scenarios", json={"origin": "inventory", "name_ar": "سيناريو التكليفات"})
     assert r.status_code == 201
     return r.json()
 

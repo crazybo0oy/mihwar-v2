@@ -23,7 +23,7 @@ from app.models.scenario import (
 )
 from app.models.system import SystemSetting
 from app.security.deps import CurrentUser
-from app.services import access, audit, completeness, workflow
+from app.services import access, audit, completeness, lifecycle, workflow
 
 # --------------------------------------------------------------------------------------------
 # Search normalisation (portable: computed in Python, stored in scenarios.search_text)
@@ -81,6 +81,7 @@ REF_FIELDS = {
     "training_type_id": "training_type",
     "simulation_type_id": "simulation_type",
     "operational_status_id": "operational_status",
+    "priority_id": "priority",
     "requesting_entity_id": "entity",
     "beneficiary_entity_id": "entity",
     "target_group_id": "target_group",
@@ -168,15 +169,33 @@ def _touch_scenario(db: Session, s: Scenario, cu: CurrentUser) -> None:
 # Create / basic tab
 # --------------------------------------------------------------------------------------------
 def create_scenario(db: Session, data, cu: CurrentUser, ip: str | None) -> Scenario:
+    """Create a card. origin='request' (default) = a new design request registered on behalf of a requesting
+    entity (mandatory); origin='inventory' = an existing scenario registered for the inventory."""
     values = data.model_dump()
     _validate_refs(db, values)
     _check_subcategory(db, values)
-    s = Scenario(reference_no=next_reference_no(db), created_by=cu.id, updated_by=cu.id, **values)
+    origin = values.pop("origin")
+    requesting_entity_id = values.pop("requesting_entity_id")
+    stage = "new_request" if origin == "request" else lifecycle.inventory_stage(db, values.get("operational_status_id"))
+    s = Scenario(reference_no=next_reference_no(db), created_by=cu.id, updated_by=cu.id, origin=origin,
+                 lifecycle_stage=stage, **values)
     s.search_text = _search_text(s)
     db.add(s)
     db.flush()
+    if requesting_entity_id:
+        db.add(ScenarioAdministrative(scenario_id=s.id, requesting_entity_id=requesting_entity_id,
+                                      created_by=cu.id, updated_by=cu.id))
+    if origin == "request":
+        from app.models.lifecycle import ScenarioRequest
+        db.add(ScenarioRequest(scenario_id=s.id, request_date=workflow.today_local(), created_by=cu.id,
+                               updated_by=cu.id))
+    lifecycle.record_history(db, s, None, stage, "create", cu.id)
+    db.flush()
+    after = row_dict(s)
+    if requesting_entity_id:
+        after["requesting_entity_id"] = str(requesting_entity_id)
     audit.record(db, "create", user=cu.user, ip=ip, entity_type="scenario", entity_id=s.id,
-                 entity_label=f"{s.reference_no} – {s.name_ar}", changes={"after": row_dict(s)})
+                 entity_label=f"{s.reference_no} – {s.name_ar}", changes={"after": after})
     db.commit()
     return s
 
@@ -202,6 +221,7 @@ def update_basic(db: Session, s: Scenario, data, cu: CurrentUser, ip: str | None
     s.updated_by = cu.id
     _touch_data_status(s)
     db.flush()
+    lifecycle.sync_inventory_stage(db, s, cu)
     workflow.mark_section_activity(db, s, "basic", cu)
     changes = audit.diff(before, row_dict(s))
     changes.pop("version", None), changes.pop("updated_at", None), changes.pop("updated_by", None)
@@ -243,15 +263,27 @@ def save_section(db: Session, s: Scenario, section: str, data, cu: CurrentUser, 
         setattr(row, k, v)
     row.updated_by = cu.id
 
+    scenes_changed = False
     for name, child_model in lists.items():
         items = getattr(data, name)
         for it in items:
             _validate_refs(db, it.model_dump())
+        if child_model is ScenarioScene:
+            # 2.0.0-b3: scenes are the storyboard; rows keep their id (image links survive saves)
+            from app.services import srs
+            scenes_changed = srs.apply_scenes(db, s, items, cu)
+            continue
         db.execute(delete(child_model).where(child_model.scenario_id == s.id))
         for i, it in enumerate(items):
             db.add(child_model(scenario_id=s.id, sort_order=i, **it.model_dump()))
     if lists:
         row.updated_at = utcnow()  # child-only edits still bump the tab version
+    if section == "design":
+        from app.services import srs
+        db.flush()
+        srs.derive_design(db, s, row)  # scenes_count / has_storyboard are derived
+        if scenes_changed:
+            srs.after_scene_change(db, s, cu, ip)
 
     db.flush()
     _touch_scenario(db, s, cu)
@@ -480,6 +512,7 @@ def build_card(db: Session, s: Scenario, cu: CurrentUser) -> dict:
             "assignments": workflow.list_assignments(db, scenario_id=s.id, page_size=100)[0],
         },
         "completeness": completeness.compute(db, s),
+        "lifecycle": lifecycle.card_block(db, s, cu),
     }
 
 
@@ -494,17 +527,24 @@ SORTS = {
 
 def list_scenarios(db: Session, cu: CurrentUser, *, q=None, operational_status_id=None, main_category_id=None,
                    technology_id=None, engine_id=None, beneficiary_entity_id=None, data_status=None,
-                   year=None, status="current", sort="-updated_at", page=1, page_size=20):
-    St, Cat, Tech, Ben = (aliased(ReferenceData) for _ in range(4))
-    A, T = ScenarioAdministrative, ScenarioTechnical
+                   year=None, status="current", sort="-updated_at", page=1, page_size=20,
+                   lifecycle_stage=None, stage_group=None, origin=None, priority_id=None,
+                   requesting_entity_id=None, self_approved=None):
+    from app.models.lifecycle import ScenarioRequest
+    St, Cat, Tech, Ben, Pri, Req = (aliased(ReferenceData) for _ in range(6))
+    A, T, RQ = ScenarioAdministrative, ScenarioTechnical, ScenarioRequest
     qy = (
-        select(Scenario, St.name_ar, St.code, Cat.name_ar, Tech.name_ar, Ben.name_ar)
+        select(Scenario, St.name_ar, St.code, Cat.name_ar, Tech.name_ar, Ben.name_ar, Pri.name_ar, Pri.code,
+               Req.name_ar, RQ.self_approved)
         .outerjoin(St, St.id == Scenario.operational_status_id)
         .outerjoin(Cat, Cat.id == Scenario.main_category_id)
         .outerjoin(T, T.scenario_id == Scenario.id)
         .outerjoin(Tech, Tech.id == T.technology_id)
         .outerjoin(A, A.scenario_id == Scenario.id)
         .outerjoin(Ben, Ben.id == A.beneficiary_entity_id)
+        .outerjoin(Req, Req.id == A.requesting_entity_id)
+        .outerjoin(Pri, Pri.id == Scenario.priority_id)
+        .outerjoin(RQ, RQ.scenario_id == Scenario.id)
         .where(access.visibility_filter(cu))
     )
     if q:
@@ -515,11 +555,20 @@ def list_scenarios(db: Session, cu: CurrentUser, *, q=None, operational_status_i
     filters = {
         Scenario.operational_status_id: operational_status_id, Scenario.main_category_id: main_category_id,
         T.technology_id: technology_id, T.engine_id: engine_id, A.beneficiary_entity_id: beneficiary_entity_id,
-        Scenario.data_status: data_status,
+        Scenario.data_status: data_status, Scenario.lifecycle_stage: lifecycle_stage, Scenario.origin: origin,
+        Scenario.priority_id: priority_id, A.requesting_entity_id: requesting_entity_id,
     }
     for col, val in filters.items():
         if val:
             qy = qy.where(col == val)
+    if stage_group == "requests":
+        qy = qy.where(Scenario.lifecycle_stage.in_(lifecycle.REQUEST_STAGES))
+    elif stage_group == "pipeline":
+        qy = qy.where(Scenario.lifecycle_stage.in_(("approved_for_execution", "in_development", "acceptance")))
+    elif stage_group == "in_service":
+        qy = qy.where(Scenario.lifecycle_stage == "in_service")
+    if self_approved:
+        qy = qy.where(RQ.self_approved.is_(True))
     if year:
         qy = qy.where(func.extract("year", func.coalesce(Scenario.dev_end_date, Scenario.created_on)) == year)
     if status == "archived":
@@ -534,7 +583,9 @@ def list_scenarios(db: Session, cu: CurrentUser, *, q=None, operational_status_i
         "id": s.id, "reference_no": s.reference_no, "name_ar": s.name_ar, "name_en": s.name_en,
         "operational_status": st, "operational_status_code": st_code, "main_category": cat, "technology": tech,
         "beneficiary": ben, "data_status": s.data_status, "is_demo": s.is_demo,
+        "lifecycle_stage": s.lifecycle_stage, "origin": s.origin, "priority": pri, "priority_code": pri_code,
+        "requesting": req, "self_approved": bool(self_ok),
         "updated_at": s.updated_at.isoformat(), "archived_at": s.archived_at.isoformat() if s.archived_at else None,
         "version": s.version,
-    } for s, st, st_code, cat, tech, ben in rows]
+    } for s, st, st_code, cat, tech, ben, pri, pri_code, req, self_ok in rows]
     return items, total

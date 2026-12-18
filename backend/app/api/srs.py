@@ -1,0 +1,95 @@
+"""2.0.0-b3: requirements document (SRS) versions, approval, export, and the storyboard editor.
+
+Every route checks a permission first (require_permission), then the user's right to see THAT scenario
+(programmers: assigned cards only), then the fine-grained rule in services/srs.py.
+"""
+from urllib.parse import quote
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import Response
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.models.scenario import Scenario
+from app.schemas.srs import SrsApprove, SrsCreate, SrsUpdate, StoryboardIn
+from app.security.deps import CurrentUser, require_permission
+from app.security.sessions import client_ip
+from app.services import access
+from app.services import srs as svc
+from app.services.srs_export import build_docx, file_name
+
+router = APIRouter(prefix="/scenarios/{scenario_id}", tags=["وثيقة المتطلبات والمخطط القصصي"])
+VIEW = ("scenarios.view_all", "scenarios.view_assigned")
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+def _get(db: Session, cu: CurrentUser, scenario_id: UUID) -> Scenario:
+    s = db.get(Scenario, scenario_id)
+    access.ensure_view(cu, s)
+    return s
+
+
+@router.get("/srs", summary="وثيقة المتطلبات: الإصدارات والمخطط القصصي")
+def get_srs(scenario_id: UUID, change_req_id: UUID | None = Query(None), cu: CurrentUser = Depends(require_permission(*VIEW)), db: Session = Depends(get_db)):
+    return svc.payload(db, _get(db, cu, scenario_id), cu, change_req_id)
+
+
+@router.post("/srs", status_code=201, summary="إنشاء إصدار جديد (مسودة) من وثيقة المتطلبات")
+def create_srs(scenario_id: UUID, data: SrsCreate, request: Request,
+               change_req_id: UUID | None = Query(None), cu: CurrentUser = Depends(require_permission("srs.edit")), db: Session = Depends(get_db)):
+    s = _get(db, cu, scenario_id)
+    d = svc.create_version(db, s, data, cu, client_ip(request), change_req_id)
+    return {**svc.payload(db, s, cu, change_req_id), "created_id": str(d.id)}
+
+
+@router.get("/srs/{srs_id}", summary="محتوى إصدار من وثيقة المتطلبات")
+def get_version(scenario_id: UUID, srs_id: UUID, cu: CurrentUser = Depends(require_permission(*VIEW)),
+                db: Session = Depends(get_db)):
+    s = _get(db, cu, scenario_id)
+    return svc.detail(db, s, svc.get_doc(db, s, srs_id))
+
+
+@router.put("/srs/{srs_id}", summary="حفظ مسودة (يرفض للإصدار المعتمد)")
+def update_version(scenario_id: UUID, srs_id: UUID, data: SrsUpdate, request: Request,
+                   change_req_id: UUID | None = Query(None), cu: CurrentUser = Depends(require_permission("srs.edit")), db: Session = Depends(get_db)):
+    s = _get(db, cu, scenario_id)
+    svc.update_version(db, s, srs_id, data, cu, client_ip(request))
+    return svc.detail(db, s, svc.get_doc(db, s, srs_id))
+
+
+@router.post("/srs/{srs_id}/approve", summary="اعتماد إصدار بعد اجتماع اعتماد المتطلبات (يقفله)")
+def approve(scenario_id: UUID, srs_id: UUID, data: SrsApprove, request: Request,
+            change_req_id: UUID | None = Query(None), cu: CurrentUser = Depends(require_permission("srs.approve")), db: Session = Depends(get_db)):
+    s = _get(db, cu, scenario_id)
+    svc.approve(db, s, srs_id, data, cu, client_ip(request))
+    return svc.payload(db, s, cu, change_req_id)
+
+
+@router.get("/srs/{srs_id}/export", summary="تصدير الإصدار إلى Word")
+def export(scenario_id: UUID, srs_id: UUID, request: Request, format: str = Query("docx", pattern="^docx$"),
+           cu: CurrentUser = Depends(require_permission("documents.view")), db: Session = Depends(get_db)):
+    s = _get(db, cu, scenario_id)
+    d = svc.get_doc(db, s, srs_id)
+    info = svc.detail(db, s, d)
+    content = build_docx(db, info)
+    svc.log_output(db, s, d, format, cu, client_ip(request))
+    return Response(content, media_type=DOCX, headers={
+        "Content-Disposition": f"attachment; filename*=UTF-8''{quote(file_name(info))}",
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
+
+
+@router.post("/srs/{srs_id}/print-log", summary="تسجيل طباعة الإصدار أو حفظه PDF")
+def print_log(scenario_id: UUID, srs_id: UUID, request: Request,
+              cu: CurrentUser = Depends(require_permission("documents.view")), db: Session = Depends(get_db)):
+    s = _get(db, cu, scenario_id)
+    svc.log_output(db, s, svc.get_doc(db, s, srs_id), "print", cu, client_ip(request))
+    return {"ok": True}
+
+
+@router.put("/storyboard", summary="حفظ المخطط القصصي (المشاهد مع الصور والتفاعلات ونقاط القرار)")
+def save_storyboard(scenario_id: UUID, data: StoryboardIn, request: Request,
+                    change_req_id: UUID | None = Query(None), cu: CurrentUser = Depends(require_permission("srs.edit")), db: Session = Depends(get_db)):
+    s = _get(db, cu, scenario_id)
+    svc.save_storyboard(db, s, data, cu, client_ip(request), change_req_id)
+    return svc.payload(db, s, cu, change_req_id)

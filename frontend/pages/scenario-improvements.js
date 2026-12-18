@@ -1,19 +1,20 @@
 import { t as tr, tn } from "../assets/js/i18n.js";
-// Tab 9 of the scenario card: gaps, improvement opportunities and the final recommendation.
+// Tab 9 of the scenario card: final recommendation, gaps, and (2.0.0-b4) change & improvement requests.
 import { api, validationMessage } from "../assets/js/api.js";
 import {
-  closeModal, confirmDialog, emptyState, esc, fmtDate, fmtDateTime, fmtNumber, guardModalForm, icons, openModal, setBusy, toast,
+  closeModal, confirmDialog, emptyState, esc, fmtDate, fmtDateTime, guardModalForm, icons, openModal, setBusy, toast,
 } from "../assets/js/ui.js";
-import { OPP_STATUS, RECOMMENDATION, SEVERITY, mapBadge, priorityBadge } from "./eval-common.js";
+import { CHANGE_SIZE, CHANGE_SOURCE, CHANGE_TYPE, OPP_STATUS, RECOMMENDATION, SEVERITY, mapBadge, priorityBadge } from "./eval-common.js";
+import { changeModal, renderChangeDetail } from "./scenario-changes.js";
 
 let I = null;
 
 export async function renderImprovements(pane, { scenarioId, canViewDocuments }) {
-  I = { pane, scenarioId, canViewDocuments };
+  I = { pane, scenarioId, canViewDocuments, detailId: null };
   pane.innerHTML = `<div class="mh-loading">${tr("جار التحميل...")}</div>`;
   const [data, opts] = await Promise.all([
     api(`/scenarios/${encodeURIComponent(scenarioId)}/improvements`),
-    api("/reference/options", { query: { category: ["gap_type", "priority"] } }),
+    api("/reference/options", { query: { category: ["gap_type", "priority", "entity"] } }),
   ]);
   if (!pane.isConnected) return;
   I.data = data;
@@ -21,16 +22,64 @@ export async function renderImprovements(pane, { scenarioId, canViewDocuments })
   draw();
 }
 
+async function reloadList() {
+  I.data = await api(`/scenarios/${encodeURIComponent(I.scenarioId)}/improvements`);
+  I.detailId = null;
+  draw();
+}
+
+function openDetail(id) {
+  I.detailId = id;
+  renderChangeDetail(I.pane, { scenarioId: I.scenarioId, changeId: id, data: I.data, opts: I.opts,
+    canViewDocuments: I.canViewDocuments, onBack: () => reloadList().catch((err) => toast(validationMessage(err), "error")) })
+    .catch((err) => toast(validationMessage(err), "error"));
+}
+
+async function fromEvaluation(btn, body) {
+  setBusy(btn, true);
+  try {
+    const d = await api(`/scenarios/${encodeURIComponent(I.scenarioId)}/changes/from-evaluation`, { method: "POST", body });
+    toast(tr("أنشئ طلب التعديل") + " " + d.request_no);
+    openDetail(d.id);
+  } catch (err) { setBusy(btn, false); toast(validationMessage(err), "error"); }
+}
+
+function changesCard(data) {
+  const ch = data.changes;
+  return `<div class="mh-card p-3">
+      <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2"><h2 class="h6 mb-0">${tr("طلبات التعديل والتحسين (")}${data.opportunities.length})</h2>
+        ${ch.can_register ? `<button type="button" class="btn btn-sm btn-primary" id="im-opp-add"><i data-lucide="plus"></i> ${tr("تسجيل طلب تعديل")}</button>` : ""}</div>
+      <div class="small text-muted mb-2">${tr("طلب التعديل البسيط: دراسة الأثر ثم الاعتماد ثم التنفيذ واختبار المراحل ثم الإغلاق بإصدار جديد. الجوهري يضيف إصدارا جديدا لوثيقة المتطلبات معتمدا مع الجهة واختبار قبول. الطلب لا يغير مرحلة السيناريو.")}</div>
+      ${ch.allowed ? "" : `<div class="alert alert-light border small">${tr("يسجل طلب التعديل على سيناريو في الخدمة أو سيناريو قائم (حصر).")}</div>`}
+      ${ch.open_major ? `<div class="mb-2"><span class="mh-badge warn">${tr("قيد التعديل")} ${esc(ch.open_major)}</span></div>` : ""}
+      ${data.opportunities.length ? `<div class="table-responsive"><table class="table mh-table mb-0" aria-label="${tr("طلبات التعديل والتحسين")}">
+        <thead><tr><th>${tr("الرقم")}</th><th>${tr("الوصف")}</th><th>${tr("المصدر")}</th><th>${tr("النوع")}</th><th>${tr("الحجم")}</th><th>${tr("الأولوية")}</th><th>${tr("الحالة")}</th><th></th></tr></thead>
+        <tbody>${data.opportunities.map((o, i) => `<tr class="${o.overdue ? "mh-row-overdue" : ""}">
+          <td class="fw-semibold text-nowrap" dir="ltr">${esc(o.request_no || "—")}</td>
+          <td><div>${esc(o.opportunity)}</div>${o.gap ? `<div class="small text-muted">${tr("الفجوة:")} ${esc(o.gap)}</div>` : ""}
+            ${o.outcome ? `<div class="small text-success">${tr("النتائج:")} ${esc(o.outcome)}</div>` : ""}</td>
+          <td class="small">${esc(CHANGE_SOURCE[o.source] || "—")}</td><td class="small">${esc(CHANGE_TYPE[o.change_type] || "—")}</td>
+          <td>${o.change_size ? mapBadge(CHANGE_SIZE, o.change_size) : `<span class="small text-muted">${tr("لم يحدد")}</span>`}</td>
+          <td>${priorityBadge(o.priority, o.priority_code)}</td>
+          <td>${mapBadge(OPP_STATUS, o.status)}${o.self_approved ? ` <span class="mh-badge warn">${tr("اعتماد ذاتي")}</span>` : ""}${o.closed_version ? `<div class="small text-muted" dir="ltr">${esc(o.closed_version)}</div>` : ""}</td>
+          <td class="text-nowrap"><button type="button" class="btn btn-sm btn-outline-primary" data-cr="${i}">${tr("التفاصيل")}</button>
+            ${ch.can_register && ["proposed", "under_study", "deferred", "rejected", "cancelled"].includes(o.status) ? `<button type="button" class="btn btn-sm btn-link text-danger" data-opp-del="${i}">${tr("حذف")}</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`
+        : emptyState(tr("لم تسجل طلبات تعديل أو تحسين لهذا السيناريو."), "git-pull-request")}
+    </div>`;
+}
+
 function draw() {
   const { pane, data } = I;
   const m = data.can_manage;
   const r = data.recommendation;
+  const reg = data.changes.can_register;
   pane.innerHTML = `
     ${m ? "" : `<div class="alert alert-light border small mb-3"><i data-lucide="lock"></i> ${tr("عرض فقط: إدارة الفجوات وفرص التحسين تتطلب الصلاحية المخصصة.")}</div>`}
     <div class="mh-card p-3 mb-3">
       <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
         <h2 class="h6 mb-2">${tr("التوصية النهائية للسيناريو")}</h2>
-        ${m ? `<button type="button" class="btn btn-sm btn-gold" id="im-rec">${r ? tr("تحديث التوصية") : tr("تسجيل التوصية")}</button>` : ""}
+        <div class="d-flex gap-2">${r && reg ? `<button type="button" class="btn btn-sm btn-outline-primary" id="im-rec-cr"><i data-lucide="git-pull-request"></i> ${tr("طلب تعديل من التوصية")}</button>` : ""}
+        ${m ? `<button type="button" class="btn btn-sm btn-gold" id="im-rec">${r ? tr("تحديث التوصية") : tr("تسجيل التوصية")}</button>` : ""}</div>
       </div>
       ${r ? `<div class="d-flex flex-wrap gap-3 align-items-center"><span class="fs-6 fw-semibold">${esc(tr(r.label))}</span>
           <span>${tr("أولوية التطوير:")} ${priorityBadge(r.priority, r.priority_code)}</span>
@@ -45,38 +94,25 @@ function draw() {
       <div class="d-flex justify-content-between align-items-center mb-2"><h2 class="h6 mb-0">${tr("الفجوات (")}${data.gaps.length})</h2>
         ${m ? `<button type="button" class="btn btn-sm btn-primary" id="im-gap-add"><i data-lucide="plus"></i> ${tr("إضافة فجوة")}</button>` : ""}</div>
       ${data.gaps.length ? `<div class="table-responsive"><table class="table mh-table mb-0" aria-label="${tr("الفجوات")}">
-        <thead><tr><th>${tr("نوع الفجوة")}</th><th>${tr("الوصف")}</th><th>${tr("السبب")}</th><th>${tr("التأثير")}</th><th>${tr("الخطورة")}</th><th>${tr("المعيار المرتبط")}</th><th>${tr("فرص التحسين")}</th>${m ? "<th></th>" : ""}</tr></thead>
+        <thead><tr><th>${tr("نوع الفجوة")}</th><th>${tr("الوصف")}</th><th>${tr("السبب")}</th><th>${tr("التأثير")}</th><th>${tr("الخطورة")}</th><th>${tr("المعيار المرتبط")}</th><th>${tr("طلبات التعديل")}</th>${m || reg ? "<th></th>" : ""}</tr></thead>
         <tbody>${data.gaps.map((g, i) => `<tr><td class="small">${esc(g.gap_type)}</td><td>${esc(tr(g.description))}</td>
           <td class="small">${esc(g.cause || "—")}</td><td class="small">${esc(g.impact || "—")}</td><td>${mapBadge(SEVERITY, g.severity)}</td>
           <td class="small">${esc(g.criterion || "—")}</td><td>${data.opportunities.filter((o) => o.gap_id === g.id).length}</td>
-          ${m ? `<td class="text-nowrap"><button type="button" class="btn btn-sm btn-link" data-gap="${i}">${tr("تعديل")}</button><button type="button" class="btn btn-sm btn-link text-danger" data-gap-del="${i}">${tr("حذف")}</button></td>` : ""}</tr>`).join("")}</tbody></table></div>`
+          ${m || reg ? `<td class="text-nowrap">${reg ? `<button type="button" class="btn btn-sm btn-link" data-gap-cr="${i}">${tr("طلب تعديل")}</button>` : ""}${m ? `<button type="button" class="btn btn-sm btn-link" data-gap="${i}">${tr("تعديل")}</button><button type="button" class="btn btn-sm btn-link text-danger" data-gap-del="${i}">${tr("حذف")}</button>` : ""}</td>` : ""}</tr>`).join("")}</tbody></table></div>`
         : emptyState(tr("لم تسجل فجوات لهذا السيناريو."), "search-x")}
     </div>
-    <div class="mh-card p-3">
-      <div class="d-flex justify-content-between align-items-center mb-2"><h2 class="h6 mb-0">${tr("فرص التحسين (")}${data.opportunities.length})</h2>
-        ${m ? `<button type="button" class="btn btn-sm btn-primary" id="im-opp-add"><i data-lucide="plus"></i> ${tr("إضافة فرصة تحسين")}</button>` : ""}</div>
-      ${data.opportunities.length ? `<div class="table-responsive"><table class="table mh-table mb-0" aria-label="${tr("فرص التحسين")}">
-        <thead><tr><th>${tr("فرصة التحسين")}</th><th>${tr("الفجوة")}</th><th>${tr("الأولوية")}</th><th>${tr("المسؤول")}</th><th>${tr("التاريخ المستهدف")}</th><th>${tr("التكلفة التقديرية")}</th><th>${tr("الحالة")}</th>${m ? "<th></th>" : ""}</tr></thead>
-        <tbody>${data.opportunities.map((o, i) => `<tr class="${o.overdue ? "mh-row-overdue" : ""}">
-          <td><div>${esc(o.opportunity)}</div>${o.proposed_action ? `<div class="small text-muted">${tr("الإجراء:")} ${esc(o.proposed_action)}</div>` : ""}
-            ${o.outcome ? `<div class="small text-success">${tr("النتائج:")} ${esc(o.outcome)}</div>` : ""}</td>
-          <td class="small">${esc(o.gap || "—")}</td><td>${priorityBadge(o.priority, o.priority_code)}</td>
-          <td class="small">${esc(o.responsible || "—")}</td>
-          <td class="small">${o.target_date ? `${fmtDate(o.target_date)}${o.overdue ? ` <span class="text-danger fw-semibold">${tr("متأخرة")}</span>` : ""}` : "—"}</td>
-          <td class="small">${o.estimated_cost === null ? tr("غير متوفر") : fmtNumber(o.estimated_cost)}</td>
-          <td>${mapBadge(OPP_STATUS, o.status)}</td>
-          ${m ? `<td class="text-nowrap"><button type="button" class="btn btn-sm btn-link" data-opp="${i}">${tr("تعديل")}</button><button type="button" class="btn btn-sm btn-link text-danger" data-opp-del="${i}">${tr("حذف")}</button></td>` : ""}</tr>`).join("")}</tbody></table></div>`
-        : emptyState(tr("لم تسجل فرص تحسين لهذا السيناريو."), "trending-up")}
-    </div>`;
+    ${changesCard(data)}`;
   icons(pane);
   const on = (sel, fn) => { const b = pane.querySelector(sel); if (b) b.addEventListener("click", fn); };
   on("#im-rec", recModal);
   on("#im-gap-add", () => gapModal(null));
   on("#im-opp-add", () => oppModal(null));
+  on("#im-rec-cr", (e) => fromEvaluation(e.currentTarget, { recommendation_id: r.id }));
+  pane.querySelectorAll("[data-gap-cr]").forEach((b) => b.addEventListener("click", () => fromEvaluation(b, { gap_id: data.gaps[+b.dataset.gapCr].id })));
+  pane.querySelectorAll("[data-cr]").forEach((b) => b.addEventListener("click", () => openDetail(data.opportunities[+b.dataset.cr].id)));
   pane.querySelectorAll("[data-gap]").forEach((b) => b.addEventListener("click", () => gapModal(data.gaps[+b.dataset.gap])));
-  pane.querySelectorAll("[data-opp]").forEach((b) => b.addEventListener("click", () => oppModal(data.opportunities[+b.dataset.opp])));
   pane.querySelectorAll("[data-gap-del]").forEach((b) => b.addEventListener("click", () => remove("gaps", data.gaps[+b.dataset.gapDel], tr("الفجوة"))));
-  pane.querySelectorAll("[data-opp-del]").forEach((b) => b.addEventListener("click", () => remove("opportunities", data.opportunities[+b.dataset.oppDel], tr("فرصة التحسين"))));
+  pane.querySelectorAll("[data-opp-del]").forEach((b) => b.addEventListener("click", () => remove("opportunities", data.opportunities[+b.dataset.oppDel], tr("طلب التعديل"))));
 }
 
 const options = (list, selected, placeholder = tr("— اختر —")) =>
@@ -126,39 +162,9 @@ async function gapModal(g) {
   });
 }
 
-async function oppModal(o) {
-  const atts = I.canViewDocuments ? await api(`/scenarios/${I.scenarioId}/attachments`) : [];
-  const content = openModal({
-    title: o ? tr("تعديل فرصة تحسين") : tr("إضافة فرصة تحسين"), size: "lg",
-    body: `<form id="op-form" novalidate class="row g-3">
-      <div class="col-12"><label class="form-label" for="op-text">${tr("فرصة التحسين *")}</label><textarea class="form-control" id="op-text" rows="2" maxlength="5000" required>${esc(o?.opportunity || "")}</textarea></div>
-      <div class="col-md-6"><label class="form-label" for="op-gap">${tr("الفجوة المرتبطة")}</label><select class="form-select" id="op-gap">
-        ${options(I.data.gaps.map((g) => ({ id: g.id, name_ar: g.description.slice(0, 80) })), o?.gap_id, tr("— بدون —"))}</select></div>
-      <div class="col-md-3"><label class="form-label" for="op-pri">${tr("الأولوية *")}</label><select class="form-select" id="op-pri" required>${options(withCurrent(I.opts.priority, o?.priority_id, o?.priority), o?.priority_id)}</select></div>
-      <div class="col-md-3"><label class="form-label" for="op-status">${tr("حالة التنفيذ")}</label><select class="form-select" id="op-status">${mapOptions(OPP_STATUS, o?.status || "proposed")}</select></div>
-      <div class="col-12"><label class="form-label" for="op-action">${tr("الإجراء المقترح")}</label><textarea class="form-control" id="op-action" rows="2" maxlength="5000">${esc(o?.proposed_action || "")}</textarea></div>
-      <div class="col-md-4"><label class="form-label" for="op-resp">${tr("المسؤول عن التنفيذ")}</label><input class="form-control" id="op-resp" maxlength="200" value="${esc(o?.responsible || "")}"></div>
-      <div class="col-md-4"><label class="form-label" for="op-date">${tr("تاريخ التنفيذ المستهدف")}</label><input class="form-control" type="date" id="op-date" value="${esc(o?.target_date || "")}"></div>
-      <div class="col-md-4"><label class="form-label" for="op-cost">${tr("التكلفة التقديرية")}</label><input class="form-control" type="number" min="0" step="0.01" id="op-cost" value="${o?.estimated_cost ?? ""}"></div>
-      <div class="col-12"><label class="form-label" for="op-res">${tr("الموارد المطلوبة")}</label><textarea class="form-control" id="op-res" rows="2" maxlength="5000">${esc(o?.resources || "")}</textarea></div>
-      <div class="col-12"><label class="form-label" for="op-outcome">${tr("نتائج تنفيذ التحسين")} <span class="small text-muted">${tr("(إلزامية عند الحالة \"منفذة\")")}</span></label><textarea class="form-control" id="op-outcome" rows="2" maxlength="5000">${esc(o?.outcome || "")}</textarea></div>
-      <div class="col-md-7"><label class="form-label" for="op-evid">${tr("الأدلة")}</label><textarea class="form-control" id="op-evid" rows="2" maxlength="5000">${esc(o?.evidence || "")}</textarea></div>
-      <div class="col-md-5"><label class="form-label" for="op-att">${tr("مرفق داعم (من مرفقات السيناريو)")}</label><select class="form-select" id="op-att">
-        ${options(atts.map((a) => ({ id: a.id, name_ar: a.original_name })), o?.attachment_id, tr("— بدون —"))}</select></div></form>`,
-    footer: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${tr("إلغاء")}</button><button type="submit" form="op-form" class="btn btn-primary">${tr("حفظ")}</button>`,
-  });
-  guardModalForm(content.querySelector("#op-form"));
-  content.querySelector("#op-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const body = { opportunity: val(content, "#op-text"), gap_id: val(content, "#op-gap"), priority_id: val(content, "#op-pri"),
-      status: val(content, "#op-status"), proposed_action: val(content, "#op-action"), responsible: val(content, "#op-resp"),
-      target_date: val(content, "#op-date"), estimated_cost: val(content, "#op-cost"), resources: val(content, "#op-res"),
-      outcome: val(content, "#op-outcome"), evidence: val(content, "#op-evid"), attachment_id: val(content, "#op-att") };
-    if (!body.opportunity || !body.priority_id) { toast(tr("أكمل الحقول الإلزامية: فرصة التحسين والأولوية."), "error"); return; }
-    if (body.status === "completed" && !body.outcome) { toast(tr("اكتب نتائج تنفيذ التحسين قبل تحديد الحالة \"منفذة\"."), "error"); return; }
-    if (o) { body.version = o.version; body.completed_on = o.completed_on; }
-    submitForm(content, "op-form", o ? `opportunities/${o.id}` : "opportunities", o ? "PUT" : "POST", body);
-  });
+async function oppModal() {
+  changeModal({ scenarioId: I.scenarioId, cr: null, gaps: I.data.gaps, opts: I.opts, canViewDocuments: I.canViewDocuments,
+    onSaved: (d) => openDetail(d.id) });
 }
 
 function recModal() {

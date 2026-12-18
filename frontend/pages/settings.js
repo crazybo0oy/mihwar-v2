@@ -1,4 +1,4 @@
-import { t as tr, tn } from "../assets/js/i18n.js";
+import { IS_EN, t as tr, tn } from "../assets/js/i18n.js";
 // System settings (section 24 + section 30): identity texts, colours/font/logo, dashboard layout, menu
 // names, the isolated demo display mode, Excel/CSV import with preview, and the full export.
 import { api, download, upload, validationMessage } from "../assets/js/api.js";
@@ -17,6 +17,7 @@ const TABS = [
   ["look", tr("الألوان والخط والشعار"), ["settings.manage"]],
   ["layout", tr("عناصر لوحة المعلومات"), ["settings.manage"]],
   ["menus", tr("أسماء القوائم"), ["settings.manage"]],
+  ["requests", tr("الطلبات والتذكيرات"), ["settings.manage"]],
   ["demo", tr("وضع العرض التجريبي"), ["demo.manage"]],
   ["import", tr("استيراد البيانات"), ["data.import"]],
   ["export", tr("تصدير جميع البيانات"), ["data.export"]],
@@ -34,9 +35,51 @@ export async function render(el, { ctx, params }) {
     </ul>
     <div id="st-body"><div class="mh-loading" role="status">${tr("جار التحميل...")}</div></div>`;
   const body = el.querySelector("#st-body");
-  const fn = { identity, look, layout, menus, demo, import: importTab, export: exportTab }[tab];
+  const fn = { identity, look, layout, menus, requests: sodTab, demo, import: importTab, export: exportTab }[tab];
   await fn(body, ctx, params);
   icons(body);
+}
+
+// ------------------------------------------------------------------ 2.0.0: separation of duties (request approval)
+async function sodTab(body) {
+  const wf = await api("/settings/workflow");
+  const cur = wf.sod_request_approval;
+  const MODES = [
+    ["off", tr("معطل"), tr("لا فحص. يسجل الاعتماد الذاتي كعلامة فقط (غير مستحسن).")],
+    ["warn", tr("تنبيه (الافتراضي)"), tr("يسمح لمن سجل الطلب أو أعد دراسته باعتماده بشرط كتابة سند الاعتماد الذاتي، ويظهر بعلامة \"اعتماد ذاتي\" في البطاقة والسجل وسجل التدقيق.")],
+    ["enforce", tr("منع"), tr("يمنع من سجل الطلب أو أعد دراسته من اعتماده. يستخدم عند وجود معتمد ثان في الفريق.")],
+  ];
+  body.innerHTML = `<form class="mh-card" id="sod-form" novalidate><div class="mh-card-body">
+      <p class="small text-muted">${tr("ينطبق على قرار اعتماد طلبات التصميم. الرفض والتأجيل غير مشمولين.")}</p>
+      ${MODES.map(([k, l, h]) => `<div class="form-check mb-2"><input class="form-check-input" type="radio" name="mode" id="sod-${k}" value="${k}" ${k === cur ? "checked" : ""}>
+        <label class="form-check-label" for="sod-${k}"><strong>${l}</strong><div class="small text-muted">${h}</div></label></div>`).join("")}
+      <a class="small" href="#/scenarios">${tr("لعرض الاعتمادات الذاتية: سجل السيناريوهات ← فلتر \"الاعتمادات الذاتية فقط\".")}</a>
+      <hr>
+      <label class="form-label" for="sod-alert">${tr("تنبيه الطلبات بانتظار القرار بعد (يوم)")}</label>
+      <input type="number" class="form-control" style="max-width:10rem" id="sod-alert" name="decision_alert_days" min="1" max="365" value="${esc(String(wf.decision_alert_days ?? 7))}">
+      <div class="form-text">${tr("يرسل إشعار مرة واحدة لمن يعتمد الطلبات عن كل طلب تجاوز هذه المدة منذ تاريخه دون قرار. الافتراضي 7 أيام.")}</div>
+      <hr>
+      <h2 class="h6">${tr("التذكيرات")}</h2>
+      <p class="small text-muted">${tr("إشعارات داخل النظام فقط، مرة واحدة لكل بند، لمن يعنيهم البند ويطلعون على السيناريو. القائمة الكاملة ومن يستلم كل تذكير في دليل المستخدم.")}</p>
+      <div class="row g-3">${(wf.reminders || []).map((r) => `<div class="col-md-6"><label class="form-label small" for="rem-${esc(r.key)}">${esc(IS_EN ? r.label_en : r.label_ar)}</label>
+        <input type="number" class="form-control" style="max-width:10rem" id="rem-${esc(r.key)}" data-rem="${esc(r.key)}" min="${r.min}" max="${r.max}" value="${esc(String(r.value))}">
+        <div class="form-text">${tr("الافتراضي")} ${r.default}</div></div>`).join("")}</div>
+    </div>
+    <div class="mh-card-foot"><button type="submit" class="btn btn-primary" id="sod-save"><i data-lucide="save"></i> ${tr("حفظ")}</button></div></form>`;
+  const form = body.querySelector("#sod-form");
+  markDirty(form);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = body.querySelector("#sod-save");
+    setBusy(btn, true);
+    try {
+      const reminders = {};
+      form.querySelectorAll("[data-rem]").forEach((i) => { reminders[i.dataset.rem] = Number(i.value); });
+      await api("/settings/workflow", { method: "PUT", body: { mode: form.querySelector('[name="mode"]:checked').value, decision_alert_days: Number(form.querySelector("#sod-alert").value) || 7, reminders } });
+      dirty = false;
+      toast(tr("تم حفظ الإعداد."));
+    } catch (err) { toast(validationMessage(err), "error"); } finally { setBusy(btn, false); }
+  });
 }
 
 function markDirty(form) { form.addEventListener("input", () => { dirty = true; }); form.addEventListener("change", () => { dirty = true; }); }

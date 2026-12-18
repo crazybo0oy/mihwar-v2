@@ -95,7 +95,7 @@ SECTIONS = ["basic", "technical", "training", "design", "usage", "results", "adm
 
 
 def test_viewer_cannot_change_a_real_scenario(admin, make_user):
-    s = admin.post("/api/scenarios", json={"name_ar": "سيناريو لاختبار الصلاحيات"}).json()
+    s = admin.post("/api/scenarios", json={"origin": "inventory", "name_ar": "سيناريو لاختبار الصلاحيات"}).json()
     sid = s["id"]
     card = admin.get(f"/api/scenarios/{sid}").json()
     viewer = make_user("viewer8", ["viewer"])

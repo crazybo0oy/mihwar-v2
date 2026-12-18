@@ -4,12 +4,13 @@ import { IS_EN, t } from "./i18n.js";
 
 export const MENU = [
   { id: "dashboard", label: t("لوحة المعلومات"), icon: "layout-dashboard", perms: ["dashboard.view"], phase: 1 },
+  { id: "calendar", label: t("تقويمي"), icon: "calendar-days", perms: ["dashboard.view"], phase: 5 },
   { id: "scenarios", label: t("سجل السيناريوهات"), icon: "library", perms: ["scenarios.view_all", "scenarios.view_assigned"], phase: 2 },
   { id: "scenario-new", label: t("إضافة سيناريو"), icon: "file-plus-2", perms: ["scenarios.create"], phase: 2 },
   { id: "assignments", label: t("التكليفات والمهام"), icon: "list-checks", perms: ["assignments.manage", "assignments.view_own"], phase: 3 },
   { id: "review", label: t("مراجعة واعتماد البيانات"), icon: "badge-check", perms: ["workflow.review", "workflow.approve"], phase: 3 },
   { id: "evaluation", label: t("تقييم الوضع الراهن"), icon: "gauge", perms: ["evaluations.manage", "scenarios.view_all"], phase: 4 },
-  { id: "improvements", label: t("فرص التحسين"), icon: "trending-up", perms: ["improvements.manage", "scenarios.view_all"], phase: 4 },
+  { id: "improvements", label: t("طلبات التعديل والتحسين"), icon: "git-pull-request", perms: ["improvements.manage", "changes.manage", "scenarios.view_all"], phase: 4 },
   { id: "kpis", label: t("مؤشرات الأداء"), icon: "target", perms: ["kpis.view"], phase: 5 },
   { id: "reports", label: t("التقارير والإحصائيات"), icon: "chart-column", perms: ["reports.view"], phase: 5 },
   { id: "documents", label: t("مكتبة الوثائق"), icon: "folder-open", perms: ["documents.view"], phase: 2 },
