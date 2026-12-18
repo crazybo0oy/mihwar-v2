@@ -264,6 +264,19 @@ def _month(iso: str | None) -> str:
 def _cover(doc, info: dict, rtl_doc: bool) -> None:
     sc, tpl, card = info["scenario"], info["template"], info.get("card") or {}
     status = info["status"]
+    rows = [("رقم السيناريو", sc["reference_no"]), ("الإصدار", f"{info['version_no']}.0"),
+            ("حالة الوثيقة", STATUS_AR.get(status, status)),
+            ("الجهة الطالبة", card.get("requesting_entity") or "—"),
+            ("التقنية والجهاز", " · ".join(x for x in (card.get("technology"), card.get("headset")) if x) or "—")]
+    cover_page(doc, tpl, tag="وثيقة متطلبات البرمجيات · SRS", title=tpl["doc_title"],
+               subtitle="SOFTWARE REQUIREMENTS SPECIFICATION", name_en=sc.get("name_en"), rows=rows,
+               alert_row="حالة الوثيقة" if status == "draft" else None,
+               month=_month(info.get("approved_at") or info.get("updated_at") or info.get("created_at")))
+
+
+def cover_page(doc, tpl: dict, *, tag: str, title: str, subtitle: str, name_en: str | None, rows: list,
+               alert_row: str | None, month: str) -> None:
+    """The approved cover (navy band with a gold edge, no logos). Shared by the SRS and the scenario dossier."""
     t = doc.add_table(rows=1, cols=2)
     t.alignment = WD_TABLE_ALIGNMENT.CENTER
     _table_dir(t, True)  # band on the right, like the owner's covers
@@ -287,21 +300,17 @@ def _cover(doc, info: dict, rtl_doc: bool) -> None:
         _para(main, org_lines[1][0], rtl=True, size=11, color=_c("navy"), after=30)
         m = main.add_paragraph()
         _dir(m, True)
-    _run(m, "وثيقة متطلبات البرمجيات · SRS", rtl=True, bold=True, size=10.5, color=_c("navy"))
-    _para(main, tpl["doc_title"], rtl=True, bold=True, size=24, color=_c("navy"), before=18, after=6)
-    _para(main, "SOFTWARE REQUIREMENTS SPECIFICATION", rtl=False, bold=True, size=10, color=_c("gold"), before=10,
-          spacing=40)
-    if sc.get("name_en"):
-        _para(main, sc["name_en"], rtl=False, bold=True, size=17, color=_c("navy"), after=24)
+    _run(m, tag, rtl=True, bold=True, size=10.5, color=_c("navy"))
+    _para(main, title, rtl=True, bold=True, size=24, color=_c("navy"), before=18, after=6)
+    _para(main, subtitle, rtl=False, bold=True, size=10, color=_c("gold"), before=10, spacing=40)
+    if name_en:
+        _para(main, name_en, rtl=False, bold=True, size=17, color=_c("navy"), after=24)
     else:
         _para(main, "", after=24)
-    rows = [("رقم السيناريو", sc["reference_no"]), ("الإصدار", f"{info['version_no']}.0"),
-            ("حالة الوثيقة", STATUS_AR.get(status, status)),
-            ("الجهة الطالبة", card.get("requesting_entity") or "—"),
-            ("التقنية والجهاز", " · ".join(x for x in (card.get("technology"), card.get("headset")) if x) or "—")]
     it = main.add_table(rows=0, cols=2)
     _table_dir(it, True)
     for k, v in rows:
+        v = v or "—"
         c = it.add_row().cells
         _shade(c[0], "F4F8FC")
         for cell in c:
@@ -310,14 +319,13 @@ def _cover(doc, info: dict, rtl_doc: bool) -> None:
         _run(c[0].paragraphs[0], k, rtl=True, size=10.5, color=GREY)
         _dir(c[1].paragraphs[0], is_arabic(v) or v == "—")
         _run(c[1].paragraphs[0], v, rtl=is_arabic(v), bold=True, size=10.5,
-             color=_c("red") if k == "حالة الوثيقة" and status == "draft" else _c("navy"))
+             color=_c("red") if k == alert_row else _c("navy"))
     _fixed(it, (4.2, 8.4))
     _para(main, "", before=120)
     if pos == "below":
         for text, size, bold in org_lines:
             _para(main, text, rtl=True, bold=bold, size=size, color=_c("navy"))
-    _para(main, _month(info.get("approved_at") or info.get("updated_at") or info.get("created_at")), rtl=True,
-          bold=True, size=11, color=_c("gold"))
+    _para(main, month, rtl=True, bold=True, size=11, color=_c("gold"))
 
 
 def _doc_info(doc, info: dict, rtl: bool) -> None:

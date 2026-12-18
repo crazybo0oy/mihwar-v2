@@ -8,6 +8,7 @@ import { printConfig } from "../assets/js/theme.js";
 import { esc, fmtDate, fmtDateTime, fmtNumber, icons } from "../assets/js/ui.js";
 import { FEASIBILITY, REQUEST, STAGE_PATH, STAGES } from "./scenario-fields.js";
 import { MEETING_TYPES } from "./scenario-development.js";
+import { B, renderBlocks } from "./doc-blocks.js";
 
 const TITLES = {
   new_request: tr("نموذج طلب تصميم سيناريو"), under_study: tr("دراسة طلب التصميم"),
@@ -29,14 +30,6 @@ const TESTS = { pass: tr("ناجح"), pass_with_notes: tr("ناجح بملاحظ
 const SIDE = ["rejected", "deferred", "cancelled"];
 const DEV = ["in_development", "acceptance", "in_service"];
 
-const dash = (v) => (v === null || v === undefined || v === "" ? "—" : v);
-const rows = (pairs) => `<table class="mh-doc-table"><tbody>${pairs.map(([k, v]) => `<tr><th>${esc(k)}</th><td dir="auto">${esc(dash(v))}</td></tr>`).join("")}</tbody></table>`;
-const box = (text) => `<div class="mh-doc-box" dir="auto">${esc(dash((text || "").trim()))}</div>`;
-const sec = (title) => `<h3 class="mh-doc-sec">${esc(title)}</h3>`;
-const grid = (heads, list, empty) => (list.length
-  ? `<table class="mh-doc-table grid"><thead><tr>${heads.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${list.map((r) => `<tr>${r.map((c) => `<td dir="auto">${esc(dash(c))}</td>`).join("")}</tr>`).join("")}</tbody></table>`
-  : `<p class="text-muted small">${esc(empty)}</p>`);
-
 function fieldValue(f, v) {
   if (v === null || v === undefined || v === "") return "—";
   if (f.type === "date") return fmtDate(v);
@@ -51,6 +44,55 @@ export function reachedStages(stage) {
   return idx < 0 ? [...STAGE_PATH.slice(0, 2), stage] : STAGE_PATH.slice(0, idx + 1);
 }
 
+/** Title, content blocks and signatories of one stage form (also used by the complete scenario file). */
+export function stageContent(card, dev, stage) {
+  const lc = card.lifecycle;
+  const b = card.basic;
+  const adm = (card.sections && card.sections.administrative) || {};
+  const ref = (rid) => (rid && card.refs[rid] ? tn(card.refs[rid]) : "");
+  const r = lc.request || {};
+  const requestRows = B.kv([[tr("الجهة الطالبة"), ref(adm.requesting_entity_id)], ...REQUEST[0].fields.filter((f) => f.type !== "textarea").map((f) => [f.label, fieldValue(f, r[f.name])])]);
+  const studyFields = REQUEST[1].fields;
+  const parts = [];
+  if (stage === "new_request") {
+    parts.push(B.sec(tr("بيانات الطلب")), requestRows, B.sec(tr("ملخص الفكرة أو المشكلة")), B.box(r.idea_summary || b.description));
+  } else if (stage === "under_study") {
+    parts.push(B.sec(tr("بيانات الطلب")), requestRows, B.sec(tr("الدراسة الأولية للاحتياج التدريبي")), B.box(r.initial_study),
+      B.sec(tr("نتيجة الدراسة")), B.kv([[tr("معد الدراسة"), r.study_by_name], ...studyFields.filter((f) => f.name !== "initial_study").map((f) => [f.label, fieldValue(f, r[f.name])])]));
+  } else if (stage === "approved_for_execution" || SIDE.includes(stage)) {
+    parts.push(B.sec(tr("ملخص الدراسة")), B.kv([[tr("الجهة الطالبة"), ref(adm.requesting_entity_id)], [tr("قرار الجدوى"), FEASIBILITY[r.feasibility] || r.feasibility],
+      [tr("المدة التقديرية (يوم)"), r.est_duration_days], [tr("الجهد التقديري (يوم عمل)"), r.est_effort_days]]));
+    parts.push(B.sec(tr("القرار")), B.dec([...Object.entries(DECISIONS).map(([k, l]) => [l, k === stage || (k === "approved_for_execution" && !SIDE.includes(stage))]),
+      ...(stage === "cancelled" ? [[tr("إلغاء"), true]] : [])]),
+    B.kv([[tr("سبب القرار"), r.decision_reason], [tr("صاحب القرار"), r.decided_by_name], [tr("تاريخ القرار"), r.decided_at ? fmtDateTime(r.decided_at) : ""],
+      ...(r.self_approved ? [[tr("اعتماد ذاتي"), r.self_approval_reason]] : []), ...(stage === "deferred" ? [[tr("تاريخ المراجعة"), r.review_date ? fmtDate(r.review_date) : ""]] : [])]));
+  } else if (!dev) {
+    parts.push(B.note(tr("لا تملك صلاحية عرض بيانات التطوير لهذا السيناريو.")));
+  } else if (stage === "in_development") {
+    parts.push(B.sec(tr("خطة المشروع")), B.kv([[tr("المنهجية"), dev.plan.methodology], [tr("ملاحظات"), dev.plan.notes]]),
+      B.sec(tr("مراحل الخطة")), B.grid([tr("المرحلة"), tr("المسؤول"), tr("البداية المخططة"), tr("النهاية المخططة"), tr("النهاية الفعلية")],
+        dev.phases.map((p) => [p.name, p.responsible_name, p.planned_start && fmtDate(p.planned_start), p.planned_end && fmtDate(p.planned_end), p.actual_end && fmtDate(p.actual_end)]), tr("لا توجد مراحل مسجلة.")),
+      B.sec(tr("الاجتماعات")), B.grid([tr("التاريخ"), tr("النوع"), tr("الموضوع"), tr("النتيجة")],
+        dev.meetings.filter((m) => m.meeting_type !== "acceptance_test").map((m) => [fmtDate(m.meeting_date), (MEETING_TYPES[m.meeting_type] || [m.meeting_type])[0], m.subject, RESULTS[m.result] || m.result]), tr("لا توجد اجتماعات مسجلة.")));
+  } else if (stage === "acceptance") {
+    const acc = dev.meetings.filter((m) => m.meeting_type === "acceptance_test");
+    parts.push(B.sec(tr("نتائج اختبار المراحل")), B.grid([tr("المرحلة"), tr("تاريخ الاختبار"), tr("النتيجة"), tr("ملاحظات")],
+      dev.phases.map((p) => [p.name, p.test_date && fmtDate(p.test_date), TESTS[p.test_result] || p.test_result, p.test_notes]), tr("لا توجد مراحل مسجلة.")),
+    B.sec(tr("اجتماع اختبار القبول")), ...(acc.length ? acc.map((m) => B.kv([[tr("التاريخ"), fmtDate(m.meeting_date)], [tr("ممثل الجهة"), [m.entity_rep_name, m.entity_rep_role].filter(Boolean).join(" – ")],
+      [tr("الحضور"), m.attendees], [tr("القرارات"), m.decisions], [tr("النتيجة"), RESULTS[m.result] || m.result]])) : [B.note(tr("لم يسجل اجتماع قبول بعد."))]));
+  } else if (stage === "in_service") {
+    const h = dev.handover;
+    const items = h ? [["item_package", tr("حزمة التشغيل")], ["item_op_guide", tr("دليل التشغيل")], ["item_trainer_guide", tr("دليل المدرب")], ["item_source_files", tr("الملفات المصدرية")]]
+      .filter(([k]) => h[k]).map(([, l]) => l).concat(h.item_other ? [h.item_other] : []).join("، ") : "";
+    parts.push(B.sec(tr("بيانات التسليم")), h ? B.kv([[tr("تاريخ التسليم"), fmtDate(h.handover_date)], [tr("الجهة المستلمة"), h.receiving_dept], [tr("اسم المستلم"), h.receiver_name],
+      [tr("الإصدار"), h.version_label], [tr("ما سلم"), items], [tr("ملاحظات"), h.notes]]) : B.note(tr("لم يسجل التسليم بعد.")));
+  }
+  const hist = (lc.history || []).filter((x) => x.to_stage === stage);
+  if (hist.length) parts.push(B.sec(tr("سجل المرحلة")), B.grid([tr("التاريخ"), tr("الإجراء"), tr("بواسطة"), tr("السبب")], hist.map((x) => [fmtDateTime(x.occurred_at), STAGES[x.to_stage] ? STAGES[x.to_stage][0] : x.action, x.user_name, x.reason]), ""));
+  const sigs = SIGS[stage] || [tr("رئيس قسم التصميم"), tr("مدير مركز التدريب الافتراضي")];
+  return { title: TITLES[stage] || STAGES[stage][0], blocks: parts, sigs };
+}
+
 export async function render(el, { params }) {
   const id = params.get("id");
   if (!id) { location.replace("#/scenarios"); return; }
@@ -59,51 +101,8 @@ export async function render(el, { params }) {
   const reached = reachedStages(lc.stage);
   const stage = reached.includes(params.get("stage")) ? params.get("stage") : lc.stage;
   const dev = DEV.includes(stage) ? await api(`/scenarios/${encodeURIComponent(id)}/development`).catch(() => null) : null;
-  const b = card.basic;
-  const adm = (card.sections && card.sections.administrative) || {};
-  const ref = (rid) => (rid && card.refs[rid] ? tn(card.refs[rid]) : "");
-  const r = lc.request || {};
-  const name = tn(b);
-
-  // ---- body per stage
-  const requestRows = rows([[tr("الجهة الطالبة"), ref(adm.requesting_entity_id)], ...REQUEST[0].fields.filter((f) => f.type !== "textarea").map((f) => [f.label, fieldValue(f, r[f.name])])]);
-  const studyFields = REQUEST[1].fields;
-  const parts = [];
-  if (stage === "new_request") {
-    parts.push(sec(tr("بيانات الطلب")), requestRows, sec(tr("ملخص الفكرة أو المشكلة")), box(r.idea_summary || b.description));
-  } else if (stage === "under_study") {
-    parts.push(sec(tr("بيانات الطلب")), requestRows, sec(tr("الدراسة الأولية للاحتياج التدريبي")), box(r.initial_study),
-      sec(tr("نتيجة الدراسة")), rows([[tr("معد الدراسة"), r.study_by_name], ...studyFields.filter((f) => f.name !== "initial_study").map((f) => [f.label, fieldValue(f, r[f.name])])]));
-  } else if (stage === "approved_for_execution" || SIDE.includes(stage)) {
-    parts.push(sec(tr("ملخص الدراسة")), rows([[tr("الجهة الطالبة"), ref(adm.requesting_entity_id)], [tr("قرار الجدوى"), FEASIBILITY[r.feasibility] || r.feasibility],
-      [tr("المدة التقديرية (يوم)"), r.est_duration_days], [tr("الجهد التقديري (يوم عمل)"), r.est_effort_days]]));
-    parts.push(sec(tr("القرار")), `<div class="mh-doc-dec">${Object.entries(DECISIONS).map(([k, l]) => `<div class="${k === stage || (k === "approved_for_execution" && !SIDE.includes(stage)) ? "on" : ""}">${esc(l)}</div>`).join("")}${stage === "cancelled" ? `<div class="on">${tr("إلغاء")}</div>` : ""}</div>`,
-      rows([[tr("سبب القرار"), r.decision_reason], [tr("صاحب القرار"), r.decided_by_name], [tr("تاريخ القرار"), r.decided_at ? fmtDateTime(r.decided_at) : ""],
-        ...(r.self_approved ? [[tr("اعتماد ذاتي"), r.self_approval_reason]] : []), ...(stage === "deferred" ? [[tr("تاريخ المراجعة"), r.review_date ? fmtDate(r.review_date) : ""]] : [])]));
-  } else if (!dev) {
-    parts.push(`<p class="text-muted">${tr("لا تملك صلاحية عرض بيانات التطوير لهذا السيناريو.")}</p>`);
-  } else if (stage === "in_development") {
-    parts.push(sec(tr("خطة المشروع")), rows([[tr("المنهجية"), dev.plan.methodology], [tr("ملاحظات"), dev.plan.notes]]),
-      sec(tr("مراحل الخطة")), grid([tr("المرحلة"), tr("المسؤول"), tr("البداية المخططة"), tr("النهاية المخططة"), tr("النهاية الفعلية")],
-        dev.phases.map((p) => [p.name, p.responsible_name, p.planned_start && fmtDate(p.planned_start), p.planned_end && fmtDate(p.planned_end), p.actual_end && fmtDate(p.actual_end)]), tr("لا توجد مراحل مسجلة.")),
-      sec(tr("الاجتماعات")), grid([tr("التاريخ"), tr("النوع"), tr("الموضوع"), tr("النتيجة")],
-        dev.meetings.filter((m) => m.meeting_type !== "acceptance_test").map((m) => [fmtDate(m.meeting_date), (MEETING_TYPES[m.meeting_type] || [m.meeting_type])[0], m.subject, RESULTS[m.result] || m.result]), tr("لا توجد اجتماعات مسجلة.")));
-  } else if (stage === "acceptance") {
-    const acc = dev.meetings.filter((m) => m.meeting_type === "acceptance_test");
-    parts.push(sec(tr("نتائج اختبار المراحل")), grid([tr("المرحلة"), tr("تاريخ الاختبار"), tr("النتيجة"), tr("ملاحظات")],
-      dev.phases.map((p) => [p.name, p.test_date && fmtDate(p.test_date), TESTS[p.test_result] || p.test_result, p.test_notes]), tr("لا توجد مراحل مسجلة.")),
-    sec(tr("اجتماع اختبار القبول")), acc.length ? acc.map((m) => rows([[tr("التاريخ"), fmtDate(m.meeting_date)], [tr("ممثل الجهة"), [m.entity_rep_name, m.entity_rep_role].filter(Boolean).join(" – ")],
-      [tr("الحضور"), m.attendees], [tr("القرارات"), m.decisions], [tr("النتيجة"), RESULTS[m.result] || m.result]])).join("") : `<p class="text-muted small">${tr("لم يسجل اجتماع قبول بعد.")}</p>`);
-  } else if (stage === "in_service") {
-    const h = dev.handover;
-    const items = h ? [["item_package", tr("حزمة التشغيل")], ["item_op_guide", tr("دليل التشغيل")], ["item_trainer_guide", tr("دليل المدرب")], ["item_source_files", tr("الملفات المصدرية")]]
-      .filter(([k]) => h[k]).map(([, l]) => l).concat(h.item_other ? [h.item_other] : []).join("، ") : "";
-    parts.push(sec(tr("بيانات التسليم")), h ? rows([[tr("تاريخ التسليم"), fmtDate(h.handover_date)], [tr("الجهة المستلمة"), h.receiving_dept], [tr("اسم المستلم"), h.receiver_name],
-      [tr("الإصدار"), h.version_label], [tr("ما سلم"), items], [tr("ملاحظات"), h.notes]]) : `<p class="text-muted small">${tr("لم يسجل التسليم بعد.")}</p>`);
-  }
-  const hist = (lc.history || []).filter((x) => x.to_stage === stage);
-  if (hist.length) parts.push(sec(tr("سجل المرحلة")), grid([tr("التاريخ"), tr("الإجراء"), tr("بواسطة"), tr("السبب")], hist.map((x) => [fmtDateTime(x.occurred_at), STAGES[x.to_stage] ? STAGES[x.to_stage][0] : x.action, x.user_name, x.reason]), ""));
-  const sigs = SIGS[stage] || [tr("رئيس قسم التصميم"), tr("مدير مركز التدريب الافتراضي")];
+  const name = tn(card.basic);
+  const content = stageContent(card, dev, stage);
 
   // ---- header + stage bar
   const orgLine = pc.org_position !== "none" && (pc.org_name || pc.center_name)
@@ -123,16 +122,14 @@ export async function render(el, { params }) {
       <header class="mh-doc-head">
         ${pc.org_position === "above" ? orgLine : ""}
         <div class="mh-doc-kicker">${tr("محور · نموذج مرحلة طلب السيناريو")}</div>
-        <div class="mh-doc-title">${esc(TITLES[stage] || STAGES[stage][0])}</div>
+        <div class="mh-doc-title">${esc(content.title)}</div>
         ${pc.org_position === "below" ? orgLine : ""}
         <div class="mh-doc-meta">${tr("رقم الطلب")} <b dir="ltr">${esc(card.reference_no)}</b><br>${tr("تاريخ الطباعة")} <b>${esc(fmtDate(new Date().toISOString()))}</b></div>
       </header>
       <div class="mh-doc-body">
         <div class="mh-doc-steps">${steps}</div>
         <div class="mh-doc-titlebar"><strong class="mh-doc-h">${esc(name)}</strong><span class="mh-doc-badge ${status[1] === "ok" ? "ok" : ""}">${esc(status[0])}</span></div>
-        ${parts.join("")}
-        ${sec(tr("التوقيعات"))}
-        <div class="mh-doc-sigs">${sigs.map((n) => `<div><span></span>${esc(n)}<br><small>${tr("التاريخ:")} ___ / ___ / ______</small></div>`).join("")}</div>
+        ${renderBlocks([...content.blocks, B.sigs(content.sigs)], { sigTitle: tr("التوقيعات"), dateLabel: tr("التاريخ:") })}
       </div>
       <footer class="mh-doc-foot"><span>${esc(pc.footer_text || "")}</span><span dir="ltr">${esc(card.reference_no)}</span></footer>
     </article>`;

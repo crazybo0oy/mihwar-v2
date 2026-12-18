@@ -12,10 +12,10 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models.scenario import Scenario
-from app.schemas.srs import SrsApprove, SrsCreate, SrsDocSettingsIn, SrsUpdate, StoryboardIn
+from app.schemas.srs import DossierIn, SrsApprove, SrsCreate, SrsDocSettingsIn, SrsUpdate, StoryboardIn
 from app.security.deps import CurrentUser, require_permission
 from app.security.sessions import client_ip
-from app.services import access
+from app.services import access, audit, dossier_export
 from app.services import srs as svc
 from app.services import srs_template
 from app.services.srs_export import build_docx, file_name
@@ -78,6 +78,45 @@ def export(scenario_id: UUID, srs_id: UUID, request: Request, format: str = Quer
     return Response(content, media_type=DOCX, headers={
         "Content-Disposition": f"attachment; filename*=UTF-8''{quote(file_name(info))}",
         "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
+
+
+@router.post("/dossier/export", summary="تصدير ملف السيناريو الكامل إلى Word (2.1.0)")
+def export_dossier(scenario_id: UUID, data: DossierIn, request: Request,
+                   cu: CurrentUser = Depends(require_permission("documents.view")), db: Session = Depends(get_db)):
+    s = _get(db, cu, scenario_id)
+    srs_info = None
+    if data.srs_id is not None:
+        srs_info = svc.detail(db, s, svc.get_doc(db, s, data.srs_id))
+    tpl = svc._template_info(db, s)
+    card = svc._card_info(db, s)
+    from app.services.pipeline import STAGE_AR
+    from app.services.srs_export import _month
+    from datetime import date
+    sc = {"reference_no": s.reference_no, "name_ar": s.name_ar, "name_en": s.name_en}
+    rows = [("رقم السيناريو", s.reference_no),
+            ("نوع السجل", "طلب تصميم" if s.origin == "request" else "سيناريو قائم (حصر)"),
+            ("المرحلة الحالية", STAGE_AR.get(s.lifecycle_stage, s.lifecycle_stage or "—")),
+            ("الجهة الطالبة", card["requesting_entity"] or "—"),
+            ("التقنية والجهاز", " · ".join(x for x in (card["technology"], card["headset"]) if x) or "—")]
+    content = dossier_export.build(db, scenario=sc, tpl=tpl, cover_rows=rows,
+                                   parts=[p.model_dump() for p in data.parts], srs_info=srs_info,
+                                   month=_month(date.today().isoformat()))
+    audit.record(db, "export", user=cu.user, ip=client_ip(request), entity_type="scenario", entity_id=s.id,
+                 entity_label=f"{s.reference_no} – {s.name_ar}", note="تصدير ملف السيناريو الكامل (Word)")
+    db.commit()
+    return Response(content, media_type=DOCX, headers={
+        "Content-Disposition": f"attachment; filename*=UTF-8''{quote(dossier_export.file_name(sc))}",
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
+
+
+@router.post("/dossier/print-log", summary="تسجيل طباعة ملف السيناريو الكامل")
+def dossier_print_log(scenario_id: UUID, request: Request,
+                      cu: CurrentUser = Depends(require_permission("documents.view")), db: Session = Depends(get_db)):
+    s = _get(db, cu, scenario_id)
+    audit.record(db, "export", user=cu.user, ip=client_ip(request), entity_type="scenario", entity_id=s.id,
+                 entity_label=f"{s.reference_no} – {s.name_ar}", note="طباعة ملف السيناريو الكامل")
+    db.commit()
+    return {"ok": True}
 
 
 @router.post("/srs/{srs_id}/print-log", summary="تسجيل طباعة الإصدار أو حفظه PDF")

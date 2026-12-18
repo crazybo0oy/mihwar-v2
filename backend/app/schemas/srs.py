@@ -1,4 +1,5 @@
 """Input schemas for the requirements document (SRS) and storyboard (2.0.0-b3)."""
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import Field
@@ -39,3 +40,23 @@ class SrsDocSettingsIn(_In):
     srs_approval_text: str | None = _limit(2000)
     srs_signatories: str | None = _limit(600)
     srs_language: str | None = _limit(2)
+
+
+# ------------------------------------------------------------------ 2.1.0: complete scenario file (Word)
+class DossierBlock(_In):
+    t: Literal["sec", "kv", "box", "grid", "dec", "sigs", "note"]
+    text: str | None = Field(None, max_length=20000)
+    heads: list[Annotated[str, Field(max_length=300)]] = Field(default_factory=list, max_length=12)
+    rows: list[list[Annotated[str | None, Field(max_length=20000)]]] = Field(default_factory=list, max_length=500)
+    on: list[bool] = Field(default_factory=list, max_length=12)
+
+
+class DossierPart(_In):
+    title: str = Field(max_length=300)
+    kicker: str | None = Field(None, max_length=300)
+    blocks: list[DossierBlock] = Field(default_factory=list, max_length=400)
+
+
+class DossierIn(_In):
+    parts: list[DossierPart] = Field(default_factory=list, max_length=40)
+    srs_id: UUID | None = None
