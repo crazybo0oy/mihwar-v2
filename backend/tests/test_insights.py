@@ -265,7 +265,7 @@ def test_import_adds_new_entity_and_fills_empty_fields_of_existing(admin):
         full(name_ar="سيناريو جديد بجهة جديدة", requesting_entity_id="جهة جديدة من الاستيراد",
              operational_status_id=st["active"]),
         full(name_ar="سيناريو قائم للتحديث", description="صف ثان لنفس السيناريو"),
-        full(name_ar="سيناريو بتقنية خاطئة", technology_id="تقنية غير موجودة"),
+        full(name_ar="سيناريو بقيمة خاطئة", operational_status_id="حالة غير موجودة"),
     ])
     b = admin.post("/api/data/imports", files={"file": ("ent.xlsx", content, "application/octet-stream")}).json()
     by = {x["row_no"]: x for x in b["rows"]}
@@ -273,7 +273,7 @@ def test_import_adds_new_entity_and_fills_empty_fields_of_existing(admin):
     assert "الكلمات المفتاحية" not in by[2]["warnings"][0] and "الجهة الطالبة" in by[2]["warnings"][0]
     assert by[3]["status"] == "valid" and any("ستضاف" in w for w in by[3]["warnings"])
     assert by[4]["status"] == "duplicate"
-    assert by[5]["status"] == "error"  # only the entity list is extended automatically
+    assert by[5]["status"] == "error"  # system lists (e.g. operational status) are never extended
     assert b["valid_rows"] == 2 and b["update_rows"] == 1
     # nothing written during preview
     ents = admin.get("/api/reference/items", params={"category": "entity"}).json()
@@ -445,7 +445,9 @@ def test_import_training_data_and_new_classifications(admin):
         full(name_ar="سيناريو تدريبي قائم", main_category_id="تصنيف رئيسي جديد", sub_category_id="تصنيف فرعي جديد",
              training_type_id="توعية وتعليم", simulation_type_id="جولة استكشافية", target_group_id="فئة جديدة",
              training_need="الحاجة من الملف", trainees_per_session="2", delivery_method="فردي",
-             objectives="الهدف الأول\nالهدف الثاني", skills="- مهارة أ\n- مهارة ب"),
+             objectives="الهدف الأول\nالهدف الثاني", skills="- مهارة أ\n- مهارة ب",
+             engine_id="محرك جديد", engine_version="5.0", multi_user="نعم", supports_arabic="لا",
+             min_specs="RTX 3080", technical_notes="Blender", devices="Meta Quest 3\nPC"),
         full(name_ar="سيناريو بعدد خاطئ", trainees_per_session="صفر"),
     ])
     b = admin.post("/api/data/imports", files={"file": ("t.xlsx", content, "application/octet-stream")}).json()
@@ -460,6 +462,10 @@ def test_import_training_data_and_new_classifications(admin):
     assert tr["training_need"] == "الحاجة من الملف" and tr["trainees_per_session"] == 2 and tr["target_group_id"]
     assert [o["objective_text"] for o in tr["objectives"]] == ["الهدف الأول", "الهدف الثاني"]
     assert [x["skill_text"] for x in tr["skills"]] == ["مهارة أ", "مهارة ب"]
+    te = card["sections"]["technical"]
+    assert te["engine_id"] and te["engine_version"] == "5.0" and te["multi_user"] is True and te["supports_arabic"] is False
+    assert te["min_specs"] == "RTX 3080" and te["technical_notes"] == "Blender"
+    assert [x["device_text"] for x in te["devices"]] == ["Meta Quest 3", "PC"]
     mains = admin.get("/api/reference/items", params={"category": "scenario_category"}).json()
     subs = admin.get("/api/reference/items", params={"category": "scenario_subcategory"}).json()
     main = next(m for m in mains if m["name_ar"] == "تصنيف رئيسي جديد")

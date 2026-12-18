@@ -550,7 +550,7 @@ def payload(db: Session, s: Scenario, cu: CurrentUser, cr_id=None) -> dict:
     else:
         ok = available(s)
         live = ok and s.archived_at is None
-        docs = _docs(db, s) if s.origin == "request" else []
+        docs = _docs(db, s) if s.origin in ("request", "inventory") else []
     names = _names(db, {x for d in docs for x in (d.created_by, d.last_edit_by, d.approved_by)})
     has_draft = any(d.status == "draft" for d in docs)
     row = db.get(ScenarioDesign, s.id)

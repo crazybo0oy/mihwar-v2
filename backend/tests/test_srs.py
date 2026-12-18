@@ -162,6 +162,8 @@ def test_inventory_card_can_have_srs(admin):
     assert d["available"] and d["can"]["create"]
     v = version(admin, inv, new_version(admin, inv)["created_id"])
     save(admin, inv, v, {"scope": "نطاق السيناريو القائم"})
+    d = srs(admin, inv)
+    assert [x["status"] for x in d["versions"]] == ["draft"] and d["can"]["export"] and not d["can"]["create"]
     r = admin.get(f"/api/scenarios/{inv}/srs/{v["id"]}/export")
     assert r.status_code == 200
 

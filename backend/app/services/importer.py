@@ -26,7 +26,7 @@ from app.models.base import utcnow
 from app.models.identity import User
 from app.models.insights import ImportBatch
 from app.models.organization import ReferenceData
-from app.models.scenario import (Scenario, ScenarioAdministrative, ScenarioObjective, ScenarioSkill, ScenarioTechnical,
+from app.models.scenario import (Scenario, ScenarioAdministrative, ScenarioDevice, ScenarioObjective, ScenarioSkill, ScenarioTechnical,
                                  ScenarioTraining)
 from app.security.deps import CurrentUser
 from app.services import audit, lifecycle
@@ -67,6 +67,18 @@ COLUMNS = [
     ("has_technical_docs", "تتوفر وثائق فنية (نعم/لا)", "bool", None),
     ("has_operation_manual", "يتوفر دليل تشغيل (نعم/لا)", "bool", None),
     ("has_maintenance_manual", "يتوفر دليل صيانة (نعم/لا)", "bool", None),
+    # 2.1.0: technical data from the SRS documents
+    ("programming_language", "لغة البرمجة", "text", 100),
+    ("required_devices", "الأجهزة المطلوبة (وصف)", "text", 500),
+    ("min_specs", "الحد الأدنى للمواصفات", "text", 5000),
+    ("recommended_specs", "المواصفات الموصى بها", "text", 5000),
+    ("multi_user", "متعدد المستخدمين (نعم/لا)", "bool", None),
+    ("needs_network", "يحتاج إلى شبكة (نعم/لا)", "bool", None),
+    ("works_offline", "يعمل دون اتصال (نعم/لا)", "bool", None),
+    ("supports_arabic", "يدعم العربية (نعم/لا)", "bool", None),
+    ("supports_english", "يدعم الإنجليزية (نعم/لا)", "bool", None),
+    ("technical_notes", "ملاحظات فنية (البرامج والأدوات)", "text", 10000),
+    ("devices", "الأجهزة المستخدمة (جهاز في كل سطر)", "lines", 250),
     # 2.1.0: training data (tab "البيانات التدريبية"); lists take one item per line.
     ("training_need", "الحاجة التدريبية", "text", 10000),
     ("problem_addressed", "المشكلة التي يعالجها", "text", 10000),
@@ -86,10 +98,13 @@ BASIC = {"name_ar", "name_en", "description", "main_category_id", "sub_category_
 ADMIN = {"requesting_entity_id", "beneficiary_entity_id", "owner_name", "development_type", "developer_entity",
          "estimated_cost", "actual_cost"}
 TECH = {"technology_id", "engine_id", "engine_version", "supported_os", "headset_type", "has_source_files",
-        "source_location", "has_technical_docs", "has_operation_manual", "has_maintenance_manual"}
+        "source_location", "has_technical_docs", "has_operation_manual", "has_maintenance_manual",
+        "programming_language", "required_devices", "min_specs", "recommended_specs", "multi_user", "needs_network",
+        "works_offline", "supports_arabic", "supports_english", "technical_notes"}
 TRAIN = {"training_need", "problem_addressed", "required_performance", "target_group_id", "trainees_per_session",
          "delivery_method", "trainer_role", "trainee_role", "knowledge_targeted", "behaviors_targeted"}
-LISTS = {"objectives": (ScenarioObjective, "objective_text"), "skills": (ScenarioSkill, "skill_text")}
+LISTS = {"objectives": (ScenarioObjective, "objective_text"), "skills": (ScenarioSkill, "skill_text"),
+         "devices": (ScenarioDevice, "device_text")}
 HEADERS = {normalize(h.replace("*", "").split("(")[0]): k for k, h, *_ in COLUMNS}
 LABEL = {k: h.replace(" *", "") for k, h, *_ in COLUMNS}
 DEVTYPE = {"داخلي": "internal", "خارجي": "external", "مشترك": "joint", "internal": "internal",
@@ -100,7 +115,8 @@ REF_NO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{2,29}$")
 NEW_REF = "new:"          # clean value prefix for an entity that will be added on confirm
 # reference categories that may be extended from an import file (a new sub-category is placed under the row's
 # main category)
-AUTO_ADD = {"entity", "scenario_category", "scenario_subcategory", "training_type", "simulation_type", "target_group"}
+AUTO_ADD = {"entity", "scenario_category", "scenario_subcategory", "training_type", "simulation_type", "target_group",
+            "technology", "dev_engine"}
 
 
 # ------------------------------------------------------------------ template
