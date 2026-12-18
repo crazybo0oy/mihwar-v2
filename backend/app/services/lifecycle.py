@@ -41,7 +41,8 @@ from app.security.deps import CurrentUser
 from app.services import audit
 
 REQUEST_STAGES = ("new_request", "under_study", "rejected", "deferred", "cancelled")
-EDITABLE_REQUEST_STAGES = ("new_request", "under_study", "deferred")
+# 2.1.0 (personal use): the request & study tab stays editable in every stage (every change is audited)
+EDITABLE_REQUEST_STAGES = LIFECYCLE_STAGES
 STAGE_BY_STATUS = {"in_development": "in_development", "in_testing": "acceptance"}
 SOD_KEY = "sod_request_approval"
 SOD_MODES = ("off", "warn", "enforce")
@@ -49,13 +50,20 @@ SOD_MODES = ("off", "warn", "enforce")
 # action -> (allowed from-stages, to-stage, permission, reason required)
 TRANSITIONS: dict[str, tuple[tuple[str, ...], str, str, bool]] = {
     "start_study": (("new_request",), "under_study", "requests.study", False),
-    "approve": (("under_study",), "approved_for_execution", "requests.approve", False),
-    "reject": (("under_study",), "rejected", "requests.approve", True),
-    "defer": (("under_study",), "deferred", "requests.approve", True),
+    # 2.1.0: "quick request" = decide straight from new_request; reasons are optional
+    "approve": (("new_request", "under_study"), "approved_for_execution", "requests.approve", False),
+    "reject": (("new_request", "under_study"), "rejected", "requests.approve", False),
+    "defer": (("new_request", "under_study"), "deferred", "requests.approve", False),
     "resume": (("deferred",), "under_study", "requests.approve", False),
     "cancel": (("new_request", "under_study", "deferred", "approved_for_execution"), "cancelled",
-               "requests.approve", True),
+               "requests.approve", False),
 }
+# 2.1.0: one step back / one step forward (skip) on design-request cards; reason optional, always in the history
+BACK = {"under_study": "new_request", "approved_for_execution": "under_study", "rejected": "under_study",
+        "deferred": "under_study", "cancelled": "under_study", "in_development": "approved_for_execution",
+        "acceptance": "in_development", "in_service": "acceptance"}
+FORWARD = {"approved_for_execution": "in_development", "in_development": "acceptance", "acceptance": "in_service"}
+MOVE_PERM = "requests.approve"
 DECISION_OF = {"approve": "approved", "reject": "rejected", "defer": "deferred"}
 
 
@@ -73,7 +81,7 @@ def inventory_stage(db: Session, operational_status_id) -> str:
 
 def sod_mode(db: Session) -> str:
     v = db.scalar(select(SystemSetting.value).where(SystemSetting.key == SOD_KEY))
-    return v if v in SOD_MODES else "warn"
+    return v if v in SOD_MODES else "off"
 
 
 def set_sod_mode(db: Session, mode: str, cu: CurrentUser, ip: str | None) -> str:
@@ -130,7 +138,8 @@ def is_self(s: Scenario, req: ScenarioRequest | None, cu: CurrentUser) -> bool:
 # ------------------------------------------------------------------ request tab
 REQUEST_FIELDS = ("request_date", "request_ref_no", "requester_name", "requester_contact", "desired_date",
                   "idea_summary", "initial_study", "study_date", "feasibility", "est_duration_days",
-                  "est_effort_days", "resources", "risks")
+                  "est_effort_days", "resources", "risks", "tech_requirements", "tech_attendees", "tech_tools",
+                  "tech_approach")
 
 
 def save_request(db: Session, s: Scenario, data, cu: CurrentUser, ip: str | None) -> None:
@@ -171,6 +180,8 @@ def save_request(db: Session, s: Scenario, data, cu: CurrentUser, ip: str | None
 def transition(db: Session, s: Scenario, action: str, cu: CurrentUser, ip: str | None, *, version: int,
                reason: str | None = None, priority_id=None, self_approval_reason: str | None = None,
                review_date=None) -> None:
+    if action in ("back", "advance"):
+        return move(db, s, action, cu, ip, reason)
     if action not in TRANSITIONS:
         raise AppError("إجراء غير معروف.", code="invalid_action", status_code=422)
     sources, target, perm, need_reason = TRANSITIONS[action]
@@ -253,6 +264,30 @@ def transition(db: Session, s: Scenario, action: str, cu: CurrentUser, ip: str |
     db.commit()
 
 
+def move(db: Session, s: Scenario, action: str, cu: CurrentUser, ip: str | None, reason: str | None) -> None:
+    """2.1.0: one step back or forward on a design-request card (reason optional; recorded in the history)."""
+    if not cu.has(MOVE_PERM):
+        raise Forbidden("ليست لديك صلاحية لتنفيذ هذا الإجراء.")
+    if s.archived_at is not None:
+        raise Forbidden("لا يمكن تعديل سيناريو مؤرشف. استعده أولا.")
+    if s.origin != "request":
+        raise Conflict("الرجوع والتخطي متاحان لطلبات التصميم فقط.", code="invalid_transition")
+    stage = _lock(db, s)
+    target = (BACK if action == "back" else FORWARD).get(stage)
+    if target is None:
+        raise Conflict("لا يمكن تنفيذ هذا الإجراء في المرحلة الحالية للسيناريو.", code="invalid_transition")
+    reason = (reason or "").strip() or None
+    row = db.get(ScenarioRequest, s.id)
+    if row is not None and target in ("new_request", "under_study"):
+        row.decision, row.review_date, row.updated_by = None, None, cu.id  # the old decision stays in the history
+    _set_stage(db, s, target, cu)
+    record_history(db, s, stage, target, action, cu.id, reason)
+    audit.record(db, f"stage_{action}", user=cu.user, ip=ip, entity_type="scenario", entity_id=s.id,
+                 entity_label=_label(s), changes={"lifecycle_stage": {"from": stage, "to": target},
+                                                   **({"reason": reason} if reason else {})})
+    db.commit()
+
+
 def override(db: Session, s: Scenario, stage: str, reason: str | None, cu: CurrentUser, ip: str | None) -> None:
     """Administrator manual stage correction (always with a reason, always logged)."""
     if stage not in LIFECYCLE_STAGES:
@@ -307,6 +342,9 @@ def card_block(db: Session, s: Scenario, cu: CurrentUser) -> dict:
     stage = s.lifecycle_stage
     live = s.archived_at is None and can_view(cu, s)
     actions = {a: live and stage in src and cu.has(perm) for a, (src, _t, perm, _r) in TRANSITIONS.items()}
+    req_card = live and s.origin == "request" and cu.has(MOVE_PERM)
+    actions["back"] = req_card and stage in BACK
+    actions["advance"] = req_card and stage in FORWARD
     actions["edit_request"] = live and stage in EDITABLE_REQUEST_STAGES and cu.has("requests.study")
     actions["override"] = live and cu.has("settings.manage")
     mode = sod_mode(db)

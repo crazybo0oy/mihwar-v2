@@ -29,7 +29,7 @@ DEFAULT_SETTINGS: dict[str, tuple[str, str, str, str, bool]] = {
     "reference_prefix": ("MIH-SC", "string", "scenarios", "بادئة الرقم المرجعي للسيناريو", False),
     "display_timezone": ("Asia/Dubai", "string", "general", "المنطقة الزمنية للعرض", True),
     # 2.0.0: separation of duties for request approval: off | warn (default) | enforce
-    "sod_request_approval": ("warn", "string", "workflow", "فصل المهام في اعتماد طلبات التصميم", False),
+    "sod_request_approval": ("off", "string", "workflow", "فصل المهام في اعتماد طلبات التصميم", False),
 }
 
 

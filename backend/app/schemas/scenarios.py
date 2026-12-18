@@ -83,10 +83,14 @@ class RequestIn(Versioned):
     est_effort_days: Decimal | None = Field(default=None, ge=0, max_digits=7, decimal_places=1)
     resources: str | None = _limit(10000)
     risks: str | None = _limit(10000)
+    tech_requirements: str | None = _limit(10000)
+    tech_attendees: str | None = _limit(500)
+    tech_tools: str | None = _limit(10000)
+    tech_approach: str | None = _limit(10000)
 
 
 class StageActionIn(_In):
-    action: Literal["start_study", "approve", "reject", "defer", "resume", "cancel"]
+    action: Literal["start_study", "approve", "reject", "defer", "resume", "cancel", "back", "advance"]
     version: int = Field(ge=0, description="Version of the request tab (0 when never saved)")
     reason: str | None = _limit(5000)
     priority_id: UUID | None = None

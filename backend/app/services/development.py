@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError, Conflict, Forbidden, NotFound
 from app.models.base import utcnow
 from app.models.development import (
-    MINUTES_REQUIRED, ScenarioHandover, ScenarioMeeting, ScenarioPlan, ScenarioPlanPhase, ScenarioVersion,
+    ScenarioHandover, ScenarioMeeting, ScenarioPlan, ScenarioPlanPhase, ScenarioVersion,
 )
 from app.models.identity import User
 from app.models.organization import Department, ReferenceData
@@ -214,9 +214,7 @@ def close_meeting(db: Session, s: Scenario, mid, data, cu: CurrentUser, ip) -> N
     _check_version(m.version, data.version)
     att_id = data.minutes_att_id or m.minutes_att_id
     att = _attachment(db, s, att_id)
-    if m.meeting_type in MINUTES_REQUIRED and att is None:
-        raise _invalid("المحضر الموقع إلزامي لإغلاق اجتماع اعتماد المتطلبات واجتماع اختبار القبول. أرفقه أولا.",
-                       "minutes_required")
+    # 2.1.0 (personal use): signed minutes are recommended, no longer required to close a meeting
     if m.meeting_type == "acceptance_test":
         if not data.result:
             raise _invalid("حدد نتيجة اختبار القبول.", "result_required")
@@ -364,8 +362,6 @@ def update_phase(db: Session, s: Scenario, pid, data, cu: CurrentUser, ip) -> No
     ph = _phase_live(db, s, pid)
     _check_version(ph.version, data.version)
     vals = _phase_values(db, s, data)
-    if ph.tested_by and vals["responsible_id"] == ph.tested_by and ph.responsible_id != ph.tested_by:
-        raise _invalid("لا يجوز جعل من اختبر المرحلة مسؤولا عنها.", "own_phase")
     before = _snap(ph, PHASE_FIELDS + ("sort_order",))
     for k, v in vals.items():
         setattr(ph, k, v)
@@ -395,8 +391,6 @@ def archive_phase(db: Session, s: Scenario, pid, version: int, cu: CurrentUser, 
 def test_phase(db: Session, s: Scenario, pid, data, cu: CurrentUser, ip) -> None:
     _need(cu, "phases.test")
     ph = _phase_live(db, s, pid, ("in_development", "acceptance"), "test")
-    if ph.responsible_id and ph.responsible_id == cu.id:
-        raise Forbidden("لا يجوز للمسؤول عن تنفيذ المرحلة أن يسجل نتيجة اختبارها.", code="own_phase")
     _check_version(ph.version, data.version)
     att = _attachment(db, s, data.attachment_id)
     from app.services.workflow import today_local
@@ -438,14 +432,10 @@ def handover(db: Session, s: Scenario, data, cu: CurrentUser, ip) -> ScenarioHan
     acc = accepted_meeting(db, s)
     override = None
     if acc is None:
-        override = (data.override_reason or "").strip()
-        if not override:
-            raise Conflict("التسليم يتطلب اجتماع اختبار قبول مغلقا بنتيجة \"معتمد\" أو \"معتمد بملاحظات\".",
-                           code="acceptance_required")
+        # 2.1.0: acceptance test is optional; the skip is recorded (with the owner's note when given)
         if not cu.has("requests.approve"):
-            raise Forbidden("تجاوز شرط اختبار القبول يتطلب صلاحية اعتماد الطلبات.", code="override_forbidden")
-        if len(override) < 5:
-            raise _invalid("اكتب سببا واضحا لتجاوز شرط اختبار القبول.", "reason_required")
+            raise Forbidden("التسليم دون اختبار قبول يتطلب صلاحية اعتماد الطلبات.", code="override_forbidden")
+        override = (data.override_reason or "").strip() or "تسليم دون اختبار قبول"
     from app.services.srs import approved_doc
     srs_doc = approved_doc(db, s)  # 2.0.0-b3: warn (never block) when no approved SRS exists
     vals = data.model_dump(exclude={"override_reason", "version_label"})
@@ -601,7 +591,7 @@ def payload(db: Session, s: Scenario, cu: CurrentUser, cr_id=None) -> dict:
                 "entity_joined": p.entity_joined, "test_notes": p.test_notes,
                 "attachment_id": _plain(p.attachment_id), "attachment_name": attachments.get(p.attachment_id),
                 "late": late, "can_test": live and (f["test"] if cr else stage in ("in_development", "acceptance"))
-                and cu.has("phases.test") and p.responsible_id != cu.id}
+                and cu.has("phases.test")}
 
     from app.services.changes import flags
     f = flags(cr)

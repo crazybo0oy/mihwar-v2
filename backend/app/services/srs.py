@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError, Conflict, Forbidden, NotFound
 from app.models.base import utcnow
 from app.models.development import ScenarioMeeting
+from app.models.lifecycle import ScenarioRequest
 from app.models.identity import User
 from app.models.organization import ReferenceData
 from app.models.scenario import (
@@ -221,9 +222,14 @@ def prefill(db: Session, s: Scenario, code: str, lang: str = "ar") -> str | None
     if code in ("technical", "interfaces_performance"):
         t = db.get(ScenarioTechnical, s.id)
         devices = _devices(db, s)
-        if t is None and not devices:
+        req = db.get(ScenarioRequest, s.id) if code == "technical" else None  # 2.1.0: technical opinion
+        if t is None and not devices and not (req and (req.tech_requirements or req.tech_tools or req.tech_approach)):
             return None
-        return _lines([(L("Technology", "التقنية"), _ref_name(db, t.technology_id) if t else None),
+        opinion = ((L("Technical requirements", "المتطلبات الفنية"), req.tech_requirements),
+                   (L("Software & tools", "البرامج والأدوات"), req.tech_tools),
+                   (L("Build approach", "طريقة البناء"), req.tech_approach)) if req else ()
+        return _lines([*opinion,
+                       (L("Technology", "التقنية"), _ref_name(db, t.technology_id) if t else None),
                        (L("Development engine", "محرك التطوير"), _ref_name(db, t.engine_id) if t else None),
                        (L("User interface / headset", "نوع النظارة"), t.headset_type if t else None),
                        (L("Hardware interface", "الأجهزة المطلوبة"), t.required_devices if t else None),
@@ -341,10 +347,10 @@ def approve(db: Session, s: Scenario, sid, data, cu: CurrentUser, ip) -> None:
     _live(db, s, _cr(db, s, d.change_req_id))
     _ensure_draft(db, s, d)
     _check_version(d.version, data.version)
-    m = db.get(ScenarioMeeting, data.meeting_id)
-    if m is None or m.scenario_id != s.id or m.archived_at is not None:
+    m = db.get(ScenarioMeeting, data.meeting_id) if data.meeting_id else None
+    if data.meeting_id and (m is None or m.scenario_id != s.id or m.archived_at is not None):
         raise _invalid("الاجتماع المختار غير موجود في هذا السيناريو.", "invalid_meeting")
-    if m.id not in {x.id for x in eligible_meetings(db, s, d.change_req_id)}:
+    if m is not None and m.id not in {x.id for x in eligible_meetings(db, s, d.change_req_id)}:
         raise Conflict("اعتماد الوثيقة يتطلب اجتماع اعتماد متطلبات مغلقا بمحضر موقع، غير مصحح بسجل بديل، ولم يستخدم لاعتماد إصدار آخر.",  # noqa: E501
                        code="meeting_required")
     secs = sections_of(db, d)
@@ -371,9 +377,11 @@ def approve(db: Session, s: Scenario, sid, data, cu: CurrentUser, ip) -> None:
         scenes.append(snap)
     for prev in db.scalars(select(SrsDocument).where(SrsDocument.scenario_id == s.id, SrsDocument.status == "approved")):
         prev.status, prev.updated_by = "superseded", cu.id
-    rep = " – ".join(x for x in (m.entity_rep_name, m.entity_rep_role) if x) or None
+    rep = (" – ".join(x for x in (m.entity_rep_name, m.entity_rep_role) if x) if m else None) \
+        or (data.entity_approver or "").strip() or None
     d.status, d.approved_at, d.approved_by, d.updated_by = "approved", utcnow(), cu.id, cu.id
-    d.approval_mtg_id, d.minutes_att_id, d.minutes_sha256 = m.id, m.minutes_att_id, m.minutes_sha256
+    if m is not None:
+        d.approval_mtg_id, d.minutes_att_id, d.minutes_sha256 = m.id, m.minutes_att_id, m.minutes_sha256
     d.entity_approver = rep
     d.self_approved, d.self_appr_reason, d.sod_mode = self_, sar if self_ else None, mode
     d.content_sha256 = _content_hash(secs, scenes)
@@ -382,7 +390,7 @@ def approve(db: Session, s: Scenario, sid, data, cu: CurrentUser, ip) -> None:
         _set_has_storyboard(db, s, cu)
     audit.record(db, "srs_approve", user=cu.user, ip=ip, entity_type="srs_document", entity_id=d.id,
                  entity_label=_label(s), changes={
-                     "version_no": d.version_no, "meeting_id": str(m.id), "minutes_sha256": d.minutes_sha256,
+                     "version_no": d.version_no, "meeting_id": str(m.id) if m else None, "minutes_sha256": d.minutes_sha256,
                      "content_sha256": d.content_sha256, "scenes": len(scenes), "entity_approver": rep,
                      "self_approved": self_, "sod_mode": mode, **({"self_approval_reason": sar} if self_ and sar else {})})
     from app.services.reminders import on_srs_approved

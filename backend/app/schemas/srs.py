@@ -22,7 +22,8 @@ class SrsUpdate(Versioned):
 
 
 class SrsApprove(Versioned):
-    meeting_id: UUID
+    meeting_id: UUID | None = None  # 2.1.0: optional (personal use); when given it must be a closed approval meeting
+    entity_approver: str | None = _limit(300)
     self_approval_reason: str | None = _limit(2000)
 
 
@@ -60,6 +61,7 @@ class DossierPart(_In):
 class DossierIn(_In):
     parts: list[DossierPart] = Field(default_factory=list, max_length=40)
     srs_id: UUID | None = None
+    kind: Literal["complete", "study"] = "complete"  # 2.1.0: "study" = the request study document
 
 
 class TnaCreate(_In):
@@ -73,5 +75,5 @@ class TnaUpdate(Versioned):
 
 
 class TnaApprove(Versioned):
-    entity_approver: str = Field(min_length=3, max_length=300)
+    entity_approver: str | None = _limit(300)
     self_approval_reason: str | None = _limit(2000)

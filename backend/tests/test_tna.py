@@ -40,17 +40,13 @@ def test_tna_prefill_versions_approval_and_lock(admin, requesting_entity):  # no
     assert p["available"] and p["can"]["create"] and p["status"]["exists"] is False
     d = create(admin, sid)
     codes = [x["section_code"] for x in d["sections"]]
-    assert len(codes) == 10 and codes[0] == "background" and codes[-1] == "recommendation"
-    assert "الجهة الطالبة التجريبية" in d["sections"][2]["body"]  # target group prefilled from the card
+    assert len(codes) == 14 and codes[0] == "problem" and codes[11] == "vr_fit" and codes[-1] == "recommendation"
+    assert "الجهة الطالبة التجريبية" in d["sections"][6]["body"]  # target group prefilled from the card
     assert d["sections"][-1]["is_default"]  # guidance text, not counted as filled
     create(admin, sid, expect=409)  # one open draft only
 
-    # incomplete -> refused
-    r = admin.post(f"/api/scenarios/{sid}/tna/{d['id']}/approve", json={"version": d["version"], "entity_approver": "ممثل",
-                                                                     "self_approval_reason": "أنا المختص"})
-    assert r.status_code == 422 and "tna_incomplete" in r.text
     d = fill(admin, sid, d, objectives="1. يتقن المتدرب التدرج في استخدام القوة")
-    assert tna(admin, sid)["status"]["filled"] == 10
+    assert tna(admin, sid)["status"]["filled"] == 14
 
     set_sod(admin, "warn")
     r = admin.post(f"/api/scenarios/{sid}/tna/{d['id']}/approve", json={"version": d["version"], "entity_approver": "ممثل الجهة"})
@@ -68,7 +64,7 @@ def test_tna_prefill_versions_approval_and_lock(admin, requesting_entity):  # no
 
     # new version copies the approved text; approving it supersedes v1
     d2 = create(admin, sid, change_summary="تحديث العدد")
-    assert d2["version_no"] == 2 and d2["sections"][6]["body"].startswith("1. يتقن")
+    assert d2["version_no"] == 2 and d2["sections"][12]["body"].startswith("1. يتقن")
     d2 = fill(admin, sid, d2, objectives="1. هدف معدل")
     r = admin.post(f"/api/scenarios/{sid}/tna/{d2['id']}/approve",
                    json={"version": d2["version"], "entity_approver": "ممثل الجهة", "self_approval_reason": "المختص الوحيد"})

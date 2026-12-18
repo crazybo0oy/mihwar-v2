@@ -68,7 +68,7 @@ def test_new_request_needs_requesting_entity_and_starts_as_new_request(admin):
     assert c["basic"]["created_by_name"]  # registrar = created_by
     assert lc["request"]["request_date"] and lc["request"]["version"] == 1
     assert [h["action"] for h in lc["history"]] == ["create"]
-    assert lc["actions"]["start_study"] and not lc["actions"]["approve"]
+    assert lc["actions"]["start_study"] and lc["actions"]["approve"]  # 2.1.0: quick request (decide directly)
 
 
 def test_inventory_card_takes_stage_from_operational_status(admin):
@@ -93,8 +93,6 @@ def test_full_request_flow_with_study_tab_and_audit(admin):
     set_sod(admin, "off")
     sid = new_request(admin)
     pri = opts(admin, "priority")["high"]
-    # cannot decide before the study starts
-    act(admin, sid, "approve", expect=409)
     act(admin, sid, "start_study")
     v = card(admin, sid)["lifecycle"]["request"]["version"]
     r = admin.put(f"/api/scenarios/{sid}/request", json={
@@ -106,23 +104,28 @@ def test_full_request_flow_with_study_tab_and_audit(admin):
     assert req["feasibility"] == "feasible" and req["study_by_name"] and req["study_date"]
     # stale version is refused
     assert admin.put(f"/api/scenarios/{sid}/request", json={"version": v}).status_code == 409
-    # reject/defer need a reason
-    act(admin, sid, "reject", expect=422)
     c = act(admin, sid, "approve", priority_id=pri, reason="مناسب")
     assert c["lifecycle"]["stage"] == "approved_for_execution" and c["basic"]["priority_id"] == pri
     assert c["lifecycle"]["request"]["decision"] == "approved" and c["lifecycle"]["request"]["decided_by_name"]
     assert c["lifecycle"]["request"]["self_approved"] is True  # admin registered it; flagged even when SoD is off
-    # request tab is locked after the decision
+    # 2.1.0: the request tab stays editable after the decision (audited)
     v = c["lifecycle"]["request"]["version"]
-    assert admin.put(f"/api/scenarios/{sid}/request", json={"version": v}).status_code == 409
+    assert admin.put(f"/api/scenarios/{sid}/request", json={"version": v, "tech_tools": "Unity"}).status_code == 200
     hist = admin.get(f"/api/scenarios/{sid}/stage-history").json()
     assert [h["action"] for h in hist] == ["approve", "start_study", "create"]
+    # 2.1.0: one step back (reopens the decision) and forward again, reason optional
+    c = act(admin, sid, "back")
+    assert c["lifecycle"]["stage"] == "under_study" and c["lifecycle"]["request"]["decision"] is None
+    c = act(admin, sid, "approve")
+    assert c["lifecycle"]["actions"]["advance"] and act(admin, sid, "advance")["lifecycle"]["stage"] == "in_development"
+    assert act(admin, sid, "back", reason="رجوع")["lifecycle"]["stage"] == "approved_for_execution"
+    hist = admin.get(f"/api/scenarios/{sid}/stage-history").json()
+    assert [h["action"] for h in hist][:4] == ["back", "advance", "approve", "back"]
     logs = admin.get("/api/audit-logs", params={"entity_type": "scenario", "page_size": 100}).json()["items"]
     actions = {x["action"] for x in logs if x["entity_id"] == sid}
     assert {"create", "stage_start_study", "stage_approve", "update"} <= actions
-    # cancel after approval (before development) with a reason
-    act(admin, sid, "cancel", expect=422)
-    assert act(admin, sid, "cancel", reason="ألغت الجهة الطلب")["lifecycle"]["stage"] == "cancelled"
+    # cancel after approval (before development); reason optional
+    assert act(admin, sid, "cancel")["lifecycle"]["stage"] == "cancelled"
 
 
 def test_defer_resume_reject_and_list_filters(admin):
@@ -130,7 +133,7 @@ def test_defer_resume_reject_and_list_filters(admin):
     sid = new_request(admin, "طلب مؤجل")
     act(admin, sid, "start_study")
     assert act(admin, sid, "defer", reason="لا توجد ميزانية")["lifecycle"]["stage"] == "deferred"
-    act(admin, sid, "approve", expect=409)
+    act(admin, sid, "start_study", expect=409)
     assert act(admin, sid, "resume")["lifecycle"]["stage"] == "under_study"
     assert act(admin, sid, "reject", reason="غير مجد")["lifecycle"]["stage"] == "rejected"
     act(admin, sid, "resume", expect=409)
@@ -200,7 +203,8 @@ def test_permissions_employee_registers_and_studies_head_approves(admin, make_us
 
 # ------------------------------------------------------------------ separation of duties
 def test_separation_of_duties_warn_is_default_and_needs_written_reason(admin, make_user):
-    assert admin.get("/api/settings/workflow").json()["sod_request_approval"] == "warn"
+    assert admin.get("/api/settings/workflow").json()["sod_request_approval"] == "off"  # 2.1.0 default
+    set_sod(admin, "warn")
     head = make_user("head.sod", ["section_head"])
     sid = new_request(head, "طلب سجله رئيس القسم")
     act(head, sid, "start_study")

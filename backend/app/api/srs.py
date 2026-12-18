@@ -98,14 +98,19 @@ def export_dossier(scenario_id: UUID, data: DossierIn, request: Request,
             ("المرحلة الحالية", STAGE_AR.get(s.lifecycle_stage, s.lifecycle_stage or "—")),
             ("الجهة الطالبة", card["requesting_entity"] or "—"),
             ("التقنية والجهاز", " · ".join(x for x in (card["technology"], card["headset"]) if x) or "—")]
+    study = data.kind == "study"
     content = dossier_export.build(db, scenario=sc, tpl=tpl, cover_rows=rows,
-                                   parts=[p.model_dump() for p in data.parts], srs_info=srs_info,
-                                   month=_month(date.today().isoformat()))
+                                   parts=[p.model_dump() for p in data.parts], srs_info=None if study else srs_info,
+                                   month=_month(date.today().isoformat()),
+                                   **({"tag": "وثيقة دراسة طلب السيناريو", "subtitle": "SCENARIO REQUEST STUDY", "toc": False}
+                                      if study else {}))
     audit.record(db, "export", user=cu.user, ip=client_ip(request), entity_type="scenario", entity_id=s.id,
-                 entity_label=f"{s.reference_no} – {s.name_ar}", note="تصدير ملف السيناريو الكامل (Word)")
+                 entity_label=f"{s.reference_no} – {s.name_ar}",
+                 note="تصدير وثيقة الدراسة (Word)" if study else "تصدير ملف السيناريو الكامل (Word)")
     db.commit()
+    fname = dossier_export.file_name(sc, "Study") if study else dossier_export.file_name(sc)
     return Response(content, media_type=DOCX, headers={
-        "Content-Disposition": f"attachment; filename*=UTF-8''{quote(dossier_export.file_name(sc))}",
+        "Content-Disposition": f"attachment; filename*=UTF-8''{quote(fname)}",
         "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
 
 

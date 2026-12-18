@@ -27,18 +27,25 @@ from app.services.lifecycle import _lock, sod_mode
 EDIT_PERM, APPROVE_PERM = "requests.study", "requests.approve"
 CLOSED_STAGES = ("rejected", "cancelled")
 # code, Arabic title, default guidance text
+# 2.1.0 (owner's structure, 2026-12-18): his 12 elements + objectives (with success indicators) + recommendation
 SECTIONS = (
-    ("background", "خلفية الطلب والمشكلة", "ما الذي دفع الجهة لطلب التدريب؟ صف المشكلة أو الحادثة أو التغيير."),
-    ("performance_gap", "الفجوة في الأداء", "الأداء الحالي مقابل الأداء المطلوب، مع الدليل (تقارير، حوادث، نتائج تقييم)."),
-    ("target_group", "الفئة المستهدفة", "من يحتاج التدريب؟ الرتب أو الوظائف، والعدد التقريبي، والموقع."),
-    ("tasks_skills", "المهام والمهارات المطلوبة", "المهام التي يجب أن يؤديها المتدرب، والمعارف والمهارات والسلوكيات اللازمة."),
-    ("training_solution", "هل الحل تدريبي؟", "هل سبب الفجوة نقص في المعرفة أو المهارة؟ أم سبب غير تدريبي (إجراءات، معدات، حوافز)؟"),
-    ("why_vr", "لماذا الواقع الافتراضي؟", "خطورة التدريب الواقعي، أو تكلفته، أو صعوبة تكراره، أو الحاجة لبيئة محاكاة."),
-    ("objectives", "الأهداف التدريبية", "ما الذي يجب أن يتقنه المتدرب بعد التدريب؟ هدف قابل للقياس في كل سطر."),
-    ("success_indicators", "مؤشرات النجاح وطريقة القياس", "كيف نعرف أن التدريب نجح؟ المؤشر، وطريقة القياس، والقيمة المستهدفة."),
-    ("constraints", "القيود", "الوقت، والميزانية، والأجهزة، والمكان، وتوفر المتدربين."),
-    ("recommendation", "التوصية", "التوصية النهائية: تصميم سيناريو واقع افتراضي، أو حل آخر، مع المبررات."),
+    ("problem", "المشكلة", "ما المشكلة التي نريد معالجتها؟"),
+    ("current_performance", "الأداء الحالي", "كيف يؤدي الموظف المهمة حاليا؟"),
+    ("required_performance", "الأداء المطلوب", "كيف يفترض أن يؤدي الموظف المهمة؟"),
+    ("performance_gap", "فجوة الأداء", "ما الفرق بين الأداء الحالي والمطلوب؟"),
+    ("gap_causes", "أسباب الفجوة", "لماذا يوجد قصور في الأداء؟"),
+    ("evidence", "الأدلة", "ما البيانات التي تثبت وجود المشكلة؟"),
+    ("target_group", "الفئة المستهدفة", "من يحتاج إلى التدريب؟"),
+    ("knowledge", "المعارف", "ماذا يجب أن يعرف المتدرب؟"),
+    ("skills", "المهارات", "ماذا يجب أن يتقن المتدرب؟"),
+    ("behaviors", "السلوكيات", "ما السلوك المطلوب تطويره؟"),
+    ("current_training", "التدريب الحالي", "كيف يتم التدريب على المهمة حاليا؟"),
+    ("vr_fit", "ملاءمة الواقع الافتراضي", "لماذا نحتاج إلى التدريب الافتراضي تحديدا؟"),
+    ("objectives", "الأهداف التدريبية ومؤشرات النجاح", "ما الذي يجب أن يتقنه المتدرب بعد التدريب؟ هدف في كل سطر، وبجانبه مؤشر نجاحه."),
+    ("recommendation", "التوصية", "هل الحل تدريبي أم غير تدريبي؟ وما التوصية النهائية ومبررها؟"),
 )
+# codes of the first 2.1.0 structure whose text carries over into a new version
+OLD_CODES = {"problem": "background", "vr_fit": "why_vr", "skills": "tasks_skills"}
 TITLES = {c: t for c, t, _ in SECTIONS}
 
 
@@ -128,30 +135,33 @@ def prefill(db: Session, s: Scenario, code: str) -> str | None:
     req = db.get(ScenarioRequest, s.id)
     tr = db.get(ScenarioTraining, s.id)
     j = lambda *xs: "\n".join(x for x in xs if x) or None  # noqa: E731
-    if code == "background":
-        return j(req.idea_summary if req else None, tr.problem_addressed if tr else None, req.initial_study if req else None)
-    if code == "performance_gap":
-        if not tr or not (tr.current_performance or tr.required_performance):
-            return None
-        return j(f"الأداء الحالي: {tr.current_performance}" if tr.current_performance else None,
-                 f"الأداء المطلوب: {tr.required_performance}" if tr.required_performance else None)
+    if code == "problem":
+        return j(req.idea_summary if req else None, tr.problem_addressed if tr else None)
+    if code == "current_performance":
+        return tr.current_performance if tr else None
+    if code == "required_performance":
+        return tr.required_performance if tr else None
     if code == "target_group":
         adm = db.get(ScenarioAdministrative, s.id)
         return j(f"الفئة المستهدفة: {_ref_name(db, tr.target_group_id)}" if tr and tr.target_group_id else None,
                  f"المستوى الوظيفي: {tr.target_job_level}" if tr and tr.target_job_level else None,
+                 f"عدد المتدربين في الجلسة: {tr.trainees_per_session}" if tr and tr.trainees_per_session else None,
                  f"الجهة الطالبة: {_ref_name(db, adm.requesting_entity_id)}" if adm and adm.requesting_entity_id else None)
-    if code == "tasks_skills":
+    if code == "knowledge":
+        return tr.knowledge_targeted if tr else None
+    if code == "skills":
         skills = [k.skill_text or _ref_name(db, k.skill_id) for k in db.scalars(
             select(ScenarioSkill).where(ScenarioSkill.scenario_id == s.id))]
-        return j(*(f"- {k}" for k in skills if k), f"المعارف: {tr.knowledge_targeted}" if tr and tr.knowledge_targeted else None,
-                 f"السلوكيات: {tr.behaviors_targeted}" if tr and tr.behaviors_targeted else None)
+        return j(*(f"- {k}" for k in skills if k))
+    if code == "behaviors":
+        return tr.behaviors_targeted if tr else None
+    if code == "current_training":
+        return j(f"البرنامج: {tr.training_program}" if tr and tr.training_program else None,
+                 f"نوع الدورة: {tr.course_type}" if tr and tr.course_type else None,
+                 f"طريقة التنفيذ: {tr.delivery_method}" if tr and tr.delivery_method else None)
     if code == "objectives":
         from app.services.srs import _objectives
         return _objectives(db, s)
-    if code == "training_solution":
-        return tr.training_need if tr and tr.training_need else None
-    if code == "constraints":
-        return req.risks if req and req.risks else None
     return None
 
 
@@ -170,7 +180,8 @@ def create_version(db: Session, s: Scenario, data, cu: CurrentUser, ip) -> TnaDo
     db.flush()
     old = {x.section_code: x.body for x in sections_of(db, prev)} if prev else {}
     for i, (code, title, guide) in enumerate(SECTIONS, 1):
-        body = old.get(code) if prev else (prefill(db, s, code) or guide)
+        body = old.get(code) or old.get(OLD_CODES.get(code, "")) if prev else None
+        body = body or prefill(db, s, code) or guide
         db.add(TnaSection(tna_id=d.id, section_code=code, title=title, body=body, sort_order=i * 10,
                           created_by=cu.id, updated_by=cu.id))
     db.flush()
@@ -219,12 +230,8 @@ def approve(db: Session, s: Scenario, tid, data, cu: CurrentUser, ip) -> None:
         raise Conflict("هذا الإصدار معتمد ومقفل.", code="tna_locked")
     _check_version(d.version, data.version)
     secs = sections_of(db, d)
-    empty = [x.title for x in secs if not (x.body or "").strip() or x.body.strip() in DEFAULTS]
-    if empty:
-        raise _invalid("أكمل أقسام الوثيقة قبل الاعتماد: " + "، ".join(empty), "tna_incomplete")
-    rep = (data.entity_approver or "").strip()
-    if len(rep) < 3:
-        raise _invalid("اكتب اسم ممثل الجهة الطالبة الذي اعتمد الوثيقة.", "entity_approver_required")
+    # 2.1.0 (personal use): empty sections and the entity representative are warnings in the UI, never blockers
+    rep = (data.entity_approver or "").strip() or None
     mode = sod_mode(db)
     self_ = cu.id in {d.created_by, d.last_edit_by} - {None}
     sar = (data.self_approval_reason or "").strip() or None
