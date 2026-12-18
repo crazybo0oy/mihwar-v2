@@ -46,7 +46,7 @@ function renderUsersTab(body) {
           <input type="search" class="form-control" id="u-search" placeholder="${t("بحث بالاسم أو اسم المستخدم أو البريد")}" aria-label="${t("بحث")}" value="${esc(state.search)}">
           <select class="form-select" id="u-role" aria-label="${t("تصفية حسب الدور")}">
             <option value="">${t("جميع الأدوار")}</option>
-            ${roles.map((r) => `<option value="${esc(r.code)}" ${state.role === r.code ? "selected" : ""}>${esc(tn(r))}</option>`).join("")}
+            ${roles.filter((r) => !isPersonal(r)).map((r) => `<option value="${esc(r.code)}" ${state.role === r.code ? "selected" : ""}>${esc(tn(r))}</option>`).join("")}
           </select>
           <select class="form-select" id="u-status" aria-label="${t("تصفية حسب الحالة")}">
             ${[["current", t("الحسابات الحالية")], ["active", t("الفعالة")], ["inactive", t("المعطلة")], ["archived", t("المؤرشفة")], ["all", t("الكل")]]
@@ -84,7 +84,7 @@ async function loadUsers() {
       <td><div class="fw-semibold">${esc(u.full_name)} ${u.is_demo ? `<span class="mh-badge demo">${t("تجريبي")}</span>` : ""}</div>
         <div class="small text-muted">${esc(u.job_title || "")}</div></td>
       <td dir="ltr" class="text-end">${esc(u.username)}</td>
-      <td>${u.roles.map((r) => `<span class="mh-badge role">${esc(tn(r))}</span>`).join("") || `<span class="text-muted small">${t("بدون دور")}</span>`}</td>
+      <td>${u.roles.map((r) => `<span class="mh-badge role">${esc(isPersonal(r) ? t("صلاحيات خاصة") : tn(r))}</span>`).join("") || `<span class="text-muted small">${t("بدون دور")}</span>`}</td>
       <td>${esc(u.department_name || "—")}</td>
       <td>${statusBadge(u)} ${u.must_change_password ? `<span class="mh-badge warn" title="${t("يجب تغيير كلمة المرور")}">${t("كلمة مرور مؤقتة")}</span>` : ""}</td>
       <td class="small">${fmtDateTime(u.last_login_at)}</td>
@@ -103,7 +103,9 @@ function actionsMenu(u) {
   const locked = u.locked_until && new Date(u.locked_until) > new Date();
   const items = u.archived_at
     ? [["restore", "rotate-ccw", t("استعادة الحساب")]]
-    : [["edit", "pencil", t("تعديل")], ["reset", "key-round", t("تعيين كلمة مرور مؤقتة")],
+    : [["edit", "pencil", t("تعديل")],
+       ...(c.has("roles.manage") && !self && !u.roles.some((r) => r.code === "admin") ? [["perms", "shield-check", t("الشاشات والصلاحيات")]] : []),
+       ["reset", "key-round", t("تعيين كلمة مرور مؤقتة")],
        ...(locked ? [["unlock", "lock-open", t("إلغاء قفل الدخول")]] : []),
        ...(!self ? [["archive", "archive", t("أرشفة")]] : [])];
   return `<div class="dropdown"><button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="${t("إجراءات")} ${esc(u.full_name)}">
@@ -116,6 +118,7 @@ async function onAction(act, u) {
   try {
     if (act === "edit") return userForm(u);
     if (act === "reset") return resetForm(u);
+    if (act === "perms") return permsForm(u);
     if (act === "unlock") {
       await api(`/users/${u.id}/unlock`, { method: "POST" });
       toast(t("تم إلغاء قفل الحساب."));
@@ -172,7 +175,7 @@ function userForm(u) {
           <input class="form-check-input" type="checkbox" role="switch" id="uf-must" name="must_change_password" checked>
           <label class="form-check-label" for="uf-must">${t("إلزام المستخدم بتغيير كلمة المرور عند أول دخول")}</label></div></div>` : ""}
       <div class="col-12"><fieldset><legend class="form-label fs-6">${t("الأدوار")}</legend><div class="row g-2">
-        ${roles.map((r) => `<div class="col-md-4"><div class="form-check">
+        ${roles.filter((r) => !isPersonal(r) || userRoles.has(r.code)).map((r) => `<div class="col-md-4"><div class="form-check">
           <input class="form-check-input" type="checkbox" name="roles" value="${esc(r.code)}" id="uf-r-${esc(r.code)}" ${userRoles.has(r.code) ? "checked" : ""}
             ${r.code === "admin" && !canGrantAdmin ? "disabled" : ""}>
           <label class="form-check-label" for="uf-r-${esc(r.code)}">${esc(tn(r))}</label></div></div>`).join("")}
@@ -260,11 +263,83 @@ function resetForm(u) {
   });
 }
 
+// ---------------- 2.1.0: screens and actions of one user ----------------
+const isPersonal = (r) => r.code.startsWith("u-");
+const COLS = [["view", t("عرض")], ["edit", t("إدخال وتعديل")], ["approve", t("اعتماد")], ["delete", t("حذف وأرشفة")], ["export", t("تصدير")]];
+// screen -> column -> permission codes (a tick grants them all)
+const SCREENS = [
+  [t("لوحة المعلومات"), { view: ["dashboard.view"] }],
+  [t("سجل السيناريوهات"), { view: ["scenarios.view_all", "documents.view"],
+    edit: ["scenarios.create", "scenarios.edit", "scenarios.edit_technical", "scenarios.edit_admin_training", "documents.upload", "workflow.submit"],
+    approve: ["workflow.review", "workflow.return", "workflow.approve", "workflow.reopen"], delete: ["scenarios.archive"] }],
+  [t("السيناريوهات المكلف بها فقط"), { view: ["scenarios.view_assigned", "assignments.view_own"] }],
+  [t("الطلبات والدراسة"), { edit: ["requests.study"], approve: ["requests.approve"] }],
+  [t("التطوير ووثيقة SRS"), { edit: ["development.manage", "phases.test", "acceptance.record", "srs.edit"], approve: ["srs.approve"] }],
+  [t("التقييم"), { edit: ["evaluations.manage", "evaluations.criteria"] }],
+  [t("طلبات التعديل والتحسين"), { edit: ["changes.manage", "improvements.manage"], approve: ["changes.approve"] }],
+  [t("التكليفات"), { edit: ["assignments.manage"] }],
+  [t("مؤشرات الأداء"), { view: ["kpis.view"], edit: ["kpis.manage"] }],
+  [t("التقارير"), { view: ["reports.view"], export: ["reports.export"] }],
+  [t("المستخدمون والصلاحيات"), { view: ["users.view"], edit: ["users.manage", "roles.manage"] }],
+  [t("البيانات المرجعية"), { edit: ["reference.manage"] }],
+  [t("الإعدادات"), { edit: ["settings.manage", "demo.manage", "backups.manage"] }],
+  [t("الاستيراد والتصدير"), { edit: ["data.import"], export: ["data.export"] }],
+  [t("سجل التدقيق"), { view: ["audit.view"] }],
+];
+
+function permsForm(u) {
+  const current = new Set(u.roles.flatMap((r) => (roles.find((x) => x.code === r.code) || { permissions: [] }).permissions));
+  const ready = roles.filter((r) => !isPersonal(r) && r.code !== "admin");
+  const cell = (i, k, codes, have) => codes
+    ? `<td class="text-center"><input class="form-check-input" type="checkbox" data-cell="${i}:${k}" aria-label="${esc(SCREENS[i][0])} – ${esc(COLS.find((x) => x[0] === k)[1])}"
+        ${codes.every((x) => have.has(x)) ? "checked" : ""}></td>`
+    : `<td class="text-center text-muted">—</td>`;
+  const table = (have) => `<table class="table mh-table table-sm align-middle mb-0"><thead><tr><th>${t("الشاشة")}</th>
+      ${COLS.map(([, l]) => `<th class="text-center">${esc(l)}</th>`).join("")}</tr></thead>
+      <tbody>${SCREENS.map(([name, cols], i) => `<tr><td>${esc(name)}</td>${COLS.map(([k]) => cell(i, k, cols[k], have)).join("")}</tr>`).join("")}</tbody></table>`;
+  const content = openModal({
+    title: `${t("الشاشات والصلاحيات")}: ${u.full_name}`, size: "lg",
+    body: `<div class="row g-2 align-items-end mb-2"><div class="col-md-7"><label class="form-label" for="pf-base">${t("ابدأ من دور جاهز (اختياري)")}</label>
+        <select class="form-select" id="pf-base"><option value="">${t("— الصلاحيات الحالية —")}</option>
+        ${ready.map((r) => `<option value="${esc(r.code)}">${esc(tn(r))}</option>`).join("")}</select></div>
+        <div class="col-md-5 small text-muted">${t("اختر دورًا لتعبئة الجدول، ثم أضف أو احذف ما تريد بعلامة صح.")}</div></div>
+      <div class="table-responsive" id="pf-table">${table(current)}</div>
+      <div class="small text-muted mt-2">${t("الشاشة التي لا تعليم عليها لا تظهر للمستخدم. الحفظ يجعل هذه صلاحياته وحده، ولا يغير صلاحيات الأدوار الجاهزة.")}</div>
+      <div id="pf-error" class="alert alert-danger d-none mt-2 mb-0" role="alert"></div>`,
+    footer: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${t("إلغاء")}</button>
+      <button type="button" class="btn btn-primary" id="pf-save"><i data-lucide="save"></i> ${t("حفظ")}</button>`,
+  });
+  content.querySelector("#pf-base").addEventListener("change", (e) => {
+    const r = roles.find((x) => x.code === e.target.value);
+    content.querySelector("#pf-table").innerHTML = table(new Set(r ? r.permissions : current));
+  });
+  content.querySelector("#pf-save").addEventListener("click", async (ev) => {
+    const codes = new Set();
+    content.querySelectorAll("[data-cell]:checked").forEach((x) => {
+      const [i, k] = x.dataset.cell.split(":");
+      SCREENS[Number(i)][1][k].forEach((p) => codes.add(p));
+    });
+    const btn = ev.currentTarget;
+    setBusy(btn, true);
+    try {
+      await api(`/users/${u.id}/permissions`, { method: "PUT", body: { permissions: [...codes], version: u.version } });
+      roles = await api("/roles");
+      toast(t("تم حفظ صلاحيات المستخدم."));
+      closeModal();
+      loadUsers();
+    } catch (e) {
+      const err = content.querySelector("#pf-error");
+      err.textContent = validationMessage(e);
+      err.classList.remove("d-none");
+    } finally { setBusy(btn, false); }
+  });
+}
+
 // ---------------- Roles tab ----------------
 function renderRoles(body) {
   const canEdit = c.has("roles.manage");
   const modules = [...new Set(permissions.map((p) => p.module))];
-  body.innerHTML = `<div class="row g-3">${roles.map((r) => `
+  body.innerHTML = `<div class="row g-3">${roles.filter((r) => !isPersonal(r)).map((r) => `
     <div class="col-xl-6"><div class="mh-card h-100" data-role="${esc(r.code)}">
       <div class="mh-card-head"><div><h2>${esc(tn(r))}</h2><div class="small text-muted">${esc(r.description || "")}</div></div>
         <span class="mh-badge role">${r.user_count} ${t("مستخدم")}</span></div>

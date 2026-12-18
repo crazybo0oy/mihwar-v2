@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError, Conflict, NotFound
 from app.models.base import utcnow
-from app.models.identity import Role, User, UserRole
+from app.models.identity import Permission, Role, RolePermission, User, UserRole
 from app.models.organization import Department
 from app.repositories.users import active_admin_count
 from app.security.deps import CurrentUser
@@ -176,3 +176,51 @@ def unlock_user(db: Session, user: User, actor: CurrentUser, ip: str | None) -> 
     user.updated_by = actor.id
     audit.record(db, "unlock", user=actor.user, ip=ip, entity_type="user", entity_id=user.id, entity_label=user.full_name)
     db.commit()
+
+
+# ------------------------------------------------------------------ 2.1.0: per-user screens and actions
+PERSONAL_PREFIX = "u-"
+
+
+def personal_code(user: User) -> str:
+    return PERSONAL_PREFIX + user.id.hex[:12]
+
+
+def set_permissions(db: Session, user: User, codes: list[str], version: int, actor: CurrentUser,
+                    ip: str | None) -> User:
+    """The user's own permission set: kept in a personal role (code u-xxxx) that replaces the user's roles."""
+    _check_version(user, version)
+    if any(r.code == "admin" for r in user.roles):
+        raise AppError("مدير النظام يملك جميع الصلاحيات ولا تحدد له صلاحيات خاصة.", code="admin_all", status_code=422)
+    if user.id == actor.id:
+        raise AppError("لا يمكنك تعديل صلاحياتك بنفسك.", code="self_permissions", status_code=422)
+    wanted = sorted(set(codes))
+    perms = list(db.scalars(select(Permission).where(Permission.code.in_(wanted))))
+    if len(perms) != len(wanted):
+        raise AppError("صلاحية غير معروفة.", code="unknown_permission", status_code=422)
+    before = sorted({p.code for r in user.roles for p in r.permissions})
+    code = personal_code(user)
+    role = db.scalar(select(Role).where(Role.code == code))
+    name = f"صلاحيات خاصة – {user.full_name}"[:100]
+    if role is None:
+        role = Role(code=code, name_ar=name, name_en=f"Custom – {user.username}"[:100], is_system=False,
+                    sort_order=900, description="صلاحيات هذا المستخدم وحده (تعدل من شاشة المستخدمين).",
+                    created_by=actor.id, updated_by=actor.id)
+        db.add(role)
+        db.flush()
+    else:
+        role.name_ar, role.archived_at, role.updated_by = name, None, actor.id
+    db.execute(delete(RolePermission).where(RolePermission.role_id == role.id))
+    for p in perms:
+        db.add(RolePermission(role_id=role.id, permission_id=p.id, granted_by=actor.id))
+    db.flush()
+    db.expire(role, ["permissions"])
+    _set_roles(db, user, [role], actor)
+    user.updated_at = utcnow()
+    user.updated_by = actor.id
+    db.flush()
+    added, removed = sorted(set(wanted) - set(before)), sorted(set(before) - set(wanted))
+    audit.record(db, "permission_change", user=actor.user, ip=ip, entity_type="user", entity_id=user.id,
+                 entity_label=user.full_name, changes={"added": added, "removed": removed})
+    db.commit()
+    return user

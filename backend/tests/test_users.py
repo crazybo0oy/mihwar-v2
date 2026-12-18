@@ -107,3 +107,27 @@ def test_data_persists_across_engine_restart(admin):
         assert db.scalar(select(User).where(User.username == "persist.me")) is not None
     finally:
         db.close()
+
+
+def test_user_specific_permissions(admin, make_user):
+    """2.1.0: the administrator picks the screens and actions of one user (a personal role)."""
+    emp = make_user("custom.perm", ["employee"])
+    u = admin.get(f"/api/users/{emp.user['id']}").json()
+    r = admin.put(f"/api/users/{u['id']}/permissions",
+                  json={"permissions": ["dashboard.view", "reports.view"], "version": u["version"]})
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert [x["code"] for x in out["roles"]] == ["u-" + u["id"].replace("-", "")[:12]]
+    me = emp.get("/api/auth/me").json()
+    assert sorted(me["permissions"]) == ["dashboard.view", "reports.view"]
+    assert emp.get("/api/users").status_code == 403
+    # stale version, unknown code, administrator, non-admin caller
+    assert admin.put(f"/api/users/{u['id']}/permissions", json={"permissions": [], "version": u["version"]}).status_code == 409
+    assert admin.put(f"/api/users/{u['id']}/permissions",
+                     json={"permissions": ["nope"], "version": out["version"]}).status_code == 422
+    me_admin = admin.get("/api/auth/me").json()
+    a = admin.get(f"/api/users/{me_admin['id']}").json()
+    assert admin.put(f"/api/users/{a['id']}/permissions", json={"permissions": [], "version": a["version"]}).status_code == 422
+    assert emp.put(f"/api/users/{u['id']}/permissions", json={"permissions": [], "version": out["version"]}).status_code == 403
+    acts = [x["action"] for x in admin.get("/api/audit-logs", params={"entity_type": "user"}).json()["items"]]
+    assert "permission_change" in acts
