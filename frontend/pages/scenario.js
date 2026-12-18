@@ -9,7 +9,7 @@ import {
   setBusy, toast,
 } from "../assets/js/ui.js";
 import {
-  FEASIBILITY, IMPACT, IMPACT_AREA, IMPACT_KIND, ORIGINS, REF_CATEGORIES, REQUEST, STAGE_ACTIONS, STAGE_PATH, STAGES, TABS,
+  FEASIBILITY, IMPACT, IMPACT_AREA, IMPACT_KIND, ORIGINS, REF_CATEGORIES, REQUEST, STAGE_ACTIONS, STAGES, TABS,
   USAGE_RECORD,
 } from "./scenario-fields.js";
 import { fetchOptions, statusBadge } from "./scenarios.js";
@@ -17,6 +17,7 @@ import { renderEvaluation } from "./scenario-evaluation.js";
 import { renderImprovements } from "./scenario-improvements.js";
 import { renderDevelopment } from "./scenario-development.js";
 import { renderTna } from "./scenario-tna.js";
+import { GROUPS, groupOf, journeyHtml, nextHtml, nextStep, nowTabs, reviewerFirst } from "./card-guide.js";
 import { ASSIGN_STATUS, PRIORITY, SECTION_LABELS, WF_ACTIONS, assignmentModal, badge, dueText, progressBar } from "./workflow-common.js";
 
 let S = null; // page state
@@ -34,23 +35,59 @@ export async function render(el, { ctx, params }) {
     fetchOptions(REF_CATEGORIES),
     api("/departments"),
   ]);
-  S = { el, ctx, id, card, dirty: new Set(), tab: params.get("tab") || (card.lifecycle.is_request ? "request" : "basic"), attachmentsLoaded: false, lazyLoaded: new Set() };
+  S = { el, ctx, id, card, dirty: new Set(), tab: params.get("tab") || nowTabs(card)[0], attachmentsLoaded: false, lazyLoaded: new Set() };
   S.lookups = () => ({ options, departments, refs: S.card.refs, deptLabels: S.card.departments });
 
   el.innerHTML = `
     <div id="c-head"></div>
     <div class="mh-card mh-tabs-card">
-      <div class="mh-tabs-scroll"><ul class="nav nav-tabs mh-tabs" role="tablist">
-        ${TABS.map((t, i) => `<li class="nav-item" role="presentation">
-          <button class="nav-link" type="button" role="tab" id="tab-${t.id}" data-tab="${t.id}" aria-controls="pane-${t.id}">
-            ${t.special || t.process ? `<i data-lucide="${t.icon}"></i>` : `<span class="mh-tab-no">${TABS.slice(0, i).filter((x) => !x.process).length + 1}</span>`} ${esc(tr(t.label))}<span class="mh-mine-dot mh-hidden" title="${tr("مكلف به")}">●</span><span class="mh-dirty-dot mh-hidden" title="${tr("تعديلات غير محفوظة")}" aria-label="${tr("تعديلات غير محفوظة")}"></span></button></li>`).join("")}
-      </ul></div>
+      <div class="mh-tabs-scroll"><ul class="nav nav-tabs mh-tabs" role="tablist" id="c-tabs"></ul></div>
       <div class="p-3">${TABS.map((t) => `<div class="mh-pane mh-hidden" role="tabpanel" id="pane-${t.id}" aria-labelledby="tab-${t.id}"></div>`).join("")}</div>
     </div>`;
+  await loadExtra();
   renderHead();
   TABS.forEach((t) => renderPane(t.id));
-  el.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
   showTab(TABS.some((t) => t.id === S.tab) && (S.tab !== "development" || card.lifecycle.dev_tab) ? S.tab : "basic");
+}
+
+// 2.1.0 guided card: TNA / SRS status for the next-step checklist (best effort: the card works without them).
+async function loadExtra() {
+  const lc = S.card.lifecycle;
+  const sid = encodeURIComponent(S.id);
+  const dev = ["approved_for_execution", "in_development", "acceptance"].includes(lc.stage);
+  const [tna, srs] = await Promise.all([
+    lc.origin === "request" ? api(`/scenarios/${sid}/tna`).then((x) => x.status).catch(() => null) : null,
+    lc.origin === "request" && dev ? api(`/scenarios/${sid}/srs`).then((x) => ({ exists: x.versions.length > 0, approved: x.versions.some((v) => v.status === "approved") })).catch(() => null) : null,
+  ]);
+  S.extra = { tna, srs };
+}
+
+// Tabs in three groups (current step first); a tab not needed now carries a small "later" mark, never dimmed.
+function renderTabs() {
+  const ul = S.el.querySelector("#c-tabs");
+  const now = nowTabs(S.card);
+  const shown = TABS.filter((t) => t.id !== "development" || S.card.lifecycle.dev_tab);
+  const ordered = GROUPS.map(([g, label]) => {
+    const items = shown.filter((t) => groupOf(S.card, t.id) === g);
+    if (g === "now") items.sort((a, b) => now.indexOf(a.id) - now.indexOf(b.id));
+    return items.length ? { g, label, items } : null;
+  }).filter(Boolean);
+  const mine = new Set(S.card.workflow.my_sections);
+  ul.innerHTML = ordered.map(({ g, label, items }) => `<li class="mh-tab-group" role="presentation"><span>${esc(label)}</span></li>${items.map((t) => `<li class="nav-item" role="presentation">
+    <button class="nav-link ${g === "now" ? "mh-tab-now" : ""}" type="button" role="tab" id="tab-${t.id}" data-tab="${t.id}" aria-controls="pane-${t.id}">
+      <i data-lucide="${t.icon}"></i> ${esc(tr(t.label))}${g !== "now" && t.id !== "review" && t.id !== "attachments" ? `<span class="mh-later" title="${tr("ليست مطلوبة في الخطوة الحالية، ويمكنك فتحها وتعديلها")}">${tr("لاحقا")}</span>` : ""}<span class="mh-mine-dot ${mine.has(t.id) ? "" : "mh-hidden"}" title="${tr("مكلف به")}">●</span><span class="mh-dirty-dot ${S.dirty.has(t.id) ? "" : "mh-hidden"}" title="${tr("تعديلات غير محفوظة")}" aria-label="${tr("تعديلات غير محفوظة")}"></span></button></li>`).join("")}`).join("");
+  ul.querySelectorAll("[data-tab]").forEach((b) => {
+    b.addEventListener("click", () => showTab(b.dataset.tab));
+    const on = b.dataset.tab === S.tab;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  icons(ul);
+}
+
+function goAction(code) {
+  const [kind, action] = code.split(":");
+  if (kind === "stage") stageAction(action); else wfAction(action);
 }
 
 function canEdit(section) {
@@ -63,85 +100,76 @@ export function stageBadge(code) {
   return `<span class="mh-badge ${kind}">${esc(label)}</span>`;
 }
 
-// Lifecycle stepper: main path; rejected / deferred / cancelled shown as the current (side) state.
-function stepperHtml(stage) {
-  const idx = STAGE_PATH.indexOf(stage);
-  const side = idx < 0;
-  return `<ol class="mh-stepper" aria-label="${tr("مرحلة السيناريو")}">${STAGE_PATH.map((st, i) => {
-    const cls = !side && i < idx ? "done" : !side && i === idx ? "current" : "";
-    return `<li class="${cls}" ${cls === "current" ? 'aria-current="step"' : ""}>${esc(STAGES[st][0])}</li>`;
-  }).join("")}${side ? `<li class="current side" aria-current="step">${esc(STAGES[stage][0])}</li>` : ""}</ol>`;
-}
-
 function renderHead() {
   const b = S.card.basic;
   const p = S.card.permissions;
+  const lc = S.card.lifecycle;
   const head = S.el.querySelector("#c-head");
   const archived = !!b.archived_at;
+  const sid = encodeURIComponent(S.id);
+  // 2.1.0: one "print & export" menu instead of four buttons
+  const printItems = [
+    p.view_documents && [`#/dossier?id=${sid}&mode=review`, "eye", tr("مراجعة كاملة (قراءة فقط)")],
+    p.view_documents && [`#/dossier?id=${sid}`, "book-open", tr("ملف السيناريو الكامل (طباعة وWord)")],
+    lc.origin === "request" && [`#/stage-print?id=${sid}`, "file-text", tr("طباعة المرحلة الحالية")],
+  ].filter(Boolean);
   head.innerHTML = `
     ${archived ? `<div class="alert alert-warning d-flex align-items-center gap-2"><i data-lucide="archive"></i>
       ${tr("هذا السيناريو مؤرشف منذ")} ${fmtDateTime(b.archived_at)}${tr("، ولا يمكن تعديله إلا بعد استعادته.")}</div>` : ""}
+    <nav class="small text-muted mb-1" aria-label="${tr("موقعك")}"><a href="#/scenarios">${tr("السجل")}</a> › <strong class="text-body">${esc(tn(b))}</strong></nav>
     <div class="mh-page-head mh-card-hero">
       <div class="d-flex gap-3 align-items-center">
         ${S.card.cover_attachment_id ? `<img class="mh-cover" alt="${tr("الصورة التعريفية")}" src="/api/attachments/${esc(S.card.cover_attachment_id)}/download?inline=1">`
           : '<div class="mh-cover mh-cover-empty"><i data-lucide="box"></i></div>'}
         <div>
-          <div class="small text-muted" dir="ltr">${esc(S.card.reference_no)}</div>
+          <div class="small text-muted"><span dir="ltr">${esc(S.card.reference_no)}</span> · ${esc(ORIGINS[lc.origin] || "")}</div>
           <h1>${esc(tn(b))}</h1>
           <div class="d-flex flex-wrap gap-2 align-items-center mt-1 small">
-            ${stageBadge(S.card.lifecycle.stage)}
-            <span class="mh-badge off">${esc(ORIGINS[S.card.lifecycle.origin] || "")}</span>
             ${b.priority_id && S.card.refs[b.priority_id] ? `<span class="mh-badge demo">${tr("الأولوية:")} ${esc(tn(S.card.refs[b.priority_id]))}</span>` : ""}
-            ${S.card.lifecycle.request.self_approved ? `<span class="mh-badge warn" title="${esc(S.card.lifecycle.request.self_approval_reason || "")}">${tr("اعتماد ذاتي")}</span>` : ""}
-            ${statusBadge(b.data_status)}
+            ${lc.request.self_approved ? `<span class="mh-badge warn" title="${esc(lc.request.self_approval_reason || "")}">${tr("اعتماد ذاتي")}</span>` : ""}
             ${b.is_demo ? `<span class="mh-badge demo">${tr("بيانات تجريبية")}</span>` : ""}
-            <span class="text-muted">${S.card.lifecycle.origin === "request" ? tr("سُجل الطلب") : tr("أنشئ")} ${fmtDateTime(b.created_at)}${b.created_by_name ? ` ${tr("بواسطة")} ${esc(b.created_by_name)}` : ""}</span>
-            <span class="text-muted">${tr("· آخر تحديث")} ${fmtDateTime(b.updated_at)}${b.updated_by_name ? ` ${tr("بواسطة")} ${esc(b.updated_by_name)}` : ""}</span>
+            <span class="text-muted">${tr("آخر تحديث")} ${fmtDateTime(b.updated_at)}${b.updated_by_name ? ` ${tr("بواسطة")} ${esc(b.updated_by_name)}` : ""}</span>
           </div>
         </div>
       </div>
       <div class="d-flex gap-2 flex-wrap">
-        <a class="btn btn-outline-secondary" href="#/scenarios"><i data-lucide="arrow-right"></i> ${tr("السجل")}</a>
-        ${S.card.permissions.view_documents ? `<a class="btn btn-primary" href="#/dossier?id=${encodeURIComponent(S.id)}" title="${tr("كل وثائق السيناريو في ملف واحد: طباعة وWord")}"><i data-lucide="book-open"></i> ${tr("ملف السيناريو الكامل")}</a>` : ""}
-        <a class="btn btn-outline-primary" href="#/stage-print?id=${encodeURIComponent(S.id)}" title="${tr("نموذج المرحلة بالشكل الموحد")}"><i data-lucide="file-text"></i> ${tr("طباعة المرحلة")}</a>
-        <button type="button" class="btn btn-outline-primary" id="c-print"><i data-lucide="printer"></i> ${tr("طباعة البطاقة")}</button>
+        <div class="dropdown"><button class="btn btn-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i data-lucide="printer"></i> ${tr("طباعة وتصدير")}</button>
+          <ul class="dropdown-menu dropdown-menu-start">${printItems.map(([href, icon, label]) => `<li><a class="dropdown-item" href="${href}"><i data-lucide="${icon}"></i> ${esc(label)}</a></li>`).join("")}
+            <li><button class="dropdown-item" type="button" id="c-print"><i data-lucide="printer"></i> ${tr("طباعة البطاقة كما تظهر")}</button></li></ul></div>
         ${p.archive ? (archived
           ? `<button type="button" class="btn btn-outline-primary" id="c-restore"><i data-lucide="archive-restore"></i> ${tr("استعادة")}</button>`
-          : `<button type="button" class="btn btn-danger-mh" id="c-archive"><i data-lucide="archive"></i> ${tr("أرشفة")}</button>`) : ""}
+          : `<button type="button" class="btn btn-outline-danger" id="c-archive"><i data-lucide="archive"></i> ${tr("أرشفة")}</button>`) : ""}
       </div>
     </div>`;
-  const lc = S.card.lifecycle;
-  const stageActs = ["start_study", "approve", "reject", "defer", "resume", "cancel"].filter((k) => lc.actions[k]);
-  head.insertAdjacentHTML("beforeend", `<div class="mh-card mh-wf-bar mh-stage-bar">
-    <div class="flex-grow-1"><div class="small text-muted mb-1">${tr("مرحلة السيناريو")}</div>${stepperHtml(lc.stage)}</div>
-    <div class="d-flex gap-2 flex-wrap">${stageActs.map((k) => `<button type="button" class="btn btn-sm ${k === "approve" ? "btn-gold" : k === "reject" || k === "cancel" ? "btn-danger-mh" : "btn-primary"}" data-stage="${k}">${esc(STAGE_ACTIONS[k])}</button>`).join("")}
-      ${lc.actions.override ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-stage-override>${tr("تعديل المرحلة")}</button>` : ""}</div>
-  </div>`);
-  head.querySelectorAll("[data-stage]").forEach((x) => x.addEventListener("click", () => stageAction(x.dataset.stage)));
-  const ovr = head.querySelector("[data-stage-override]");
-  if (ovr) ovr.addEventListener("click", stageOverride);
   const wf = S.card.workflow;
   const c = S.card.completeness;
   const acts = Object.entries(wf.actions).filter(([k, v]) => v && WF_ACTIONS[k]);
-  head.insertAdjacentHTML("beforeend", `<div class="mh-card mh-wf-bar">
+  const reviewer = reviewerFirst(S.card);
+  const docBar = `<div class="mh-card mh-wf-bar mh-doc-line ${reviewer ? "is-top" : ""}">
     <div class="mh-wf-metrics">
-      <div><div class="small text-muted">${tr("حالة توثيق البطاقة")}</div>${statusBadge(b.data_status)}</div>
+      <div><div class="small text-muted">${tr("توثيق البطاقة")}${lc.origin === "request" ? ` <span class="text-muted">(${tr("مسار مراجعة مستقل")})</span>` : ""}</div>${statusBadge(b.data_status)}</div>
       <div class="mh-wf-metric"><div class="small text-muted">${tr("اكتمال البيانات")}</div>${progressBar(c.overall_pct, tr("اكتمال البيانات"))}</div>
       <div class="mh-wf-metric"><div class="small text-muted">${tr("التحقق من البيانات")}</div>${progressBar(c.verified_pct, tr("التحقق من البيانات"))}</div>
       <div><div class="small text-muted">${tr("حقول ناقصة")}</div><button type="button" class="btn btn-link p-0 fw-semibold" id="c-missing">${c.missing.length}</button></div>
     </div>
-    <div class="d-flex gap-2 flex-wrap">${acts.map(([k]) => `<button type="button" class="btn ${k === "approve" ? "btn-gold" : k === "return" ? "btn-danger-mh" : "btn-primary"} btn-sm" data-wf="${k}">${esc(WF_ACTIONS[k])}</button>`).join("")}</div>
-  </div>`);
+    ${reviewer || lc.origin !== "request" ? "" : `<div class="d-flex gap-2 flex-wrap">${acts.map(([k]) => `<button type="button" class="btn btn-sm btn-outline-primary" data-wf="${k}">${esc(WF_ACTIONS[k])}</button>`).join("")}</div>`}
+  </div>`;
+  head.insertAdjacentHTML("beforeend", `${reviewer ? docBar : ""}
+    <div class="mh-card mh-journey-card">${journeyHtml(S.card)}
+      ${lc.actions.override && lc.origin === "request" ? `<div class="text-end"><button type="button" class="btn btn-sm btn-link mh-override" data-stage-override>${tr("تعديل المرحلة يدويا")}</button></div>` : ""}</div>
+    ${nextHtml(nextStep(S.card, S.extra || {}))}
+    ${reviewer ? "" : docBar}`);
   head.querySelectorAll("[data-wf]").forEach((x) => x.addEventListener("click", () => wfAction(x.dataset.wf)));
+  head.querySelectorAll("[data-go-act]").forEach((x) => x.addEventListener("click", () => goAction(x.dataset.goAct)));
+  head.querySelectorAll("[data-go-tab]").forEach((x) => x.addEventListener("click", () => {
+    showTab(x.dataset.goTab);
+    const target = x.dataset.anchor ? S.el.querySelector(`#${x.dataset.anchor}`) : S.el.querySelector(".mh-tabs-card");
+    if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+  }));
+  const ovr = head.querySelector("[data-stage-override]");
+  if (ovr) ovr.addEventListener("click", stageOverride);
   head.querySelector("#c-missing").addEventListener("click", () => showTab("review"));
-  // 2.0.0-b2: the development tab appears once the request is approved for execution (inventory cards: versions only)
-  const devTab = S.el.querySelector("#tab-development");
-  if (devTab) devTab.closest("li").classList.toggle("mh-hidden", !S.card.lifecycle.dev_tab);
-  const mine = new Set(wf.my_sections);
-  S.el.querySelectorAll(".mh-mine-dot").forEach((d) => {
-    const tabId = d.closest("[data-tab]").dataset.tab;
-    d.classList.toggle("mh-hidden", !mine.has(tabId));
-  });
+  renderTabs();
   icons(head);
   head.querySelector("#c-print").addEventListener("click", () => window.print());
   const arch = head.querySelector("#c-archive");
@@ -165,6 +193,7 @@ async function archiveAction(action) {
 async function reload(keepDirty = true) {
   const card = await api(`/scenarios/${S.id}`);
   S.card = card;
+  await loadExtra();
   renderHead();
   TABS.forEach((t) => { if (!keepDirty || !S.dirty.has(t.id)) renderPane(t.id); });
 }
@@ -744,7 +773,7 @@ function renderRequest() {
     </fieldset>`;
   icons(pane);
   const tnaBox = pane.querySelector("#tna-box");
-  if (tnaBox) renderTna(tnaBox, { scenarioId: S.id }).catch((err) => { tnaBox.textContent = validationMessage(err); });
+  if (tnaBox) renderTna(tnaBox, { scenarioId: S.id, onChange: async () => { await loadExtra(); renderHead(); } }).catch((err) => { tnaBox.textContent = validationMessage(err); });
   const form = pane.querySelector("form");
   const mark = () => {
     setDirty("request", true);

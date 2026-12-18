@@ -10,8 +10,8 @@ const STATUS = { draft: [tr("مسودة"), "warn"], approved: [tr("معتمدة"
 let R = null;
 const url = (p = "") => `/scenarios/${encodeURIComponent(R.scenarioId)}/tna${p}`;
 
-export async function renderTna(box, { scenarioId }) {
-  R = { box, scenarioId };
+export async function renderTna(box, { scenarioId, onChange = null }) {
+  R = { box, scenarioId, onChange };
   R.data = await api(url());
   if (!box.isConnected) return;
   draw();
@@ -25,6 +25,7 @@ async function run(btn, call, okMsg) {
     closeModal();
     toast(okMsg);
     draw();
+    if (R.onChange) R.onChange();
   } catch (err) {
     if (btn && btn.isConnected) setBusy(btn, false);
     toast(validationMessage(err), "error");
