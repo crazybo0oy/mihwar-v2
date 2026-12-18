@@ -531,7 +531,9 @@ function batchView(box, b, reload) {
       title: `${tr("تصحيح الصف")} ${r.row_no}`, size: "lg",
       body: `<form id="fix-form" novalidate><div class="row g-2">${b.columns.map((c) => `<div class="col-md-6">
         <label class="form-label small mb-1" for="fx-${c.key}">${esc(tr(c.label))}</label>
-        <input class="form-control form-control-sm" id="fx-${c.key}" name="${c.key}" value="${esc(r.values[c.key] || "")}"></div>`).join("")}</div>
+        ${c.kind === "lines" || (c.kind === "text" && String(r.values[c.key] || "").length > 120)
+          ? `<textarea class="form-control form-control-sm" rows="3" id="fx-${c.key}" name="${c.key}">${esc(r.values[c.key] || "")}</textarea>`
+          : `<input class="form-control form-control-sm" id="fx-${c.key}" name="${c.key}" value="${esc(r.values[c.key] || "")}">`}</div>`).join("")}</div>
         <p class="small text-muted mt-2 mb-0">${tr("الحقول المرجعية تقبل الأسماء الواردة في ورقة «القوائم المعتمدة» بالقالب.")}</p></form>`,
       footer: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${tr("إلغاء")}</button>
                <button type="button" class="btn btn-primary" id="fx-save">${tr("إعادة التحقق")}</button>`,

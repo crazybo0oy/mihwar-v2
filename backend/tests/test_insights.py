@@ -428,3 +428,44 @@ def test_demo_mode_isolated_from_real_data(admin, make_user):
 
 def test_report_catalog_complete():
     assert len(reports.CATALOG) == 29
+
+
+def test_import_training_data_and_new_classifications(admin):
+    """2.1.0: classifications are added on confirm (sub-category under the row's main category); training
+    fields, objectives and skills fill empty values only."""
+    from app.services.importer import COLUMNS
+    keys = [k for k, *_ in COLUMNS]
+
+    def full(**vals):
+        return [vals.get(k, "") for k in keys]
+
+    existing = new_scenario(admin, "سيناريو تدريبي قائم")
+    sid = existing["id"]
+    content = make_xlsx([
+        full(name_ar="سيناريو تدريبي قائم", main_category_id="تصنيف رئيسي جديد", sub_category_id="تصنيف فرعي جديد",
+             training_type_id="توعية وتعليم", simulation_type_id="جولة استكشافية", target_group_id="فئة جديدة",
+             training_need="الحاجة من الملف", trainees_per_session="2", delivery_method="فردي",
+             objectives="الهدف الأول\nالهدف الثاني", skills="- مهارة أ\n- مهارة ب"),
+        full(name_ar="سيناريو بعدد خاطئ", trainees_per_session="صفر"),
+    ])
+    b = admin.post("/api/data/imports", files={"file": ("t.xlsx", content, "application/octet-stream")}).json()
+    by = {x["row_no"]: x for x in b["rows"]}
+    assert by[2]["status"] == "update"
+    assert any("التصنيفات الفرعية" in w for w in by[2]["warnings"])
+    assert by[3]["status"] == "error"
+    d = admin.post(f"/api/data/imports/{b['id']}/commit", json={"version": b["version"]}).json()
+    assert d["result"]["updated"] == 1
+    card = admin.get(f"/api/scenarios/{sid}").json()
+    tr = card["sections"]["training"]
+    assert tr["training_need"] == "الحاجة من الملف" and tr["trainees_per_session"] == 2 and tr["target_group_id"]
+    assert [o["objective_text"] for o in tr["objectives"]] == ["الهدف الأول", "الهدف الثاني"]
+    assert [x["skill_text"] for x in tr["skills"]] == ["مهارة أ", "مهارة ب"]
+    mains = admin.get("/api/reference/items", params={"category": "scenario_category"}).json()
+    subs = admin.get("/api/reference/items", params={"category": "scenario_subcategory"}).json()
+    main = next(m for m in mains if m["name_ar"] == "تصنيف رئيسي جديد")
+    sub = next(x for x in subs if x["name_ar"] == "تصنيف فرعي جديد")
+    assert sub["parent_id"] == main["id"] and card["basic"]["sub_category_id"] == sub["id"]
+    # a second file never replaces what is already there
+    again = make_xlsx([full(name_ar="سيناريو تدريبي قائم", training_need="قيمة أخرى", objectives="هدف آخر")])
+    b2 = admin.post("/api/data/imports", files={"file": ("t2.xlsx", again, "application/octet-stream")}).json()
+    assert b2["rows"][0]["status"] == "duplicate"

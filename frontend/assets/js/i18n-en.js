@@ -2689,4 +2689,6 @@ export default {
  "ملف واحد فيه كل بيانات النظام والمرفقات والشعار وقالب Word. استخدمه لحفظ نسخة عندك، أو لنقل محور إلى كمبيوتر آخر.": "One file with all system data, attachments, logo and Word template. Keep it as a backup or use it to move MIHWAR to another PC.",
  "نسخة الأمان قبل الاستيراد": "Safety copy before restore",
  "هل تريد المتابعة؟": "Do you want to continue?",
+ "الأهداف التدريبية (هدف في كل سطر)": "Training objectives (one per line)",
+ "المهارات المستهدفة (مهارة في كل سطر)": "Targeted skills (one per line)",
 };

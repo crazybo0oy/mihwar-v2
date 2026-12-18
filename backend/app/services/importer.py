@@ -26,9 +26,11 @@ from app.models.base import utcnow
 from app.models.identity import User
 from app.models.insights import ImportBatch
 from app.models.organization import ReferenceData
-from app.models.scenario import Scenario, ScenarioAdministrative, ScenarioTechnical
+from app.models.scenario import (Scenario, ScenarioAdministrative, ScenarioObjective, ScenarioSkill, ScenarioTechnical,
+                                 ScenarioTraining)
 from app.security.deps import CurrentUser
 from app.services import audit, lifecycle
+from app.services.reference_catalog import CATEGORIES
 from app.services.scenarios import _search_text, next_reference_no, normalize
 
 MAX_BYTES = 5 * 1024 * 1024
@@ -65,6 +67,19 @@ COLUMNS = [
     ("has_technical_docs", "تتوفر وثائق فنية (نعم/لا)", "bool", None),
     ("has_operation_manual", "يتوفر دليل تشغيل (نعم/لا)", "bool", None),
     ("has_maintenance_manual", "يتوفر دليل صيانة (نعم/لا)", "bool", None),
+    # 2.1.0: training data (tab "البيانات التدريبية"); lists take one item per line.
+    ("training_need", "الحاجة التدريبية", "text", 10000),
+    ("problem_addressed", "المشكلة التي يعالجها", "text", 10000),
+    ("required_performance", "الأداء المطلوب", "text", 10000),
+    ("target_group_id", "الفئة المستهدفة", "ref", "target_group"),
+    ("trainees_per_session", "عدد المتدربين في الجلسة", "int", None),
+    ("delivery_method", "طريقة التنفيذ", "text", 200),
+    ("trainer_role", "دور المدرب", "text", 10000),
+    ("trainee_role", "دور المتدرب", "text", 10000),
+    ("knowledge_targeted", "المعارف المستهدفة", "text", 10000),
+    ("behaviors_targeted", "السلوكيات المستهدفة", "text", 10000),
+    ("objectives", "الأهداف التدريبية (هدف في كل سطر)", "lines", 2000),
+    ("skills", "المهارات المستهدفة (مهارة في كل سطر)", "lines", 250),
 ]
 BASIC = {"name_ar", "name_en", "description", "main_category_id", "sub_category_id", "training_type_id",
          "simulation_type_id", "operational_status_id", "created_on", "first_run_date", "keywords"}
@@ -72,6 +87,9 @@ ADMIN = {"requesting_entity_id", "beneficiary_entity_id", "owner_name", "develop
          "estimated_cost", "actual_cost"}
 TECH = {"technology_id", "engine_id", "engine_version", "supported_os", "headset_type", "has_source_files",
         "source_location", "has_technical_docs", "has_operation_manual", "has_maintenance_manual"}
+TRAIN = {"training_need", "problem_addressed", "required_performance", "target_group_id", "trainees_per_session",
+         "delivery_method", "trainer_role", "trainee_role", "knowledge_targeted", "behaviors_targeted"}
+LISTS = {"objectives": (ScenarioObjective, "objective_text"), "skills": (ScenarioSkill, "skill_text")}
 HEADERS = {normalize(h.replace("*", "").split("(")[0]): k for k, h, *_ in COLUMNS}
 LABEL = {k: h.replace(" *", "") for k, h, *_ in COLUMNS}
 DEVTYPE = {"داخلي": "internal", "خارجي": "external", "مشترك": "joint", "internal": "internal",
@@ -80,7 +98,9 @@ TRUE = {"نعم", "yes", "true", "1", "y", "صح"}
 FALSE = {"لا", "no", "false", "0", "n", "خطا"}
 REF_NO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{2,29}$")
 NEW_REF = "new:"          # clean value prefix for an entity that will be added on confirm
-AUTO_ADD = {"entity"}     # reference categories that may be extended from an import file
+# reference categories that may be extended from an import file (a new sub-category is placed under the row's
+# main category)
+AUTO_ADD = {"entity", "scenario_category", "scenario_subcategory", "training_type", "simulation_type", "target_group"}
 
 
 # ------------------------------------------------------------------ template
@@ -236,7 +256,7 @@ def validate_row(ctx: _Ctx, values: dict) -> tuple[dict, list[str], list[str]]:
         elif kind == "ref":
             item = ctx.refs.get(extra, {}).get(normalize(raw))
             if item is None and extra in AUTO_ADD and len(raw) <= 200:
-                warnings.append(f"ستضاف «{raw}» إلى قائمة الجهات عند تأكيد الاستيراد.")
+                warnings.append(f"ستضاف «{raw}» إلى قائمة «{CATEGORIES[extra][0]}» عند تأكيد الاستيراد.")
                 clean[key] = NEW_REF + raw
             elif item is None:
                 errors.append(f"«{raw}» ليس خيارا معتمدا في «{label}».")
@@ -271,6 +291,21 @@ def validate_row(ctx: _Ctx, values: dict) -> tuple[dict, list[str], list[str]]:
             else:
                 errors.append(f"«{label}» يقبل نعم أو لا.")
                 clean[key] = None
+        elif kind == "int":
+            try:
+                n = int(float(raw))
+                if not 1 <= n <= 1000:
+                    raise ValueError
+                clean[key] = n
+            except ValueError:
+                errors.append(f"«{label}» يجب أن يكون عددا صحيحا من 1 إلى 1000.")
+                clean[key] = None
+        elif kind == "lines":
+            items = [x.strip(" -•\t") for x in re.split(r"[\r\n]+", raw)]
+            items = [x for x in items if x]
+            if any(len(x) > extra for x in items):
+                errors.append(f"بند في «{label}» يتجاوز {extra} حرفا.")
+            clean[key] = [x[:extra] for x in items][:50] or None
         elif kind == "devtype":
             v = DEVTYPE.get(raw.strip().lower())
             if v is None:
@@ -297,14 +332,28 @@ def _fillable(db: Session, scenario_id, clean: dict) -> tuple[Scenario, list[str
     s = db.get(Scenario, scenario_id)
     adm = db.scalar(select(ScenarioAdministrative).where(ScenarioAdministrative.scenario_id == scenario_id))
     tec = db.scalar(select(ScenarioTechnical).where(ScenarioTechnical.scenario_id == scenario_id))
+    trn = db.scalar(select(ScenarioTraining).where(ScenarioTraining.scenario_id == scenario_id))
     keys = []
     for k, *_ in COLUMNS:
         if k in ("reference_no", "name_ar") or clean.get(k) is None:
             continue
-        obj = s if k in BASIC else adm if k in ADMIN else tec
+        if k in LISTS:
+            model = LISTS[k][0]
+            if not db.scalar(select(func.count()).select_from(model).where(model.scenario_id == scenario_id)):
+                keys.append(k)
+            continue
+        obj = s if k in BASIC else adm if k in ADMIN else trn if k in TRAIN else tec
         if obj is None or _empty(getattr(obj, k)):
             keys.append(k)
     return s, keys
+
+
+def _add_lists(db: Session, sid, clean: dict, keys) -> None:
+    for k in keys:
+        if k in LISTS and clean.get(k):
+            model, field = LISTS[k]
+            for i, text in enumerate(clean[k]):
+                db.add(model(scenario_id=sid, sort_order=i, **{field: text}))
 
 
 def _evaluate(db: Session, rows: list[dict]) -> list[dict]:
@@ -434,7 +483,9 @@ def commit(db: Session, b: ImportBatch, version: int, cu: CurrentUser, ip: str |
                 if key not in new_entities:
                     item = ctx.refs.get(cat, {}).get(key[1])
                     if item is None:
+                        parent = clean.get("main_category_id") if cat == "scenario_subcategory" else None
                         item = ReferenceData(category=cat, code=f"c-{uuid.uuid4().hex[:10]}", name_ar=name,
+                                             parent_id=uuid.UUID(parent) if parent else None,
                                              sort_order=900, created_by=cu.id, updated_by=cu.id)
                         db.add(item)
                         db.flush()
@@ -464,10 +515,17 @@ def commit(db: Session, b: ImportBatch, version: int, cu: CurrentUser, ip: str |
         if tec is None and any(k in TECH for k in keys):
             tec = ScenarioTechnical(scenario_id=s.id, created_by=cu.id, updated_by=cu.id)
             db.add(tec)
+        trn = db.scalar(select(ScenarioTraining).where(ScenarioTraining.scenario_id == s.id))
+        if trn is None and any(k in TRAIN for k in keys):
+            trn = ScenarioTraining(scenario_id=s.id, created_by=cu.id, updated_by=cu.id)
+            db.add(trn)
         for k in keys:
-            obj = s if k in BASIC else adm if k in ADMIN else tec
+            if k in LISTS:
+                continue
+            obj = s if k in BASIC else adm if k in ADMIN else trn if k in TRAIN else tec
             setattr(obj, k, clean[k])
             obj.updated_by = cu.id
+        _add_lists(db, s.id, clean, keys)
         s.updated_by = cu.id
         s.search_text = _search_text(s)
         if s.data_status == "not_started":
@@ -492,7 +550,7 @@ def commit(db: Session, b: ImportBatch, version: int, cu: CurrentUser, ip: str |
         s = Scenario(reference_no=ref, created_by=cu.id, updated_by=cu.id, origin="inventory",
                      lifecycle_stage=lifecycle.inventory_stage(db, basic.get("operational_status_id")), **basic)
         s.search_text = _search_text(s)
-        if any(clean[k] is not None for k in ADMIN | TECH):
+        if any(clean[k] is not None for k in ADMIN | TECH | TRAIN | set(LISTS)):
             s.data_status = "in_progress"
         db.add(s)
         db.flush()
@@ -502,6 +560,10 @@ def commit(db: Session, b: ImportBatch, version: int, cu: CurrentUser, ip: str |
         tec = {k: clean[k] for k in TECH}
         if any(v is not None for v in tec.values()):
             db.add(ScenarioTechnical(scenario_id=s.id, created_by=cu.id, updated_by=cu.id, **tec))
+        trn = {k: clean[k] for k in TRAIN}
+        if any(v is not None for v in trn.values()):
+            db.add(ScenarioTraining(scenario_id=s.id, created_by=cu.id, updated_by=cu.id, **trn))
+        _add_lists(db, s.id, clean, LISTS)
         db.flush()
         audit.record(db, "create", user=cu.user, ip=ip, entity_type="scenario", entity_id=s.id,
                      entity_label=f"{s.reference_no} – {s.name_ar}", note=f"استيراد من {b.file_name} (الصف {r['row_no']})")
