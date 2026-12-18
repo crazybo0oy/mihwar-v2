@@ -19,6 +19,7 @@ limited by the request schema. The only Word fields are the table of contents an
 """
 import io
 import re
+from datetime import date
 
 from docx.enum.table import WD_ROW_HEIGHT_RULE
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -125,6 +126,62 @@ def _sigs(doc, names) -> None:
         X._run(cells[2].paragraphs[0], "التاريخ:  ___ / ___ / ______", rtl=True, size=9, color=X.GREY)
 
 
+_AR_MONTHS = ("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر",
+              "ديسمبر")
+_STATE_COLOR = {"done": "navy", "active": "gold", "planned": "sky", "late": "red"}
+
+
+def _day(iso):
+    try:
+        return date.fromisoformat(str(iso)[:10])
+    except (TypeError, ValueError):
+        return None
+
+
+def gantt_months(rows) -> list[tuple[int, int]]:
+    """Month columns covering every dated row, at most 24 (same rule as doc-blocks.js ganttMonths)."""
+    days = [d for r in rows for d in (_day(r[1] if len(r) > 1 else None), _day(r[2] if len(r) > 2 else None)) if d]
+    if not days:
+        return []
+    a, b = min(days), max(days)
+    out, y, m = [], a.year, a.month
+    while (y, m) <= (b.year, b.month) and len(out) < 24:
+        out.append((y, m))
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return out
+
+
+def _gantt(doc, rows) -> None:
+    months = gantt_months(rows)
+    if not months:
+        return
+    t = doc.add_table(rows=1, cols=len(months) + 1)
+    X._table_dir(t, True)
+    head = t.rows[0].cells
+    X._shade(head[0], X._c("navy"))
+    for i, (y, m) in enumerate(months, 1):
+        X._shade(head[i], X._c("navy"))
+        X._dir(head[i].paragraphs[0], True, WD_ALIGN_PARAGRAPH.CENTER)
+        X._run(head[i].paragraphs[0], f"{_AR_MONTHS[m - 1]} {str(y)[2:]}", rtl=True, bold=True,
+               size=7 if len(months) > 8 else 8, color="FFFFFF")
+    for r in rows:
+        label = X.clean(r[0] if r else "")
+        a = _day(r[1] if len(r) > 1 else None) or _day(r[2] if len(r) > 2 else None)
+        z = _day(r[2] if len(r) > 2 else None) or a
+        color = X._c(_STATE_COLOR.get(r[3] if len(r) > 3 else "", "sky"))
+        cells = t.add_row().cells
+        X._borders(cells[0], bottom=(4, X._c("sky")))
+        X._dir(cells[0].paragraphs[0], X.is_arabic(label) or not label)
+        X._run(cells[0].paragraphs[0], label or "—", rtl=X.is_arabic(label), size=9)
+        for i, (y, m) in enumerate(months, 1):
+            X._borders(cells[i], bottom=(4, X._c("sky")), start=(2, "E5EAF0"))
+            if a and z and (a.year, a.month) <= (y, m) <= (z.year, z.month):
+                X._shade(cells[i], color)
+    first = 4.5
+    X._fixed(t, (first,) + tuple(round(12.5 / len(months), 2) for _ in months))
+    X._para(doc, "", after=4)
+
+
 def _blocks(doc, blocks) -> None:
     for b in blocks:
         kind = b.get("t")
@@ -148,6 +205,8 @@ def _blocks(doc, blocks) -> None:
         elif kind == "sigs":
             X._heading(doc, "التوقيعات", 2, True)
             _sigs(doc, b.get("heads") or [])
+        elif kind == "gantt":
+            _gantt(doc, b.get("rows") or [])
         elif kind == "note":
             X._para(doc, b.get("text") or "", rtl=True, size=10, color=X.GREY)
 
@@ -168,19 +227,22 @@ def build(db, *, scenario: dict, tpl: dict, cover_rows: list, parts: list, srs_i
         X._dir(toc, True)
         X._field(toc, 'TOC \\o "1-1" \\h \\z \\u', "حدّث الفهرس من Word: انقر بزر الفأرة الأيمن ثم «تحديث الحقل».", True)
         for i, part in enumerate(parts, 1):
-            X._page_break(doc)
+            # page_break_before on the part's first paragraph: a separate break paragraph left an empty page
+            # whenever the previous part ended at the bottom of a page
+            first = None
             if part.get("kicker"):
-                X._para(doc, part["kicker"], rtl=True, bold=True, size=9.5, color=X._c("gold"))
-            X._heading(doc, f"{i}. {X.clean(part.get('title') or '')}", 1, True)
+                first = X._para(doc, part["kicker"], rtl=True, bold=True, size=9.5, color=X._c("gold"))
+            h = X._heading(doc, f"{i}. {X.clean(part.get('title') or '')}", 1, True)
+            (first or h).paragraph_format.page_break_before = True
             _blocks(doc, part.get("blocks") or [])
         if srs_info is not None:
             rtl = srs_info["template"]["language"] == "ar"
             # Owner's decision (2026-12-18): one file, but the SRS keeps its own approved cover page.
             X._page_break(doc)
             X._cover(doc, srs_info, rtl)
-            X._page_break(doc)
             status = X.STATUS_AR.get(srs_info["status"], srs_info["status"])
-            X._heading(doc, f"{len(parts) + 1}. وثيقة المتطلبات – الإصدار {srs_info['version_no']} ({status})", 1, True)
+            h = X._heading(doc, f"{len(parts) + 1}. وثيقة المتطلبات – الإصدار {srs_info['version_no']} ({status})", 1, True)
+            h.paragraph_format.page_break_before = True
             X._sections(doc, srs_info, rtl)
             X._page_break(doc)
             X._annex(doc, db, srs_info, rtl)

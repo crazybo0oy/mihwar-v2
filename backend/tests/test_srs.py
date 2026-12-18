@@ -441,3 +441,50 @@ def test_migration_0012_up_and_down(admin):
     finally:
         command.upgrade(cfg, "head")
         eng.dispose()
+
+
+def test_complete_scenario_file_word_export_with_plan_gantt_and_srs(admin, make_user):
+    """2.1.0: one Word file = approved cover, parts sent by the print view, the SRS with its own cover."""
+    sid = approved_request(admin)
+    v = version(admin, sid, new_version(admin, sid)["created_id"])
+    save(admin, sid, v, {"functional": "متطلب الملف الكامل"})
+    parts = [
+        {"kicker": "خطة العمل", "title": "خطة العمل والجدول الزمني", "blocks": [
+            {"t": "sec", "text": "جدول المهام ومواعيد التسليم"},
+            {"t": "grid", "heads": ["المهمة", "التسليم المخطط", "الحالة"], "rows": [["التصميم", "2026-02-10", "منجزة"]]},
+            {"t": "gantt", "rows": [["التصميم", "2026-01-05", "2026-02-10", "done"], ["البرمجة", "2026-02-11", "2026-04-30", "late"],
+                                    ["بلا تواريخ", "", "", "planned"]]},
+        ]},
+        {"title": "البيانات الأساسية", "blocks": [
+            {"t": "kv", "rows": [["اسم السيناريو", "سيناريو <script>x</script> & رمز \x07"], ["فارغ", None]]},
+            {"t": "box", "text": "سطر 1\nسطر 2"},
+            {"t": "dec", "heads": ["اعتماد", "رفض"], "on": [True, False]},
+            {"t": "sigs", "heads": ["رئيس قسم التصميم"]},
+            {"t": "note", "text": "ملاحظة"},
+        ]},
+    ]
+    r = admin.post(f"/api/scenarios/{sid}/dossier/export", json={"parts": parts, "srs_id": v["id"]})
+    assert r.status_code == 200, r.text
+    assert "Complete-File.docx" in r.headers["content-disposition"]
+    doc = Document(io.BytesIO(r.content))
+    texts = "\n".join(p.text for p in doc.paragraphs)
+    cells = "\n".join(c.text for t in doc.tables for row in t.rows for c in row.cells)
+    assert "1. خطة العمل والجدول الزمني" in texts and "2. البيانات الأساسية" in texts
+    assert "ملف السيناريو الكامل" in cells                       # dossier cover
+    assert "وثيقة متطلبات البرمجيات · SRS" in cells               # the SRS keeps its own cover
+    assert "3. وثيقة المتطلبات – الإصدار 1" in texts and "متطلب الملف الكامل" in texts
+    assert "سيناريو <script>x</script> & رمز " in cells and "\x07" not in cells
+    assert "يناير 26" in cells and "أبريل 26" in cells             # gantt month columns
+    assert "☑ اعتماد" in cells and "رئيس قسم التصميم" in cells
+    assert "ملف السيناريو الكامل" in doc.sections[0].header.paragraphs[-1].text
+    # validation: unknown block type and oversize lists are refused; another scenario's SRS is not found
+    assert admin.post(f"/api/scenarios/{sid}/dossier/export", json={"parts": [{"title": "x", "blocks": [{"t": "html"}]}]}).status_code == 422
+    assert admin.post(f"/api/scenarios/{sid}/dossier/export", json={"parts": [{"title": "x"}] * 41}).status_code == 422
+    other = approved_request(admin)
+    assert admin.post(f"/api/scenarios/{other}/dossier/export", json={"parts": [], "srs_id": v["id"]}).status_code == 404
+    assert admin.post(f"/api/scenarios/{sid}/dossier/print-log", json={}).status_code == 200
+    notes = [x["note"] for x in admin.get("/api/audit-logs", params={"entity_type": "scenario"}).json()["items"] if x["action"] == "export"]
+    assert any("Word" in n for n in notes) and any("طباعة" in n for n in notes)
+    # documents.view is required
+    nodoc = make_user("nodoc1", ["programmer"])
+    assert nodoc.post(f"/api/scenarios/{sid}/dossier/export", json={"parts": []}).status_code in (403, 404)

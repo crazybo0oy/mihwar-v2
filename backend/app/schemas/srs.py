@@ -44,7 +44,7 @@ class SrsDocSettingsIn(_In):
 
 # ------------------------------------------------------------------ 2.1.0: complete scenario file (Word)
 class DossierBlock(_In):
-    t: Literal["sec", "kv", "box", "grid", "dec", "sigs", "note"]
+    t: Literal["sec", "kv", "box", "grid", "dec", "sigs", "note", "gantt"]
     text: str | None = Field(None, max_length=20000)
     heads: list[Annotated[str, Field(max_length=300)]] = Field(default_factory=list, max_length=12)
     rows: list[list[Annotated[str | None, Field(max_length=20000)]]] = Field(default_factory=list, max_length=500)

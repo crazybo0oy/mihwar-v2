@@ -86,16 +86,19 @@ export async function upload(path, formData) {
 }
 
 // Download a generated file (report export, template, full export) as a blob so errors show as messages.
-export async function download(path, query) {
+export async function download(path, query, post) {
   let url = "/api" + path;
-  if (query) {
+  if (query && !post) {
     const qs = new URLSearchParams();
     Object.entries(query).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== "") qs.append(k, v); });
     if (qs.toString()) url += "?" + qs.toString();
   }
   let res;
   try {
-    res = await fetch(url, { credentials: "same-origin" });
+    res = await fetch(url, post
+      ? { method: "POST", credentials: "same-origin", body: JSON.stringify(post),
+        headers: { Accept: "*/*", "Content-Type": "application/json", "X-CSRF-Token": csrfToken || readCookie("mihwar_csrf") || "" } }
+      : { credentials: "same-origin" });
   } catch {
     throw new ApiError(0, "network", tr("تعذر الاتصال بالخادم. تحقق من تشغيل النظام."));
   }

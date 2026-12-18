@@ -7,8 +7,8 @@ import { t as tr, tn } from "../assets/js/i18n.js";
 import { api, download } from "../assets/js/api.js";
 import { printConfig } from "../assets/js/theme.js";
 import { esc, fmtDate, fmtNumber, icons, setBusy, toast } from "../assets/js/ui.js";
-import { B, renderBlocks } from "./doc-blocks.js";
-import { IMPACT, ORIGINS, STAGES, TABS, USAGE_RECORD } from "./scenario-fields.js";
+import { applyGantt, B, renderBlocks } from "./doc-blocks.js";
+import { IMPACT, ORIGINS, REQUEST, STAGES, TABS, USAGE_RECORD } from "./scenario-fields.js";
 import { reachedStages, stageContent } from "./stage-print.js";
 import * as srsPrint from "./srs-print.js";
 
@@ -53,6 +53,35 @@ function cardParts(card) {
   return out;
 }
 
+const STATE = { done: tr("منجزة"), late: tr("متأخرة"), active: tr("جارية"), planned: tr("مخططة") };
+
+/** "Work plan and timeline" page (owner's request 2026-12-18): key dates, task table and a Gantt chart. */
+function planPart(card, dev) {
+  const r = card.lifecycle.request || {};
+  const b = card.basic;
+  const fd = (v) => (v ? fmtDate(v) : "");
+  const blocks = [B.sec(tr("التواريخ الرئيسية")), B.kv([
+    [REQUEST[0].fields.find((f) => f.name === "request_date").label, fd(r.request_date)],
+    [tr("التاريخ المرغوب للتسليم"), fd(r.desired_date)],
+    [tr("تاريخ قرار الاعتماد"), fd(r.decided_at)],
+    [tr("تاريخ بدء التطوير"), fd(b.dev_start_date)],
+    [tr("تاريخ الانتهاء من التطوير"), fd(b.dev_end_date)],
+    [tr("تاريخ التسليم"), fd(dev && dev.handover && dev.handover.handover_date)],
+  ])];
+  const phases = (dev && dev.phases) || [];
+  const state = (p) => (p.actual_end ? "done" : p.late ? "late" : p.actual_start ? "active" : "planned");
+  if (!phases.length) {
+    blocks.push(B.note(dev ? tr("لم تسجل مراحل في خطة المشروع بعد.") : tr("لا توجد خطة مشروع لهذا السيناريو (تبدأ الخطة بعد اعتماد الطلب للتنفيذ).")));
+  } else {
+    blocks.push(B.sec(tr("جدول المهام ومواعيد التسليم")), B.grid(
+      ["#", tr("المهمة"), tr("المخرج"), tr("المسؤول"), tr("البداية"), tr("التسليم المخطط"), tr("التسليم الفعلي"), tr("الحالة")],
+      phases.map((p, i) => [String(i + 1), p.name, p.deliverable, p.responsible_name, fd(p.actual_start || p.planned_start), fd(p.planned_end), fd(p.actual_end), STATE[state(p)]]), ""));
+    blocks.push(B.sec(tr("المخطط الزمني")), B.gantt(phases.map((p) => [p.name, p.actual_start || p.planned_start || "", p.actual_end || p.planned_end || "", state(p)])),
+      B.note(tr("الألوان: كحلي = منجزة · ذهبي = جارية · أزرق فاتح = مخططة · أحمر = متأخرة")));
+  }
+  return { kicker: tr("خطة العمل"), title: tr("خطة العمل والجدول الزمني"), blocks };
+}
+
 export async function render(el, { params }) {
   const id = params.get("id");
   if (!id) { location.replace("#/scenarios"); return; }
@@ -61,7 +90,7 @@ export async function render(el, { params }) {
   const lc = card.lifecycle;
   const isRequest = lc.origin === "request";
   const [dev, srs, atts] = await Promise.all([
-    isRequest && DEV.some((s) => reachedStages(lc.stage).includes(s)) ? api(`/scenarios/${sid}/development`).catch(() => null) : null,
+    isRequest && DEV.some((s) => reachedStages(lc.stage).includes(s)) ? api(`/scenarios/${sid}/development`).catch(() => null) : Promise.resolve(null),
     api(`/scenarios/${sid}/srs`).catch(() => null),
     card.permissions.view_documents ? api(`/scenarios/${sid}/attachments`).catch(() => []) : Promise.resolve(null),
   ]);
@@ -69,7 +98,7 @@ export async function render(el, { params }) {
   const srsDoc = versions.filter((v) => v.status === "approved").sort((a, b) => b.version_no - a.version_no)[0]
     || [...versions].sort((a, b) => b.version_no - a.version_no)[0] || null;
 
-  const parts = cardParts(card);
+  const parts = [planPart(card, dev), ...cardParts(card)];
   if (isRequest) {
     for (const st of reachedStages(lc.stage)) {
       const c = stageContent(card, DEV.includes(st) ? dev : null, st);
@@ -114,17 +143,18 @@ export async function render(el, { params }) {
       </section>
       <section class="mh-srs-page" dir="rtl">
         <h2>${tr("الفهرس")}</h2>
-        <ol class="mh-srs-toc">${toc.map((tt) => `<li>${esc(tt)}</li>`).join("")}</ol>
+        <ol class="mh-srs-toc">${toc.map((tt, i) => `<li>${i + 1}. ${esc(tt)}</li>`).join("")}</ol>
       </section>
-      ${parts.map((p, i) => `<section class="mh-srs-page mh-doc" dir="rtl">
+      ${parts.map((p, i) => `<section class="mh-srs-page mh-dossier-part" dir="rtl">
         <div class="mh-dossier-kicker">${esc(p.kicker)}</div>
         <h2>${i + 1}. ${esc(p.title)}</h2>
-        <div class="mh-doc-body">${renderBlocks(p.blocks, { sigTitle: tr("التوقيعات"), dateLabel: tr("التاريخ:") })}</div>
+        <div class="mh-dossier-body">${renderBlocks(p.blocks, { sigTitle: tr("التوقيعات"), dateLabel: tr("التاريخ:") })}</div>
       </section>`).join("")}
       <div id="ds-srs"></div>
       <footer class="mh-doc-foot mh-dossier-foot"><span>${esc(pc.footer_text || "")}</span><span dir="ltr">${esc(card.reference_no)} · ${esc(name)}</span></footer>
     </article>`;
   icons(el);
+  applyGantt(el);
   if (srsDoc) {
     const box = el.querySelector("#ds-srs");
     await srsPrint.render(box, { params: new URLSearchParams({ id, srs: srsDoc.id }) });
@@ -139,7 +169,7 @@ export async function render(el, { params }) {
   el.querySelector("#ds-word").addEventListener("click", async (ev) => {
     setBusy(ev.currentTarget, true);
     try {
-      await download(`/scenarios/${sid}/dossier/export`, { method: "POST", body: { parts, srs_id: srsDoc ? srsDoc.id : null } });
+      await download(`/scenarios/${sid}/dossier/export`, null, { parts, srs_id: srsDoc ? srsDoc.id : null });
     } catch (err) { toast(err.message, "error"); }
     setBusy(ev.currentTarget, false);
   });

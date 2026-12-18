@@ -101,7 +101,8 @@ function renderHead() {
       </div>
       <div class="d-flex gap-2 flex-wrap">
         <a class="btn btn-outline-secondary" href="#/scenarios"><i data-lucide="arrow-right"></i> ${tr("السجل")}</a>
-        <a class="btn btn-primary" href="#/stage-print?id=${encodeURIComponent(S.id)}" title="${tr("نموذج المرحلة بالشكل الموحد")}"><i data-lucide="file-text"></i> ${tr("طباعة المرحلة")}</a>
+        ${S.card.permissions.view_documents ? `<a class="btn btn-primary" href="#/dossier?id=${encodeURIComponent(S.id)}" title="${tr("كل وثائق السيناريو في ملف واحد: طباعة وWord")}"><i data-lucide="book-open"></i> ${tr("ملف السيناريو الكامل")}</a>` : ""}
+        <a class="btn btn-outline-primary" href="#/stage-print?id=${encodeURIComponent(S.id)}" title="${tr("نموذج المرحلة بالشكل الموحد")}"><i data-lucide="file-text"></i> ${tr("طباعة المرحلة")}</a>
         <button type="button" class="btn btn-outline-primary" id="c-print"><i data-lucide="printer"></i> ${tr("طباعة البطاقة")}</button>
         ${p.archive ? (archived
           ? `<button type="button" class="btn btn-outline-primary" id="c-restore"><i data-lucide="archive-restore"></i> ${tr("استعادة")}</button>`

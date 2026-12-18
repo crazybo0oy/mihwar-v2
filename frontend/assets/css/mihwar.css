@@ -508,3 +508,26 @@ button.mh-stat.is-active { box-shadow: 0 0 0 2px var(--mh-gold); }
 .mh-srs-org-top { display: flex; flex-direction: column; gap: .15rem; color: var(--doc-navy); margin: -12mm 0 10mm; }
 .mh-srs-org-top strong { font-size: 1.05rem; }
 .mh-report .mh-report-head { border-bottom-color: var(--doc-gold); }
+
+/* ---------- 2.1.0: complete scenario file (cover + parts + SRS) and the Gantt chart ---------- */
+.mh-dossier { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.mh-dossier-kicker { color: var(--doc-gold); font-weight: 700; font-size: .8rem; border-bottom: 2px solid var(--doc-gold); padding-bottom: .2rem; margin-bottom: .6rem; display: inline-block; }
+.mh-dossier-part h2 { border-inline-start: 6px solid var(--doc-navy); padding-inline-start: .6rem; }
+.mh-dossier-part .mh-doc-table, .mh-dossier-part .mh-doc-box, .mh-dossier-part .mh-gantt { margin-bottom: .6rem; }
+.mh-dossier-foot { margin-top: 0; }
+.mh-dossier #ds-srs .mh-srs-doc { box-shadow: none; max-width: none; }
+.mh-gantt { font-size: .75rem; border: 1px solid var(--doc-sky); border-radius: 4px; overflow: hidden; break-inside: avoid; }
+.mh-gantt-row { display: flex; align-items: center; border-bottom: 1px solid var(--doc-sky); min-height: 1.9rem; }
+.mh-gantt-row:last-child { border-bottom: 0; }
+.mh-gantt-row > div:first-child { flex: 0 0 30%; padding: .25rem .5rem; color: var(--doc-navy); font-weight: 600; background: var(--doc-pale); align-self: stretch; display: flex; align-items: center; }
+.mh-gantt-track { flex: 1; position: relative; align-self: stretch; display: flex; }
+.mh-gantt-row.head { background: var(--doc-navy); color: #fff; min-height: 1.6rem; }
+.mh-gantt-row.head > div:first-child { background: var(--doc-navy); }
+.mh-gantt-row.head .mh-gantt-track span { text-align: center; font-size: .68rem; padding: .3rem 0; border-inline-start: 1px solid rgba(255, 255, 255, .25); }
+.mh-gantt-bar { position: absolute; top: 25%; height: 50%; border-radius: 3px; background: var(--doc-sky); border: 1px solid var(--doc-navy); }
+.mh-gantt-bar.done { background: var(--doc-navy); }
+.mh-gantt-bar.active { background: var(--doc-gold); border-color: var(--doc-gold); }
+.mh-gantt-bar.late { background: var(--doc-red); border-color: var(--doc-red); }
+@media print {
+  .mh-dossier-foot { break-before: avoid; }
+}
