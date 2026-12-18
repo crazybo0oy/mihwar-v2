@@ -3,7 +3,7 @@ import { IS_EN, t as tr, tn } from "../assets/js/i18n.js";
 // names, the isolated demo display mode, Excel/CSV import with preview, and the full export.
 import { api, download, upload, validationMessage } from "../assets/js/api.js";
 import { MENU } from "../assets/js/menu.js";
-import { applyTheme, loadTheme } from "../assets/js/theme.js";
+import { applyPrint, applyTheme, loadTheme } from "../assets/js/theme.js";
 import { closeModal, confirmDialog, emptyState, esc, fmtDateTime, fmtNumber, icons, openModal, setBusy, toast } from "../assets/js/ui.js";
 
 let dirty = false;
@@ -18,6 +18,7 @@ const TABS = [
   ["layout", tr("عناصر لوحة المعلومات"), ["settings.manage"]],
   ["menus", tr("أسماء القوائم"), ["settings.manage"]],
   ["requests", tr("الطلبات والتذكيرات"), ["settings.manage"]],
+  ["srs", tr("وثيقة المتطلبات"), ["settings.manage"]],
   ["demo", tr("وضع العرض التجريبي"), ["demo.manage"]],
   ["import", tr("استيراد البيانات"), ["data.import"]],
   ["export", tr("تصدير جميع البيانات"), ["data.export"]],
@@ -35,7 +36,7 @@ export async function render(el, { ctx, params }) {
     </ul>
     <div id="st-body"><div class="mh-loading" role="status">${tr("جار التحميل...")}</div></div>`;
   const body = el.querySelector("#st-body");
-  const fn = { identity, look, layout, menus, requests: sodTab, demo, import: importTab, export: exportTab }[tab];
+  const fn = { identity, look, layout, menus, requests: sodTab, srs: srsTab, demo, import: importTab, export: exportTab }[tab];
   await fn(body, ctx, params);
   icons(body);
 }
@@ -76,6 +77,48 @@ async function sodTab(body) {
       const reminders = {};
       form.querySelectorAll("[data-rem]").forEach((i) => { reminders[i.dataset.rem] = Number(i.value); });
       await api("/settings/workflow", { method: "PUT", body: { mode: form.querySelector('[name="mode"]:checked').value, decision_alert_days: Number(form.querySelector("#sod-alert").value) || 7, reminders } });
+      dirty = false;
+      toast(tr("تم حفظ الإعداد."));
+    } catch (err) { toast(validationMessage(err), "error"); } finally { setBusy(btn, false); }
+  });
+}
+
+// ------------------------------------------------------------------ 2.1.0: SRS document texts (cover + approval page)
+async function srsTab(body) {
+  const d = await api("/settings/srs-document");
+  const L = { srs_org_name: tr("اسم الجهة"), srs_center_name: tr("اسم المركز"), srs_dept_name: tr("اسم القسم"),
+    srs_doc_title: tr("عنوان الوثيقة"), srs_language: tr("لغة متن الوثيقة"), srs_approval_text: tr("نص صفحة الاعتماد"),
+    srs_signatories: tr("جهات التوقيع") };
+  const text = (k, help = "") => `<div class="col-md-6"><label class="form-label" for="srs-${k}">${L[k]}</label>
+      <input type="text" class="form-control" id="srs-${k}" data-k="${k}" maxlength="200" value="${esc(d[k] || "")}">${help ? `<div class="form-text">${help}</div>` : ""}</div>`;
+  body.innerHTML = `<form class="mh-card" id="srs-form" novalidate><div class="mh-card-body">
+      <p class="small text-muted">${tr("تظهر هذه النصوص في غلاف كل وثيقة متطلبات وصفحة الاعتماد عند التصدير والطباعة. الغلاف بدون شعارات.")}</p>
+      <div class="row g-3">
+        ${text("srs_org_name")}${text("srs_center_name")}${text("srs_dept_name")}
+        ${text("srs_doc_title", tr("يضاف اسم السيناريو بعده تلقائيا."))}
+        <div class="col-md-6"><label class="form-label" for="srs-srs_language">${L.srs_language}</label>
+          <select class="form-select" id="srs-srs_language" data-k="srs_language">
+            <option value="en" ${d.srs_language === "en" ? "selected" : ""}>English</option>
+            <option value="ar" ${d.srs_language === "ar" ? "selected" : ""}>العربية</option></select>
+          <div class="form-text">${tr("قسم متطلبات السيناريو بالعربية وصفحة الاعتماد بالعربية دائما.")}</div></div>
+        <div class="col-12"><label class="form-label" for="srs-srs_approval_text">${L.srs_approval_text}</label>
+          <textarea class="form-control" id="srs-srs_approval_text" data-k="srs_approval_text" rows="4" dir="auto" maxlength="2000">${esc(d.srs_approval_text || "")}</textarea>
+          <div class="form-text">${tr("يمكن استخدام: {scenario} اسم السيناريو، {entity} الجهة الطالبة، {dept} القسم، {center} المركز، {org} الجهة.")}</div></div>
+        <div class="col-md-6"><label class="form-label" for="srs-srs_signatories">${L.srs_signatories}</label>
+          <textarea class="form-control" id="srs-srs_signatories" data-k="srs_signatories" rows="4" dir="auto" maxlength="600">${esc(d.srs_signatories || "")}</textarea>
+          <div class="form-text">${tr("جهة في كل سطر، أربع جهات كحد أقصى.")}</div></div>
+      </div></div>
+    <div class="mh-card-foot"><button type="submit" class="btn btn-primary" id="srs-save"><i data-lucide="save"></i> ${tr("حفظ")}</button></div></form>`;
+  const form = body.querySelector("#srs-form");
+  markDirty(form);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = body.querySelector("#srs-save");
+    setBusy(btn, true);
+    try {
+      const data = {};
+      form.querySelectorAll("[data-k]").forEach((i) => { data[i.dataset.k] = i.value; });
+      await api("/settings/srs-document", { method: "PUT", body: data });
       dirty = false;
       toast(tr("تم حفظ الإعداد."));
     } catch (err) { toast(validationMessage(err), "error"); } finally { setBusy(btn, false); }
@@ -129,6 +172,10 @@ async function identity(body) {
 async function look(body) {
   const g = await api("/settings/ui");
   const c = g.config.colors;
+  const pc = g.config.print;
+  const pub = g.public.print || {};
+  const PLABELS = { navy: tr("اللون الأساسي (الترويسة والغلاف)"), gold: tr("لون الإبراز (الخطوط والمرحلة الحالية)"), red: tr("لون التنبيه (المسودة والحالة)"), sky: tr("اللون الفاتح (الجداول)") };
+  const POSITIONS = { above: tr("فوق العنوان"), below: tr("تحت العنوان"), none: tr("بدون") };
   const labels = { navy: tr("الكحلي الداكن (الأساسي)"), blue: tr("الأزرق الرسمي"), gold: tr("الذهبي"), red: tr("الأحمر الداكن"), bg: tr("لون الخلفية"), sidebar: tr("لون القائمة الجانبية") };
   body.innerHTML = `
     <form class="mh-card mb-3" id="sl-form" novalidate><div class="mh-card-head"><h2>${tr("الألوان والخط")}</h2></div><div class="mh-card-body"><div class="row g-3">
@@ -142,6 +189,24 @@ async function look(body) {
     </div><p class="small text-muted mt-3 mb-0">${tr("تتم معاينة الألوان مباشرة، ولا تحفظ إلا بعد الضغط على «حفظ».")}</p></div>
     <div class="mh-card-foot d-flex gap-2"><button type="submit" class="btn btn-primary" id="sl-save"><i data-lucide="save"></i> ${tr("حفظ")}</button>
       <button type="button" class="btn btn-outline-danger" id="sl-reset"><i data-lucide="rotate-ccw"></i> ${tr("استعادة التصميم الافتراضي")}</button></div></form>
+    <form class="mh-card mb-3" id="sp-form" novalidate><div class="mh-card-head"><h2>${tr("ألوان المطبوعات والترويسة")}</h2></div><div class="mh-card-body">
+      <p class="small text-muted">${tr("تطبق على غلاف وثيقة المتطلبات وصفحاتها وطباعة مراحل الطلب والتقارير وملف Word. مستقلة عن ألوان الواجهة.")}</p>
+      <div class="row g-3">
+        ${Object.entries(PLABELS).map(([k, l]) => `<div class="col-sm-6 col-lg-3"><label class="form-label" for="sp-${k}">${l}</label>
+          <div class="input-group"><input type="color" class="form-control form-control-color" id="sp-${k}" name="${k}" value="${esc(pc.colors[k])}" aria-label="${l}">
+          <input class="form-control" dir="ltr" data-pmirror="${k}" value="${esc(pc.colors[k])}" pattern="#[0-9A-Fa-f]{6}" maxlength="7" aria-label="${l} ${tr("– رمز اللون")}"></div></div>`).join("")}
+        <div class="col-sm-6 col-lg-4"><label class="form-label" for="sp-pos">${tr("اسم الجهة في الترويسة")}</label>
+          <select class="form-select" id="sp-pos" name="org_position">${Object.entries(POSITIONS).map(([k, l]) => `<option value="${k}" ${pc.org_position === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+        <div class="col-sm-6 col-lg-4 d-flex align-items-end"><div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="sp-center" name="show_center" ${pc.show_center ? "checked" : ""}>
+          <label class="form-check-label" for="sp-center">${tr("إظهار اسم المركز مع اسم الجهة")}</label></div></div>
+        <div class="col-lg-4"><label class="form-label" for="sp-foot">${tr("نص التذييل")}</label>
+          <input class="form-control" id="sp-foot" name="footer_text" maxlength="200" dir="auto" value="${esc(pc.footer_text || "")}" placeholder="${tr("فارغ = اسم الجهة · اسم المركز")}"></div>
+      </div>
+      <div class="small text-muted mt-3 mb-1">${tr("معاينة")}</div>
+      <div class="mh-sp-preview" id="sp-prev" aria-hidden="true"></div>
+      <div class="small text-muted mt-2">${tr("أسماء الجهة والمركز تعدل من تبويب «وثيقة المتطلبات».")}</div></div>
+    <div class="mh-card-foot d-flex gap-2"><button type="submit" class="btn btn-primary" id="sp-save"><i data-lucide="save"></i> ${tr("حفظ")}</button>
+      <button type="button" class="btn btn-outline-secondary" id="sp-default"><i data-lucide="rotate-ccw"></i> ${tr("الألوان المعتمدة")}</button></div></form>
     <div class="mh-card"><div class="mh-card-head"><h2>${tr("الشعار المعتمد")}</h2></div><div class="mh-card-body">
       <p class="small text-muted">${tr("يقبل ملف PNG أو JPG حتى 1 ميجابايت. لا ترفع شعار أي جهة رسمية إلا بعد اعتماده.")}</p>
       <div class="d-flex gap-3 align-items-center flex-wrap">
@@ -173,6 +238,56 @@ async function look(body) {
       await api("/settings/ui", { method: "PUT", body: { config: { ...cur.config, ...read() }, version: cur.version } });
       dirty = false;
       toast(tr("تم حفظ الألوان والخط."));
+    } catch (err) { toast(validationMessage(err), "error"); }
+    setBusy(btn, false);
+  });
+  // 2.1.0: print palette + header layout, previewed live
+  const pf = body.querySelector("#sp-form");
+  markDirty(pf);
+  const readPrint = () => {
+    const f = pf.elements;
+    const colors = {};
+    Object.keys(PLABELS).forEach((k) => { colors[k] = f[k].value.toUpperCase(); });
+    return { colors, org_position: f.org_position.value, show_center: f.show_center.checked, footer_text: f.footer_text.value.trim() };
+  };
+  const preview = () => {
+    const p = readPrint();
+    applyPrint({ ...pub, ...p });
+    const org = esc(pub.org_name || tr("اسم الجهة"));
+    const center = p.show_center ? esc(pub.center_name || "") : "";
+    const orgLine = `<div class="mh-sp-org">${org}${center ? ` · ${center}` : ""}</div>`;
+    const foot = esc(p.footer_text || [pub.org_name, p.show_center ? pub.center_name : ""].filter(Boolean).join(" · "));
+    body.querySelector("#sp-prev").innerHTML = `<div class="mh-doc-head">${p.org_position === "above" ? orgLine : ""}
+        <div class="mh-doc-title">${tr("دراسة طلب التصميم")}</div>${p.org_position === "below" ? orgLine : ""}</div>
+      <div class="mh-doc-steps"><span class="done">${tr("طلب جديد")}</span><span class="current">${tr("قيد الدراسة")}</span><span>${tr("معتمد للتنفيذ")}</span></div>
+      <div class="d-flex justify-content-between align-items-center px-3"><strong class="mh-doc-h">${tr("اسم السيناريو")}</strong><span class="mh-doc-badge">${tr("مسودة")}</span></div>
+      <table class="mh-doc-table mx-3"><tbody><tr><th>${tr("الجهة الطالبة")}</th><td>—</td></tr></tbody></table>
+      <div class="mh-doc-foot"><span>${foot}</span><span>1</span></div>`;
+  };
+  pf.addEventListener("input", (e) => {
+    const m = e.target.dataset.pmirror;
+    if (m && /^#[0-9A-Fa-f]{6}$/.test(e.target.value)) pf.elements[m].value = e.target.value;
+    else if (e.target.type === "color") pf.querySelector(`[data-pmirror="${e.target.name}"]`).value = e.target.value.toUpperCase();
+    preview();
+  });
+  pf.addEventListener("change", preview);
+  preview();
+  body.querySelector("#sp-default").addEventListener("click", () => {
+    Object.entries({ navy: "#083858", gold: "#C69B24", red: "#981B32", sky: "#D4E4F4" }).forEach(([k, v]) => {
+      pf.elements[k].value = v; pf.querySelector(`[data-pmirror="${k}"]`).value = v; });
+    dirty = true;
+    preview();
+  });
+  pf.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = body.querySelector("#sp-save");
+    setBusy(btn, true);
+    try {
+      const cur = await api("/settings/ui");
+      await api("/settings/ui", { method: "PUT", body: { config: { ...cur.config, print: readPrint() }, version: cur.version } });
+      dirty = false;
+      await loadTheme();
+      toast(tr("تم حفظ ألوان المطبوعات."));
     } catch (err) { toast(validationMessage(err), "error"); }
     setBusy(btn, false);
   });

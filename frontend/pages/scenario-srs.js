@@ -5,6 +5,7 @@ import { t as tr } from "../assets/js/i18n.js";
 // The server enforces every rule (immutability, permissions, SoD, image types); buttons only follow its flags.
 import { api, download, upload, validationMessage } from "../assets/js/api.js";
 import { closeModal, emptyState, esc, fmtDate, fmtDateTime, guardModalForm, icons, openModal, setBusy, toast } from "../assets/js/ui.js";
+import { numbered, sectionLabel, SOURCE } from "./srs-common.js";
 import { mapBadge } from "./eval-common.js";
 
 const STATUS = { draft: [tr("مسودة"), "warn"], approved: [tr("معتمدة"), "ok"], superseded: [tr("مستبدلة"), "off"] };
@@ -93,8 +94,11 @@ async function editModal(v) {
     body: `<form id="srs-form" novalidate>
       <label class="form-label" for="srs-sum">${tr("ملخص التغيير في هذا الإصدار")}</label>
       <input class="form-control mb-3" id="srs-sum" maxlength="5000" value="${esc(doc.change_summary || "")}">
-      ${doc.sections.map((s, i) => `<div class="mb-3"><label class="form-label fw-semibold" for="srs-s${i}">${i + 1}. ${esc(tr(s.title))}</label>
-        <textarea class="form-control" id="srs-s${i}" data-code="${esc(s.section_code)}" rows="4" maxlength="100000">${esc(s.body || "")}</textarea></div>`).join("")}
+      ${numbered(doc.sections).map((c) => `<h3 class="h6 mt-4 mb-2 mh-srs-chapter">${c.chapter}. ${esc(c.title)}</h3>
+        ${c.sections.map((s) => `<div class="mb-3"><label class="form-label fw-semibold d-flex flex-wrap gap-2 align-items-center" for="srs-${esc(s.section_code)}">
+          <span>${s.no} ${esc(sectionLabel(s))}</span>${SOURCE[s.source] ? `<span class="mh-badge ${SOURCE[s.source][1]}">${SOURCE[s.source][0]}</span>` : ""}</label>
+          <textarea class="form-control" id="srs-${esc(s.section_code)}" data-code="${esc(s.section_code)}" dir="auto" rows="${s.source === "fixed" ? 3 : 4}" maxlength="100000">${esc(s.body || "")}</textarea></div>`).join("")}`).join("")}
+      <div class="small text-muted mb-1">${tr("الغلاف وسجل الإصدارات والفهرس وصفحة الاعتماد بالتوقيعات تولد تلقائيا عند التصدير.")}</div>
       <div class="small text-muted">${tr("ملحق المخطط القصصي يؤخذ من قائمة المشاهد ويجمد عند الاعتماد.")}</div>
     </form>`,
     footer: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${tr("إلغاء")}</button>
@@ -118,7 +122,8 @@ async function viewModal(v) {
     body: `<div class="alert alert-light border small"><i data-lucide="lock"></i> ${tr("إصدار معتمد مقفل. للتعديل أنشئ إصدارا جديدا.")}
         ${doc.content_sha256 ? `<div class="mt-1">${tr("بصمة المحتوى:")} <code dir="ltr">${esc(doc.content_sha256)}</code></div>` : ""}
         ${doc.minutes_sha256 ? `<div>${tr("بصمة المحضر الموقع:")} <code dir="ltr">${esc(doc.minutes_sha256)}</code> ${doc.minutes_att_id ? `<a href="/api/attachments/${esc(doc.minutes_att_id)}/download">${esc(doc.minutes_name || tr("المحضر"))}</a>` : ""}</div>` : ""}</div>
-      ${doc.sections.map((s, i) => `<h3 class="h6 mt-3">${i + 1}. ${esc(tr(s.title))}</h3><div class="mh-pre small">${esc(s.body || "—")}</div>`).join("")}
+      ${numbered(doc.sections).map((c) => `<h3 class="h6 mt-3 mh-srs-chapter">${c.chapter}. ${esc(c.title)}</h3>
+        ${c.sections.map((s) => `<h4 class="h6 mt-2">${s.no} ${esc(sectionLabel(s))}</h4><div class="mh-pre small" dir="auto">${esc(s.body || "—")}</div>`).join("")}`).join("")}
       <h3 class="h6 mt-3">${tr("ملحق: المخطط القصصي (")}${doc.scenes.length})</h3>
       ${doc.scenes.map((s, i) => `<div class="small"><strong>${i + 1}. ${esc(s.title)}</strong>${s.image_name ? ` · ${esc(s.image_name)}` : ""}</div>`).join("") || `<div class="text-muted small">${tr("لا توجد مشاهد.")}</div>`}`,
     footer: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${tr("إغلاق")}</button>`,

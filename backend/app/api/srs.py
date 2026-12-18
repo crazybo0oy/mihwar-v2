@@ -12,11 +12,12 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models.scenario import Scenario
-from app.schemas.srs import SrsApprove, SrsCreate, SrsUpdate, StoryboardIn
+from app.schemas.srs import SrsApprove, SrsCreate, SrsDocSettingsIn, SrsUpdate, StoryboardIn
 from app.security.deps import CurrentUser, require_permission
 from app.security.sessions import client_ip
 from app.services import access
 from app.services import srs as svc
+from app.services import srs_template
 from app.services.srs_export import build_docx, file_name
 
 router = APIRouter(prefix="/scenarios/{scenario_id}", tags=["وثيقة المتطلبات والمخطط القصصي"])
@@ -93,3 +94,19 @@ def save_storyboard(scenario_id: UUID, data: StoryboardIn, request: Request,
     s = _get(db, cu, scenario_id)
     svc.save_storyboard(db, s, data, cu, client_ip(request), change_req_id)
     return svc.payload(db, s, cu, change_req_id)
+
+
+# ------------------------------------------------------------------ 2.1.0: cover / approval page texts (settings)
+settings_router = APIRouter(tags=["وثيقة المتطلبات والمخطط القصصي"])
+
+
+@settings_router.get("/settings/srs-document", summary="نصوص غلاف وثيقة المتطلبات وصفحة الاعتماد")
+def get_doc_settings(cu: CurrentUser = Depends(require_permission("settings.manage")), db: Session = Depends(get_db)):
+    return srs_template.public_info(db)
+
+
+@settings_router.put("/settings/srs-document", summary="حفظ نصوص غلاف وثيقة المتطلبات وصفحة الاعتماد")
+def save_doc_settings(data: SrsDocSettingsIn, request: Request,
+                      cu: CurrentUser = Depends(require_permission("settings.manage")), db: Session = Depends(get_db)):
+    srs_template.save_doc_settings(db, data.model_dump(exclude_unset=True), cu, client_ip(request))
+    return srs_template.public_info(db)

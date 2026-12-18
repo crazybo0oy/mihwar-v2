@@ -38,10 +38,12 @@ from app.services import audit
 from app.services.attachments import IMAGE_EXT
 from app.services.development import MEETING_STAGES, _replaced_ids
 from app.services.lifecycle import _lock, sod_mode
+from app.services.srs_template import SOURCE, chapter_of, doc_settings
 
 SRS_STAGES = MEETING_STAGES  # approved_for_execution, in_development, acceptance, in_service
 SCENE_FIELDS = ("title", "description", "interactions", "decision_points", "feedback", "notes", "image_att_id")
-PREFILLED = ("introduction", "stakeholders", "objectives", "scenario_flow", "technical")
+PREFILLED = ("introduction", "stakeholders", "objectives", "scenario_flow", "technical", "purpose", "learning_objectives",
+             "scenario_description", "scenario_steps", "operation_modes", "interfaces_performance")
 
 
 def _invalid(msg: str, code: str = "invalid") -> AppError:
@@ -160,36 +162,74 @@ def _lines(pairs) -> str | None:
     return "\n".join(out) or None
 
 
-def prefill(db: Session, s: Scenario, code: str) -> str | None:
-    if code == "introduction":
+def _objectives(db: Session, s: Scenario) -> str | None:
+    objs = db.scalars(select(ScenarioObjective).where(ScenarioObjective.scenario_id == s.id)
+                      .order_by(ScenarioObjective.sort_order))
+    return "\n".join(f"{i}. {o.objective_text}" for i, o in enumerate(objs, 1)) or None
+
+
+def _devices(db: Session, s: Scenario) -> list[str]:
+    return [x for x in (d.device_text or _ref_name(db, d.device_id) for d in db.scalars(
+        select(ScenarioDevice).where(ScenarioDevice.scenario_id == s.id).order_by(ScenarioDevice.sort_order))) if x]
+
+
+def _yes_no(v, en: bool):
+    return None if v is None else (("Yes" if v else "No") if en else ("نعم" if v else "لا"))
+
+
+def prefill(db: Session, s: Scenario, code: str, lang: str = "ar") -> str | None:
+    """Text taken from the card for a new draft (None = nothing on the card: the section's default text applies).
+    2.1.0 template codes use English labels when the document language is English."""
+    en = lang == "en"
+    L = (lambda e, a: e) if en else (lambda e, a: a)  # noqa: E731
+    if code in ("introduction", "scenario_description"):
         return s.description or None
-    if code == "objectives":
-        objs = db.scalars(select(ScenarioObjective).where(ScenarioObjective.scenario_id == s.id)
-                          .order_by(ScenarioObjective.sort_order))
-        return "\n".join(f"{i}. {o.objective_text}" for i, o in enumerate(objs, 1)) or None
-    if code == "scenario_flow":
+    if code == "purpose":
+        tr = db.get(ScenarioTraining, s.id)
+        return "\n".join(x for x in ((tr.training_need, tr.problem_addressed) if tr else ()) if x) or None
+    if code in ("objectives", "learning_objectives"):
+        return _objectives(db, s)
+    if code in ("scenario_flow", "scenario_steps"):
         return "\n".join(f"{i}. {sc.title}" for i, sc in enumerate(live_scenes(db, s), 1)) or None
     if code == "stakeholders":
         adm = db.get(ScenarioAdministrative, s.id)
         tr = db.get(ScenarioTraining, s.id)
-        return _lines([("الجهة الطالبة", _ref_name(db, adm.requesting_entity_id) if adm else None),
-                       ("الجهة المستفيدة", _ref_name(db, adm.beneficiary_entity_id) if adm else None),
-                       ("الفئة المستهدفة", _ref_name(db, tr.target_group_id) if tr else None),
-                       ("المستوى الوظيفي المستهدف", tr.target_job_level if tr else None)])
-    if code == "technical":
+        rows = [(L("Client Department", "الجهة الطالبة"), _ref_name(db, adm.requesting_entity_id) if adm else None),
+                (L("Beneficiary", "الجهة المستفيدة"), _ref_name(db, adm.beneficiary_entity_id) if adm else None),
+                (L("Target Group", "الفئة المستهدفة"), _ref_name(db, tr.target_group_id) if tr else None),
+                (L("Target Job Level", "المستوى الوظيفي المستهدف"), tr.target_job_level if tr else None)]
+        if code == "stakeholders" and adm is not None:
+            rows += [(L("Project Design & Development", "التصميم والتطوير"), adm.developer_entity),
+                     (L("Project Manager", "مدير المشروع"), adm.project_manager),
+                     (L("Development Team", "فريق التطوير"), adm.team_members),
+                     (L("Responsible Programmer", "المبرمج المسؤول"), adm.responsible_programmer),
+                     (L("Subject Matter Expert", "خبير المحتوى"), adm.subject_expert)]
+        return _lines(rows)
+    if code == "operation_modes":
         t = db.get(ScenarioTechnical, s.id)
-        devices = [d.device_text or _ref_name(db, d.device_id) for d in db.scalars(
-            select(ScenarioDevice).where(ScenarioDevice.scenario_id == s.id).order_by(ScenarioDevice.sort_order))]
+        tr = db.get(ScenarioTraining, s.id)
+        multi = t.multi_user if t else None
+        return _lines([
+            (L("Players", "عدد المستخدمين"), None if multi is None else (
+                L("Multi-user", "متعدد المستخدمين") if multi else L("Single user", "مستخدم واحد"))),
+            (L("Trainees per session", "عدد المتدربين في الجلسة"), tr.trainees_per_session if tr else None),
+            (L("Session duration (hours)", "مدة الجلسة (ساعة)"), tr.duration_hours if tr else None),
+            (L("Delivery method", "طريقة التنفيذ"), tr.delivery_method if tr else None),
+            (L("Trainer role", "دور المدرب"), tr.trainer_role if tr else None),
+            (L("Network required", "يحتاج شبكة"), _yes_no(t.needs_network, en) if t else None)])
+    if code in ("technical", "interfaces_performance"):
+        t = db.get(ScenarioTechnical, s.id)
+        devices = _devices(db, s)
         if t is None and not devices:
             return None
-        return _lines([("التقنية", _ref_name(db, t.technology_id) if t else None),
-                       ("محرك التطوير", _ref_name(db, t.engine_id) if t else None),
-                       ("نوع النظارة", t.headset_type if t else None),
-                       ("الأجهزة المطلوبة", t.required_devices if t else None),
-                       ("الأجهزة", "، ".join(x for x in devices if x) or None),
-                       ("أنظمة التشغيل", t.supported_os if t else None),
-                       ("الحد الأدنى للمواصفات", t.min_specs if t else None),
-                       ("المواصفات الموصى بها", t.recommended_specs if t else None)])
+        return _lines([(L("Technology", "التقنية"), _ref_name(db, t.technology_id) if t else None),
+                       (L("Development engine", "محرك التطوير"), _ref_name(db, t.engine_id) if t else None),
+                       (L("User interface / headset", "نوع النظارة"), t.headset_type if t else None),
+                       (L("Hardware interface", "الأجهزة المطلوبة"), t.required_devices if t else None),
+                       (L("Devices", "الأجهزة"), "، ".join(devices) or None),
+                       (L("Operating system", "أنظمة التشغيل"), t.supported_os if t else None),
+                       (L("Minimum requirements", "الحد الأدنى للمواصفات"), t.min_specs if t else None),
+                       (L("Recommended requirements", "المواصفات الموصى بها"), t.recommended_specs if t else None)])
     return None
 
 
@@ -209,6 +249,7 @@ def _new_version(db: Session, s: Scenario, cu: CurrentUser, ip, summary: str | N
     db.flush()
     have: set[str] = set()
     order = 0
+    lang = doc_settings(db)["srs_language"]
     if prev is not None:
         for sec in sections_of(db, prev):
             db.add(SrsSection(srs_id=d.id, section_code=sec.section_code, title=sec.title, title_en=sec.title_en,
@@ -220,7 +261,8 @@ def _new_version(db: Session, s: Scenario, cu: CurrentUser, ip, summary: str | N
             continue
         order = ref.sort_order if prev is None else order + 10
         db.add(SrsSection(srs_id=d.id, section_code=ref.code, title=ref.name_ar, title_en=ref.name_en,
-                          body=prefill(db, s, ref.code) if prev is None else None, sort_order=order,
+                          body=(prefill(db, s, ref.code, lang) or ref.description) if prev is None else ref.description,
+                          sort_order=order,
                           created_by=cu.id, updated_by=cu.id))
     db.flush()
     audit.record(db, "srs_create", user=cu.user, ip=ip, entity_type="srs_document", entity_id=d.id,
@@ -541,9 +583,42 @@ def detail(db: Session, s: Scenario, d: SrsDocument) -> dict:
         "minutes_name": att.get(d.minutes_att_id),
         "meeting": ({"id": str(m.id), "meeting_date": _iso(m.meeting_date), "subject": m.subject} if m else None),
         "sections": [{"section_code": x.section_code, "title": x.title, "title_en": x.title_en, "body": x.body,
-                      "sort_order": x.sort_order} for x in sections_of(db, d)],
+                      "sort_order": x.sort_order, "chapter": chapter_of(x.section_code),
+                      "source": SOURCE.get(x.section_code, "user")} for x in sections_of(db, d)],
         "scenes": [_scene_out(sc, att) for sc in scenes], "scenes_frozen": frozen,
+        "history": _history(db, s, d), "card": _card_info(db, s), "template": _template_info(db, s),
     }
+
+
+def _history(db: Session, s: Scenario, d: SrsDocument) -> list[dict]:
+    """Revision history printed in the document: this version and the earlier ones of the same context."""
+    rows = [x for x in _docs(db, s, d.change_req_id) if x.version_no <= d.version_no]
+    if d.change_req_id and d.based_on_id and not any(x.id == d.based_on_id for x in rows):
+        base = db.get(SrsDocument, d.based_on_id)
+        rows += [base] if base is not None else []
+    return [{"version_no": x.version_no, "status": x.status, "created_at": _iso(x.created_at),
+             "approved_at": _iso(x.approved_at), "change_summary": x.change_summary}
+            for x in sorted(rows, key=lambda r: r.version_no)]
+
+
+def _card_info(db: Session, s: Scenario) -> dict:
+    adm = db.get(ScenarioAdministrative, s.id)
+    t = db.get(ScenarioTechnical, s.id)
+    return {"requesting_entity": _ref_name(db, adm.requesting_entity_id) if adm else None,
+            "technology": _ref_name(db, t.technology_id) if t else None,
+            "headset": (t.headset_type if t else None) or ("، ".join(_devices(db, s)) or None)}
+
+
+def _template_info(db: Session, s: Scenario) -> dict:
+    from app.services.customization import print_config
+    from app.services.srs_template import approval_text, signatories
+    cfg = doc_settings(db)
+    pc = print_config(db)
+    entity = _card_info(db, s)["requesting_entity"]
+    return {"language": cfg["srs_language"], "org_name": cfg["srs_org_name"], "center_name": cfg["srs_center_name"],
+            "dept_name": cfg["srs_dept_name"], "doc_title": f"{cfg['srs_doc_title']} {s.name_ar}",
+            "approval_text": approval_text(cfg, s.name_ar, entity), "signatories": signatories(cfg),
+            "print": {k: pc[k] for k in ("colors", "org_position", "show_center", "footer_text")}}
 
 
 def log_output(db: Session, s: Scenario, d: SrsDocument, kind: str, cu: CurrentUser, ip) -> None:

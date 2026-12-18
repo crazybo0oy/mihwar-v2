@@ -4,6 +4,7 @@ Seeded options are generic and non-sensitive. Administrators add, rename and dea
 from the reference-data screen; options are never deleted, so historical records keep their labels.
 Organisation units (sectors, departments, sections) live in the `departments` table.
 """
+from app.services.srs_catalog import SECTIONS as SRS_SECTIONS
 
 # code -> (Arabic name, parent category for two-level lists or None)
 CATEGORIES: dict[str, tuple[str, str | None]] = {
@@ -82,23 +83,11 @@ SYSTEM_OPTIONS: dict[str, list[tuple[str, str, str | None]]] = {
         ("medium", "متوسطة", "Medium"),
         ("low", "منخفضة", "Low"),
     ],
-    # 2.0.0-b3: default SRS structure until the owner's template arrives. The administrator renames, reorders,
-    # deactivates or adds sections from the reference-data screen; a new SRS version copies the active ones.
-    # Codes objectives / stakeholders / scenario_flow / technical are pre-filled from the card on the first draft.
-    "srs_section": [
-        ("introduction", "المقدمة والغرض من الوثيقة", "Introduction and purpose"),
-        ("scope", "نطاق السيناريو", "Scope"),
-        ("definitions", "التعريفات والمصطلحات", "Definitions and terms"),
-        ("stakeholders", "أصحاب المصلحة والفئة المستهدفة", "Stakeholders and target group"),
-        ("objectives", "الأهداف التعليمية", "Learning objectives"),
-        ("functional", "المتطلبات الوظيفية", "Functional requirements"),
-        ("non_functional", "المتطلبات غير الوظيفية", "Non-functional requirements"),
-        ("scenario_flow", "سير السيناريو", "Scenario flow"),
-        ("assessment", "التقييم واحتساب النتائج", "Assessment and scoring"),
-        ("technical", "المتطلبات الفنية والأجهزة", "Technical requirements and devices"),
-        ("constraints", "القيود والافتراضات", "Constraints and assumptions"),
-        ("acceptance", "معايير القبول", "Acceptance criteria"),
-    ],
+    # 2.1.0: the owner's SRS template (services/srs_template.py). The 2.0.0 default codes were deactivated by
+    # migration 0012; documents that used them keep their sections. The administrator renames, reorders,
+    # deactivates or adds sections, and edits each section's default text (description), from the
+    # reference-data screen; a new first draft copies the active ones.
+    "srs_section": [(c, ar, en) for c, ar, en, _, _ in SRS_SECTIONS],
     "gap_type": [
         ("data", "فجوة في البيانات والتوثيق", "Data and documentation"),
         ("instructional", "فجوة في التصميم التعليمي", "Instructional design"),

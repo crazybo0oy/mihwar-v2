@@ -101,7 +101,8 @@ function renderHead() {
       </div>
       <div class="d-flex gap-2 flex-wrap">
         <a class="btn btn-outline-secondary" href="#/scenarios"><i data-lucide="arrow-right"></i> ${tr("السجل")}</a>
-        <button type="button" class="btn btn-outline-primary" id="c-print"><i data-lucide="printer"></i> ${tr("طباعة")}</button>
+        <a class="btn btn-primary" href="#/stage-print?id=${encodeURIComponent(S.id)}" title="${tr("نموذج المرحلة بالشكل الموحد")}"><i data-lucide="file-text"></i> ${tr("طباعة المرحلة")}</a>
+        <button type="button" class="btn btn-outline-primary" id="c-print"><i data-lucide="printer"></i> ${tr("طباعة البطاقة")}</button>
         ${p.archive ? (archived
           ? `<button type="button" class="btn btn-outline-primary" id="c-restore"><i data-lucide="archive-restore"></i> ${tr("استعادة")}</button>`
           : `<button type="button" class="btn btn-danger-mh" id="c-archive"><i data-lucide="archive"></i> ${tr("أرشفة")}</button>`) : ""}

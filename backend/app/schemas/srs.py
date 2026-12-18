@@ -28,3 +28,14 @@ class SrsApprove(Versioned):
 class StoryboardIn(Versioned):
     """version = current version of the design tab (the scene list belongs to it)."""
     scenes: list[SceneIn] = Field(default_factory=list, max_length=200)
+
+
+class SrsDocSettingsIn(_In):
+    """2.1.0: texts of the SRS cover and approval page (system_settings group "srs")."""
+    srs_org_name: str | None = _limit(200)
+    srs_center_name: str | None = _limit(200)
+    srs_dept_name: str | None = _limit(200)
+    srs_doc_title: str | None = _limit(200)
+    srs_approval_text: str | None = _limit(2000)
+    srs_signatories: str | None = _limit(600)
+    srs_language: str | None = _limit(2)
