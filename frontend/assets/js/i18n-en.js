@@ -2708,4 +2708,13 @@ export default {
  "للتأكيد اكتب الرقم المرجعي:": "To confirm, type the reference number:",
  "ننصح بتنزيل نسخة كاملة من الإعدادات قبل الحذف. وإن أردت إخفاءه فقط فاستخدم الأرشفة.": "Download a full backup from Settings first. To only hide it, use Archive instead.",
  "يحذف السيناريو بكل بياناته: الطلب والدراسة ووثيقة الاحتياج ووثائق SRS والاجتماعات والخطة والتقييم والمرفقات.": "Deletes the scenario with all its data: request, study, needs analysis, SRS documents, meetings, plan, evaluation and attachments.",
+ "استغرق التحديث وقتًا أطول من المعتاد. إن لم يعد النظام، شغّل start_mihwar_native.bat وراجع ملف restart.log في مجلد logs.": "The update is taking longer than usual. If the system does not come back, run start_mihwar_native.bat and check restart.log in the logs folder.",
+ "بعد نسخ تحسينات جديدة إلى مجلد محور، اضغط هنا: يعيد النظام تشغيل نفسه ويطبّق التحديثات، ثم تُفتح الصفحة من جديد خلال دقيقة تقريبًا.": "After new improvements are copied to the MIHWAR folder, press here: the system restarts itself and applies the updates, then the page reopens in about a minute.",
+ "تحديث الآن": "Update now",
+ "تحديث النظام": "Update system",
+ "جار إعادة التشغيل وتطبيق التحديثات... لا تغلق الصفحة.": "Restarting and applying updates... do not close the page.",
+ "جار التحديث...": "Updating...",
+ "سيتوقف النظام لحظات ثم يعود بالتحديثات الجديدة. احفظ أي عمل مفتوح قبل المتابعة.": "The system will stop for a moment and come back with the new updates. Save any open work first.",
+ "هذا الزر يعمل فقط عند تشغيل محور على Windows دون Docker.": "This button works only when MIHWAR runs on Windows without Docker.",
+ "النسخ الاحتياطي والتحديث": "Backup and update",
 };

@@ -86,3 +86,12 @@ def test_backup_is_administrator_only(make_user):
     assert head.get("/api/data/backup").status_code == 403
     r = head.post("/api/data/backup/restore", files={"file": ("b.zip", b"x", "application/zip")})
     assert r.status_code == 403
+
+
+def test_restart_button_admin_only_and_native_only(admin, make_user):
+    # 2.1.0: the in-app "update system" button works only on native Windows; this test server is Linux.
+    assert admin.get("/api/system/restart").json() == {"available": False}
+    r = admin.post("/api/system/restart")
+    assert r.status_code == 409 and r.json()["error"]["code"] == "restart_unavailable"
+    viewer = make_user("viewer.restart", ["viewer"])
+    assert viewer.post("/api/system/restart").status_code == 403

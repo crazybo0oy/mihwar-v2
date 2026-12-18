@@ -1,6 +1,10 @@
+import base64
+import os
+import subprocess
 from datetime import timedelta
+from pathlib import Path
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
@@ -10,7 +14,11 @@ from app.models.base import utcnow
 from app.models.identity import LoginAttempt, Role, User, UserSession
 from app.models.system import AuditLog, SystemSetting
 from app.schemas.system import SystemStatusOut
+from app.core.errors import Conflict, Forbidden
+from app.security.catalog import ADMIN_ROLE
 from app.security.deps import CurrentUser, require_permission
+from app.security.sessions import client_ip
+from app.services import audit
 
 router = APIRouter(tags=["النظام"])
 
@@ -59,3 +67,46 @@ def system_status(_: CurrentUser = Depends(require_permission("dashboard.view"))
         audit_entries_total=db.scalar(select(func.count()).select_from(AuditLog)) or 0,
         migration_revision=revision,
     )
+
+
+# ------------------------------------------------------------------ 2.1.0: in-app restart ("update system")
+_RESTART_SCRIPT = Path(__file__).resolve().parents[3] / "deployment" / "windows-native" / "restart.ps1"
+
+
+def _restart_available() -> bool:
+    return os.name == "nt" and _RESTART_SCRIPT.is_file()
+
+
+def _admin_only(cu: CurrentUser) -> None:
+    if ADMIN_ROLE not in cu.role_codes:
+        raise Forbidden("هذا الإجراء لمدير النظام فقط.")
+
+
+@router.get("/system/restart", summary="هل يمكن تحديث النظام من داخله (2.1.0)")
+def restart_info(cu: CurrentUser = Depends(require_permission("settings.manage"))):
+    _admin_only(cu)
+    return {"available": _restart_available()}
+
+
+@router.post("/system/restart", summary="إعادة تشغيل النظام وتطبيق التحديثات (2.1.0)")
+def restart(request: Request, cu: CurrentUser = Depends(require_permission("settings.manage")),
+            db: Session = Depends(get_db)):
+    """Native Windows mode only: starts restart.ps1 detached (stop, then start, which applies database
+    updates). The browser waits for /api/health and reloads."""
+    _admin_only(cu)
+    if not _restart_available():
+        raise Conflict("التحديث من داخل النظام متاح فقط عند تشغيل محور على Windows دون Docker.",
+                       code="restart_unavailable")
+    audit.record(db, "restart", user=cu.user, entity_type="system", entity_label="تحديث النظام وإعادة تشغيله",
+                 ip=client_ip(request))
+    db.commit()
+    script = str(_RESTART_SCRIPT).replace("'", "''")
+    # Started through Start-Process so its parent is not the server: stop.ps1 ends the server's process
+    # tree and must not end this script with it. -EncodedCommand avoids any quoting problems in the path.
+    command = (f"Start-Process powershell -WindowStyle Hidden -ArgumentList "
+               f"@('-NoProfile','-ExecutionPolicy','Bypass','-File',('\"' + '{script}' + '\"'))")
+    encoded = base64.b64encode(command.encode("utf-16-le")).decode("ascii")
+    subprocess.Popen(  # noqa: S603,S607
+        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded],
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), close_fds=True)
+    return {"status": "restarting"}

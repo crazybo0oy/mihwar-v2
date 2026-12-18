@@ -22,7 +22,7 @@ const TABS = [
   ["demo", tr("وضع العرض التجريبي"), ["demo.manage"]],
   ["import", tr("استيراد البيانات"), ["data.import"]],
   ["export", tr("تصدير جميع البيانات"), ["data.export"]],
-  ["backup", tr("النسخ الاحتياطي"), ["data.export"]],
+  ["backup", tr("النسخ الاحتياطي والتحديث"), ["data.export"]],
 ];
 
 export async function render(el, { ctx, params }) {
@@ -654,7 +654,12 @@ async function exportTab(body) {
 
 // ------------------------------------------------------------------ 2.1.0: full backup / restore (administrator)
 async function backupTab(body) {
-  body.innerHTML = `<div class="mh-card mb-3"><div class="mh-card-head"><h2>${tr("تنزيل نسخة كاملة")}</h2></div><div class="mh-card-body">
+  body.innerHTML = `<div class="mh-card mb-3"><div class="mh-card-head"><h2>${tr("تحديث النظام")}</h2></div><div class="mh-card-body" id="up-box">
+      <p>${tr("بعد نسخ تحسينات جديدة إلى مجلد محور، اضغط هنا: يعيد النظام تشغيل نفسه ويطبّق التحديثات، ثم تُفتح الصفحة من جديد خلال دقيقة تقريبًا.")}</p>
+      <button type="button" class="btn btn-primary" id="up-go" disabled><i data-lucide="refresh-cw"></i> ${tr("تحديث النظام")}</button>
+      <div class="small text-muted mt-2 mh-hidden" id="up-na">${tr("هذا الزر يعمل فقط عند تشغيل محور على Windows دون Docker.")}</div>
+    </div></div>
+    <div class="mh-card mb-3"><div class="mh-card-head"><h2>${tr("تنزيل نسخة كاملة")}</h2></div><div class="mh-card-body">
       <p>${tr("ملف واحد فيه كل بيانات النظام والمرفقات والشعار وقالب Word. استخدمه لحفظ نسخة عندك، أو لنقل محور إلى كمبيوتر آخر.")}</p>
       <ul class="small"><li>${tr("الملف يحتوي على كل البيانات وكلمات المرور المشفرة: احفظه في مكان آمن.")}</li>
         <li>${tr("أنصح بتنزيل نسخة كل أسبوع، وقبل أي تحديث للنظام.")}</li></ul>
@@ -667,6 +672,33 @@ async function backupTab(body) {
       <input type="file" class="form-control mb-2" id="bk-file" accept=".zip,application/zip" aria-label="${esc(tr("ملف النسخة (ZIP)"))}">
       <button type="button" class="btn btn-danger" id="bk-up" disabled><i data-lucide="upload"></i> ${tr("استيراد النسخة")}</button>
     </div></div>`;
+  const upGo = body.querySelector("#up-go");
+  api("/system/restart").then((r) => {
+    if (r.available) upGo.disabled = false; else body.querySelector("#up-na").classList.remove("mh-hidden");
+  }).catch(() => body.querySelector("#up-na").classList.remove("mh-hidden"));
+  upGo.addEventListener("click", async () => {
+    const ok = await confirmDialog({ title: tr("تحديث النظام"), confirmText: tr("تحديث الآن"),
+      message: tr("سيتوقف النظام لحظات ثم يعود بالتحديثات الجديدة. احفظ أي عمل مفتوح قبل المتابعة.") });
+    if (!ok) return;
+    setBusy(upGo, true, tr("جار التحديث..."));
+    try { await api("/system/restart", { method: "POST" }); } catch (err) { toast(err.message, "error"); setBusy(upGo, false); return; }
+    const box = body.querySelector("#up-box");
+    box.insertAdjacentHTML("beforeend", `<div class="alert alert-info small mt-2" id="up-wait">${tr("جار إعادة التشغيل وتطبيق التحديثات... لا تغلق الصفحة.")}</div>`);
+    const started = Date.now();
+    let down = false;
+    const poll = async () => {
+      let up = false;
+      try { up = (await fetch("/api/health", { cache: "no-store" })).ok; } catch { up = false; }
+      if (!up) down = true;
+      if (up && (down || Date.now() - started > 20000)) { location.reload(); return; }
+      if (Date.now() - started > 180000) {
+        body.querySelector("#up-wait").textContent = tr("استغرق التحديث وقتًا أطول من المعتاد. إن لم يعد النظام، شغّل start_mihwar_native.bat وراجع ملف restart.log في مجلد logs.");
+        return;
+      }
+      setTimeout(poll, 2000);
+    };
+    setTimeout(poll, 3000);
+  });
   body.querySelector("#bk-down").addEventListener("click", async (e) => {
     setBusy(e.currentTarget, true, tr("جار تجهيز النسخة..."));
     try { toast(tr("تم تنزيل ") + (await download("/data/backup"))); } catch (err) { toast(err.message, "error"); }
