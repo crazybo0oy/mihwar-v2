@@ -187,8 +187,9 @@ def prefill(db: Session, s: Scenario, code: str, lang: str = "ar") -> str | None
     if code == "purpose":
         tr = db.get(ScenarioTraining, s.id)
         return "\n".join(x for x in ((tr.training_need, tr.problem_addressed) if tr else ()) if x) or None
-    if code in ("objectives", "learning_objectives"):
-        return _objectives(db, s)
+    if code in ("objectives", "learning_objectives"):  # 2.1.0: the approved TNA's objectives come first
+        from app.services.tna import approved_objectives
+        return approved_objectives(db, s) or _objectives(db, s)
     if code in ("scenario_flow", "scenario_steps"):
         return "\n".join(f"{i}. {sc.title}" for i, sc in enumerate(live_scenes(db, s), 1)) or None
     if code == "stakeholders":

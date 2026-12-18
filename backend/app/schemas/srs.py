@@ -60,3 +60,18 @@ class DossierPart(_In):
 class DossierIn(_In):
     parts: list[DossierPart] = Field(default_factory=list, max_length=40)
     srs_id: UUID | None = None
+
+
+class TnaCreate(_In):
+    """2.1.0: training needs analysis (TNA) document."""
+    change_summary: str | None = _limit(5000)
+
+
+class TnaUpdate(Versioned):
+    change_summary: str | None = _limit(5000)
+    sections: list[SrsSectionIn] = Field(default_factory=list, max_length=30)
+
+
+class TnaApprove(Versioned):
+    entity_approver: str = Field(min_length=3, max_length=300)
+    self_approval_reason: str | None = _limit(2000)

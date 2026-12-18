@@ -211,21 +211,24 @@ def _blocks(doc, blocks) -> None:
             X._para(doc, b.get("text") or "", rtl=True, size=10, color=X.GREY)
 
 
-def build(db, *, scenario: dict, tpl: dict, cover_rows: list, parts: list, srs_info: dict | None, month: str) -> bytes:
+def build(db, *, scenario: dict, tpl: dict, cover_rows: list, parts: list, srs_info: dict | None, month: str,
+          tag: str = "ملف السيناريو الكامل", subtitle: str = "SCENARIO COMPLETE FILE", toc: bool = True,
+          alert_row=None) -> bytes:
     token = X._PALETTE.set((tpl.get("print") or {}).get("colors"))
     try:
         doc, _ = X._base_document()
         sp = doc.sections[0]._sectPr
         if sp.find(qn("w:bidi")) is None:
             sp.append(OxmlElement("w:bidi"))
-        X.cover_page(doc, tpl, tag="ملف السيناريو الكامل", title=scenario["name_ar"],
-                     subtitle="SCENARIO COMPLETE FILE", name_en=scenario.get("name_en"), rows=cover_rows,
-                     alert_row=None, month=month)
-        X._page_break(doc)
-        X._heading(doc, "الفهرس", 1, True)
-        toc = doc.add_paragraph()
-        X._dir(toc, True)
-        X._field(toc, 'TOC \\o "1-1" \\h \\z \\u', "حدّث الفهرس من Word: انقر بزر الفأرة الأيمن ثم «تحديث الحقل».", True)
+        X.cover_page(doc, tpl, tag=tag, title=scenario["name_ar"],
+                     subtitle=subtitle, name_en=scenario.get("name_en"), rows=cover_rows,
+                     alert_row=alert_row, month=month)
+        if toc:
+            X._page_break(doc)
+            X._heading(doc, "الفهرس", 1, True)
+            tp = doc.add_paragraph()
+            X._dir(tp, True)
+            X._field(tp, 'TOC \\o "1-1" \\h \\z \\u', "حدّث الفهرس من Word: انقر بزر الفأرة الأيمن ثم «تحديث الحقل».", True)
         for i, part in enumerate(parts, 1):
             # page_break_before on the part's first paragraph: a separate break paragraph left an empty page
             # whenever the previous part ended at the bottom of a page
@@ -252,7 +255,7 @@ def build(db, *, scenario: dict, tpl: dict, cover_rows: list, parts: list, srs_i
             sec.different_first_page_header_footer = True
             hp = sec.header.add_paragraph()
             X._dir(hp, True, WD_ALIGN_PARAGRAPH.CENTER)
-            X._run(hp, f"ملف السيناريو الكامل  |  {scenario['reference_no']} – {X.clean(scenario['name_ar'])}", rtl=True,
+            X._run(hp, f"{tag}  |  {scenario['reference_no']} – {X.clean(scenario['name_ar'])}", rtl=True,
                    size=8, color=X._c("navy"))
             foot = ((tpl.get("print") or {}).get("footer_text") or "").strip()
             if foot:
@@ -269,10 +272,33 @@ def build(db, *, scenario: dict, tpl: dict, cover_rows: list, parts: list, srs_i
         X._PALETTE.reset(token)
 
 
-def file_name(scenario: dict) -> str:
+def file_name(scenario: dict, suffix: str = "Complete-File") -> str:
     ref = re.sub(r"[^A-Za-z0-9_-]+", "-", scenario["reference_no"]).strip("-")
     name = re.sub(r"\s+", " ", re.sub(r"[^A-Za-z0-9 _-]+", "", scenario.get("name_en") or "")).strip()[:80]
-    return " - ".join([ref] + ([name] if name else []) + ["Complete-File"]) + ".docx"
+    return " - ".join([ref] + ([name] if name else []) + [suffix]) + ".docx"
+
+
+TNA_STATUS = {"draft": "مسودة", "approved": "معتمدة", "superseded": "مستبدلة"}
+
+
+def tna_parts(info: dict) -> list[dict]:
+    """The TNA as dossier parts (Word): sections, revision history, approval and signatures."""
+    blocks = []
+    for i, x in enumerate(info["sections"], 1):
+        blocks.append({"t": "sec", "text": f"{i}. {x['title']}"})
+        blocks.append({"t": "box", "text": "" if x.get("is_default") else (x.get("body") or "")})
+    hist = [[str(h["version_no"]), TNA_STATUS.get(h["status"], h["status"]), (h.get("created_at") or "")[:10],
+             (h.get("approved_at") or "")[:10] or "—", h.get("change_summary") or "—"] for h in info["history"]]
+    appr = [{"t": "sec", "text": "سجل الإصدارات"},
+            {"t": "grid", "heads": ["الإصدار", "الحالة", "تاريخ الإنشاء", "تاريخ الاعتماد", "ملخص التغيير"], "rows": hist},
+            {"t": "sec", "text": "الاعتماد"},
+            {"t": "kv", "rows": [["حالة الوثيقة", TNA_STATUS.get(info["status"], info["status"])],
+                                 ["اعتمدها في النظام", info.get("approved_by_name") or "—"],
+                                 ["تاريخ الاعتماد", (info.get("approved_at") or "")[:10] or "—"],
+                                 ["ممثل الجهة الطالبة", info.get("entity_approver") or "—"]]},
+            {"t": "sigs", "heads": ["ممثل الجهة الطالبة", "معدّ الدراسة", "رئيس القسم"]}]
+    return [{"kicker": "TRAINING NEEDS ANALYSIS", "title": "تحليل الاحتياج التدريبي", "blocks": blocks},
+            {"kicker": "", "title": "الإصدارات والاعتماد", "blocks": appr}]
 
 
 _ = Pt  # keep the import used by templates that tune sizes
