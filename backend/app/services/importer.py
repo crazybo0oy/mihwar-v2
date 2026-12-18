@@ -3,11 +3,17 @@
 Flow: download template -> upload (preview batch: every row validated, duplicates flagged, nothing
 written to scenarios) -> correct rows in the preview -> confirm (only valid, non-duplicate rows are
 imported in one transaction) -> result kept in import_batches and the audit log.
+
+2.1.0: a row whose requesting / beneficiary entity is not in the reference list is no longer rejected: the
+entity is added to the "entity" list on confirm. A row that matches an existing (non-archived) scenario by
+reference number or name becomes an "update": on confirm only the fields that are still empty in that
+scenario are filled; nothing that was already entered is overwritten.
 """
 import csv
 import io
 import json
 import re
+import uuid
 from datetime import date, datetime
 
 from openpyxl import Workbook, load_workbook
@@ -73,6 +79,8 @@ DEVTYPE = {"داخلي": "internal", "خارجي": "external", "مشترك": "jo
 TRUE = {"نعم", "yes", "true", "1", "y", "صح"}
 FALSE = {"لا", "no", "false", "0", "n", "خطا"}
 REF_NO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{2,29}$")
+NEW_REF = "new:"          # clean value prefix for an entity that will be added on confirm
+AUTO_ADD = {"entity"}     # reference categories that may be extended from an import file
 
 
 # ------------------------------------------------------------------ template
@@ -189,8 +197,11 @@ class _Ctx:
             d.setdefault(normalize(r.code), r)
         self.existing_refs = {x.upper(): x for x in db.scalars(select(Scenario.reference_no))}
         self.existing_names = {}
-        for ref, nm in db.execute(select(Scenario.reference_no, Scenario.name_ar).where(Scenario.archived_at.is_(None))):
+        self.live = {}  # reference_no -> id, non-archived scenarios (the ones an import row may update)
+        for sid, ref, nm in db.execute(select(Scenario.id, Scenario.reference_no, Scenario.name_ar)
+                                       .where(Scenario.archived_at.is_(None))):
             self.existing_names.setdefault(normalize(nm), ref)
+            self.live[ref.upper()] = sid
 
 
 def _date(s: str):
@@ -224,7 +235,10 @@ def validate_row(ctx: _Ctx, values: dict) -> tuple[dict, list[str], list[str]]:
             clean[key] = raw.upper()
         elif kind == "ref":
             item = ctx.refs.get(extra, {}).get(normalize(raw))
-            if item is None:
+            if item is None and extra in AUTO_ADD and len(raw) <= 200:
+                warnings.append(f"ستضاف «{raw}» إلى قائمة الجهات عند تأكيد الاستيراد.")
+                clean[key] = NEW_REF + raw
+            elif item is None:
                 errors.append(f"«{raw}» ليس خيارا معتمدا في «{label}».")
                 clean[key] = None
             elif not item.is_active:
@@ -274,19 +288,40 @@ def validate_row(ctx: _Ctx, values: dict) -> tuple[dict, list[str], list[str]]:
     return clean, errors, warnings
 
 
+def _empty(v) -> bool:
+    return v is None or (isinstance(v, str) and not v.strip())
+
+
+def _fillable(db: Session, scenario_id, clean: dict) -> tuple[Scenario, list[str]]:
+    """Fields the row has a value for and the existing scenario has not (never overwrite)."""
+    s = db.get(Scenario, scenario_id)
+    adm = db.scalar(select(ScenarioAdministrative).where(ScenarioAdministrative.scenario_id == scenario_id))
+    tec = db.scalar(select(ScenarioTechnical).where(ScenarioTechnical.scenario_id == scenario_id))
+    keys = []
+    for k, *_ in COLUMNS:
+        if k in ("reference_no", "name_ar") or clean.get(k) is None:
+            continue
+        obj = s if k in BASIC else adm if k in ADMIN else tec
+        if obj is None or _empty(getattr(obj, k)):
+            keys.append(k)
+    return s, keys
+
+
 def _evaluate(db: Session, rows: list[dict]) -> list[dict]:
     ctx = _Ctx(db)
-    seen_refs, seen_names = {}, {}
+    seen_refs, seen_names, seen_targets = {}, {}, set()
     out = []
     for r in rows:
         clean, errors, warnings = validate_row(ctx, r["values"])
-        dup = None
+        dup, target = None, None
         ref = clean.get("reference_no")
         nm = normalize(clean.get("name_ar") or "")
         if ref and ref in ctx.existing_refs:
-            dup = f"الرقم المرجعي موجود مسبقا ({ctx.existing_refs[ref]})."
+            target = ctx.existing_refs[ref]
+            dup = f"الرقم المرجعي موجود مسبقا ({target})."
         elif nm and nm in ctx.existing_names:
-            dup = f"يوجد سيناريو بالاسم نفسه ({ctx.existing_names[nm]})."
+            target = ctx.existing_names[nm]
+            dup = f"يوجد سيناريو بالاسم نفسه ({target})."
         elif ref and ref in seen_refs:
             dup = f"الرقم المرجعي مكرر في الملف (الصف {seen_refs[ref]})."
         elif nm and nm in seen_names:
@@ -295,15 +330,30 @@ def _evaluate(db: Session, rows: list[dict]) -> list[dict]:
             seen_refs.setdefault(ref, r["row_no"])
         if nm:
             seen_names.setdefault(nm, r["row_no"])
-        status = "error" if errors else ("duplicate" if dup else "valid")
+        update_of, fills = None, []
+        live_id = ctx.live.get(target.upper()) if target else None
+        if not errors and live_id is not None:
+            if target in seen_targets:
+                dup = f"صف آخر في الملف يحدّث السيناريو نفسه ({target})."
+            else:
+                _, fills = _fillable(db, live_id, clean)
+                if fills:
+                    update_of, dup = target, None
+                    seen_targets.add(target)
+                    warnings.insert(0, f"سيحدَّث السيناريو {target}: تملأ الحقول الفارغة فقط ("
+                                    + "، ".join(LABEL[k] for k in fills) + ").")
+                else:
+                    dup = f"السيناريو موجود ({target}) ولا توجد حقول فارغة يملؤها هذا الصف."
+        status = "error" if errors else ("update" if update_of else "duplicate" if dup else "valid")
         out.append({"row_no": r["row_no"], "values": r["values"], "errors": errors, "warnings": warnings,
-                    "duplicate": dup, "status": status, "skip": r.get("skip", False)})
+                    "duplicate": dup, "status": status, "skip": r.get("skip", False), "update_of": update_of})
     return out
 
 
 def _counts(b: ImportBatch, rows: list[dict]) -> None:
     b.total_rows = len(rows)
-    b.valid_rows = sum(1 for r in rows if r["status"] == "valid" and not r["skip"])
+    # valid_rows = rows that confirm will write (new scenarios + updates of existing ones)
+    b.valid_rows = sum(1 for r in rows if r["status"] in ("valid", "update") and not r["skip"])
     b.error_rows = sum(1 for r in rows if r["status"] == "error")
     b.duplicate_rows = sum(1 for r in rows if r["status"] == "duplicate")
 
@@ -317,6 +367,7 @@ def batch_out(db: Session, b: ImportBatch, with_rows: bool = True) -> dict:
          "result": json.loads(b.result_summary) if b.result_summary else None, "version": b.version}
     if with_rows:
         d["rows"] = json.loads(b.payload or "[]")
+        d["update_rows"] = sum(1 for r in d["rows"] if r.get("status") == "update" and not r.get("skip"))
         d["columns"] = [{"key": k, "label": LABEL[k], "kind": kind} for k, _, kind, _ in COLUMNS]
     return d
 
@@ -372,11 +423,67 @@ def commit(db: Session, b: ImportBatch, version: int, cu: CurrentUser, ip: str |
     _editable(b, version)
     rows = _evaluate(db, json.loads(b.payload))  # re-check against the database as it is now
     ctx = _Ctx(db)
-    created = []
+    created, updated, new_entities = [], [], {}
+
+    def resolve(clean: dict) -> None:
+        for k, _, kind, cat in COLUMNS:
+            v = clean.get(k)
+            if kind == "ref" and isinstance(v, str) and v.startswith(NEW_REF):
+                name = v[len(NEW_REF):]
+                key = (cat, normalize(name))
+                if key not in new_entities:
+                    item = ctx.refs.get(cat, {}).get(key[1])
+                    if item is None:
+                        item = ReferenceData(category=cat, code=f"c-{uuid.uuid4().hex[:10]}", name_ar=name,
+                                             sort_order=900, created_by=cu.id, updated_by=cu.id)
+                        db.add(item)
+                        db.flush()
+                        ctx.refs.setdefault(cat, {})[key[1]] = item
+                        audit.record(db, "create", user=cu.user, ip=ip, entity_type="reference_data", entity_id=item.id,
+                                     entity_label=name, note=f"أضيفت تلقائيا من الاستيراد {b.file_name}")
+                    new_entities[key] = item
+                clean[k] = str(new_entities[key].id)
+
+    for r in rows:
+        if r["status"] != "update" or r["skip"]:
+            continue
+        clean, _, _ = validate_row(ctx, r["values"])
+        sid = ctx.live.get(r["update_of"].upper())
+        s, keys = _fillable(db, sid, clean)
+        if not keys:
+            continue
+        resolve(clean)
+        for k in ("created_on", "first_run_date"):
+            if clean.get(k):
+                clean[k] = date.fromisoformat(clean[k])
+        adm = db.scalar(select(ScenarioAdministrative).where(ScenarioAdministrative.scenario_id == s.id))
+        tec = db.scalar(select(ScenarioTechnical).where(ScenarioTechnical.scenario_id == s.id))
+        if adm is None and any(k in ADMIN for k in keys):
+            adm = ScenarioAdministrative(scenario_id=s.id, created_by=cu.id, updated_by=cu.id)
+            db.add(adm)
+        if tec is None and any(k in TECH for k in keys):
+            tec = ScenarioTechnical(scenario_id=s.id, created_by=cu.id, updated_by=cu.id)
+            db.add(tec)
+        for k in keys:
+            obj = s if k in BASIC else adm if k in ADMIN else tec
+            setattr(obj, k, clean[k])
+            obj.updated_by = cu.id
+        s.updated_by = cu.id
+        s.search_text = _search_text(s)
+        if s.data_status == "not_started":
+            s.data_status = "in_progress"
+        db.flush()
+        audit.record(db, "update", user=cu.user, ip=ip, entity_type="scenario", entity_id=s.id,
+                     entity_label=f"{s.reference_no} – {s.name_ar}",
+                     note=f"استكمال حقول فارغة من {b.file_name} (الصف {r['row_no']}): " + "، ".join(LABEL[k] for k in keys))
+        r["imported_as"] = s.reference_no
+        updated.append(s.reference_no)
+
     for r in rows:
         if r["status"] != "valid" or r["skip"]:
             continue
         clean, _, _ = validate_row(ctx, r["values"])
+        resolve(clean)
         basic = {k: clean[k] for k in BASIC}
         for k in ("created_on", "first_run_date"):
             basic[k] = date.fromisoformat(basic[k]) if basic[k] else None
@@ -406,12 +513,14 @@ def commit(db: Session, b: ImportBatch, version: int, cu: CurrentUser, ip: str |
     b.status = "committed"
     b.committed_at = utcnow()
     b.updated_by = cu.id
-    summary = {"imported": len(created), "skipped_errors": b.error_rows, "skipped_duplicates": b.duplicate_rows,
-               "skipped_by_user": sum(1 for r in rows if r["skip"] and r["status"] == "valid"),
-               "reference_numbers": created}
+    summary = {"imported": len(created), "updated": len(updated), "skipped_errors": b.error_rows,
+               "skipped_duplicates": b.duplicate_rows,
+               "skipped_by_user": sum(1 for r in rows if r["skip"] and r["status"] in ("valid", "update")),
+               "reference_numbers": created, "updated_reference_numbers": updated,
+               "new_entities": [e.name_ar for e in new_entities.values()]}
     b.result_summary = json.dumps(summary, ensure_ascii=False)
     audit.record(db, "import", user=cu.user, entity_type="import_batch", entity_id=b.id, entity_label=b.file_name, ip=ip,
-                 note=f"تم استيراد {len(created)} سيناريو؛ تجاوز {b.error_rows} بأخطاء و{b.duplicate_rows} مكرر")
+                 note=f"تم استيراد {len(created)} سيناريو وتحديث {len(updated)}؛ تجاوز {b.error_rows} بأخطاء و{b.duplicate_rows} مكرر")
     db.commit()
     return b
 
@@ -438,7 +547,7 @@ def errors_csv(b: ImportBatch) -> bytes:
     w = csv.writer(buf)
     w.writerow(["رقم الصف", "الحالة", "الأخطاء", "التكرار"] + [LABEL[k] for k, *_ in COLUMNS])
     for r in rows:
-        if r["status"] == "valid":
+        if r["status"] in ("valid", "update"):
             continue
         w.writerow([r["row_no"], "خطأ" if r["status"] == "error" else "مكرر", " | ".join(r["errors"]), r["duplicate"] or ""]
                    + [r["values"].get(k, "") for k, *_ in COLUMNS])

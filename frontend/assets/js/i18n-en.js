@@ -2488,4 +2488,12 @@ export default {
  "نص التذييل": "Footer text",
  "نموذج المرحلة بالشكل الموحد": "Stage form in the unified layout",
  "نموذج طلب تصميم سيناريو": "Scenario design request form",
+ "تحديث سيناريو موجود": "Update existing",
+ "تم تحديثها": "Updated",
+ "جهات أضيفت": "Entities added",
+ "سيناريو جديد": "new scenario(s)",
+ "، وتحديث": ", and update",
+ "سيناريو موجود (تملأ الحقول الفارغة فقط)": "existing scenario(s) (empty fields only)",
+ "الصفوف التي بها أخطاء أو المكررة أو المستبعدة لن تستورد. هل تريد المتابعة؟": "Rows with errors, duplicates or excluded rows will not be imported. Do you want to continue?",
+ "وتم تحديث": "Updated:",
 };

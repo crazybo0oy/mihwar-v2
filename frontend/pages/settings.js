@@ -474,7 +474,7 @@ async function demo(body) {
 }
 
 // ------------------------------------------------------------------ import
-const ST = { valid: ["ok", tr("صالح")], error: ["danger", tr("خطأ")], duplicate: ["warn", tr("مكرر")] };
+const ST = { valid: ["ok", tr("صالح")], error: ["danger", tr("خطأ")], duplicate: ["warn", tr("مكرر")], update: ["info", tr("تحديث")] };
 
 function batchView(box, b, reload) {
   const closed = b.status !== "preview";
@@ -489,7 +489,10 @@ function batchView(box, b, reload) {
           <div class="mh-chip"><span>${tr("صالحة للاستيراد")}</span><strong id="imp-valid">${fmtNumber(b.valid_rows)}</strong></div>
           <div class="mh-chip"><span>${tr("بها أخطاء")}</span><strong id="imp-errors">${fmtNumber(b.error_rows)}</strong></div>
           <div class="mh-chip"><span>${tr("مكررة")}</span><strong id="imp-dups">${fmtNumber(b.duplicate_rows)}</strong></div>
+          ${b.update_rows ? `<div class="mh-chip"><span>${tr("تحديث سيناريو موجود")}</span><strong id="imp-upd">${fmtNumber(b.update_rows)}</strong></div>` : ""}
           ${closed && b.status === "committed" ? `<div class="mh-chip"><span>${tr("تم استيرادها")}</span><strong id="imp-done">${fmtNumber(b.imported_rows)}</strong></div>` : ""}
+          ${closed && b.result && b.result.updated ? `<div class="mh-chip"><span>${tr("تم تحديثها")}</span><strong id="imp-updated">${fmtNumber(b.result.updated)}</strong></div>` : ""}
+          ${closed && b.result && (b.result.new_entities || []).length ? `<div class="mh-chip"><span>${tr("جهات أضيفت")}</span><strong id="imp-newent">${fmtNumber(b.result.new_entities.length)}</strong></div>` : ""}
         </div>
         ${closed ? "" : `<p class="small text-muted">${tr("لن يتم استيراد أي سجل قبل الضغط على «تأكيد الاستيراد». الصفوف التي بها أخطاء أو المكررة لا تستورد؛ صححها من زر «تصحيح» أو نزّلها وعدّلها ثم ارفعها من جديد.")}</p>`}
         <div class="table-responsive"><table class="table table-sm align-middle" id="imp-rows">
@@ -499,7 +502,7 @@ function batchView(box, b, reload) {
             ${cols.map((c) => `<td>${esc(r.values[c.key] || "")}</td>`).join("")}
             <td class="small">${[...r.errors.map((x) => `<div class="text-danger">${esc(x)}</div>`), r.duplicate ? `<div class="text-warning-emphasis">${esc(r.duplicate)}</div>` : "",
               ...r.warnings.map((x) => `<div class="text-muted">${esc(x)}</div>`)].join("")}</td>
-            ${closed ? "" : `<td class="text-center">${r.status === "valid" ? `<input type="checkbox" class="form-check-input" data-skip="${r.row_no}" ${r.skip ? "checked" : ""} aria-label="${tr("استبعاد الصف")} ${r.row_no}">` : ""}</td>
+            ${closed ? "" : `<td class="text-center">${r.status === "valid" || r.status === "update" ? `<input type="checkbox" class="form-check-input" data-skip="${r.row_no}" ${r.skip ? "checked" : ""} aria-label="${tr("استبعاد الصف")} ${r.row_no}">` : ""}</td>
               <td><button type="button" class="btn btn-sm btn-outline-primary" data-fix="${r.row_no}">${tr("تصحيح")}</button></td>`}
           </tr>`).join("")}</tbody></table></div>
       </div>
@@ -539,16 +542,17 @@ function batchView(box, b, reload) {
         const nb = await api(`/data/imports/${b.id}/rows/${r.row_no}`, { method: "PUT", body: { values, version: b.version } });
         closeModal();
         const nr = nb.rows.find((x) => x.row_no === r.row_no);
-        toast(nr.status === "valid" ? tr("أصبح الصف صالحا للاستيراد.") : tr("ما زال الصف يحتاج إلى تصحيح."), nr.status === "valid" ? "success" : "error");
+        const ok = nr.status === "valid" || nr.status === "update";
+        toast(ok ? tr("أصبح الصف صالحا للاستيراد.") : tr("ما زال الصف يحتاج إلى تصحيح."), ok ? "success" : "error");
         batchView(box, nb, reload);
       } catch (err) { toast(err.message, "error"); setBusy(ev.currentTarget, false); }
     });
   }));
   box.querySelector("#imp-commit").addEventListener("click", async (ev) => {
-    if (!(await confirmDialog({ title: tr("تأكيد الاستيراد"), message: `${tr("سيتم إنشاء")} ${b.valid_rows} ${tr("سيناريو جديد. الصفوف التي بها أخطاء أو المكررة أو المستبعدة لن تستورد. هل تريد المتابعة؟")}`, confirmText: tr("استيراد") }))) return;
+    if (!(await confirmDialog({ title: tr("تأكيد الاستيراد"), message: `${tr("سيتم إنشاء")} ${b.valid_rows - (b.update_rows || 0)} ${tr("سيناريو جديد")}${b.update_rows ? `${tr("، وتحديث")} ${b.update_rows} ${tr("سيناريو موجود (تملأ الحقول الفارغة فقط)")}` : ""}. ${tr("الصفوف التي بها أخطاء أو المكررة أو المستبعدة لن تستورد. هل تريد المتابعة؟")}`, confirmText: tr("استيراد") }))) return;
     try {
       const nb = await api(`/data/imports/${b.id}/commit`, { method: "POST", body: { version: b.version } });
-      toast(`${tr("تم استيراد")} ${nb.imported_rows} ${tr("سيناريو.")}`);
+      toast(`${tr("تم استيراد")} ${nb.imported_rows} ${tr("سيناريو.")}${nb.result && nb.result.updated ? ` ${tr("وتم تحديث")} ${nb.result.updated}.` : ""}`);
       batchView(box, nb, reload);
       reload();
     } catch (err) { toast(err.message, "error"); }

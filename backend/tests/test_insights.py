@@ -248,6 +248,51 @@ def test_import_keeps_old_reference_and_counter_skips_it(admin):
     assert one["reference_no"].endswith("-0001") and two["reference_no"].endswith("-0003")
 
 
+def test_import_adds_new_entity_and_fills_empty_fields_of_existing(admin):
+    """2.1.0: unknown entity is added on confirm; a row matching an existing scenario fills only empty fields."""
+    from app.services.importer import COLUMNS
+    keys = [k for k, *_ in COLUMNS]
+
+    def full(**vals):
+        return [vals.get(k, "") for k in keys]
+
+    st = opt_names(admin, "operational_status")
+    existing = new_scenario(admin, "سيناريو قائم للتحديث", keywords="كلمة أصلية")  # must NOT be overwritten
+    sid = existing["id"]
+    content = make_xlsx([
+        full(name_ar="سيناريو قائم للتحديث", keywords="كلمة من الملف", requesting_entity_id="جهة جديدة من الاستيراد",
+             description="وصف من الملف"),
+        full(name_ar="سيناريو جديد بجهة جديدة", requesting_entity_id="جهة جديدة من الاستيراد",
+             operational_status_id=st["active"]),
+        full(name_ar="سيناريو قائم للتحديث", description="صف ثان لنفس السيناريو"),
+        full(name_ar="سيناريو بتقنية خاطئة", technology_id="تقنية غير موجودة"),
+    ])
+    b = admin.post("/api/data/imports", files={"file": ("ent.xlsx", content, "application/octet-stream")}).json()
+    by = {x["row_no"]: x for x in b["rows"]}
+    assert by[2]["status"] == "update" and by[2]["update_of"] == existing["reference_no"]
+    assert "الكلمات المفتاحية" not in by[2]["warnings"][0] and "الجهة الطالبة" in by[2]["warnings"][0]
+    assert by[3]["status"] == "valid" and any("ستضاف" in w for w in by[3]["warnings"])
+    assert by[4]["status"] == "duplicate"
+    assert by[5]["status"] == "error"  # only the entity list is extended automatically
+    assert b["valid_rows"] == 2 and b["update_rows"] == 1
+    # nothing written during preview
+    ents = admin.get("/api/reference/items", params={"category": "entity"}).json()
+    assert not any(e["name_ar"] == "جهة جديدة من الاستيراد" for e in ents)
+    d = admin.post(f"/api/data/imports/{b['id']}/commit", json={"version": b["version"]}).json()
+    assert d["status"] == "committed" and d["imported_rows"] == 1
+    assert d["result"]["updated"] == 1 and d["result"]["new_entities"] == ["جهة جديدة من الاستيراد"]
+    ents = admin.get("/api/reference/items", params={"category": "entity"}).json()
+    assert sum(1 for e in ents if e["name_ar"] == "جهة جديدة من الاستيراد") == 1  # added once, used twice
+    after = admin.get(f"/api/scenarios/{sid}").json()
+    assert after["basic"]["keywords"] == "كلمة أصلية"          # not overwritten
+    assert after["basic"]["description"] == "وصف من الملف"    # was empty, filled
+    assert after["sections"]["administrative"]["requesting_entity_id"]
+    assert admin.get("/api/scenarios", params={"q": "سيناريو قائم للتحديث"}).json()["total"] == 1  # no duplicate created
+    # importing the same file again: nothing left to fill -> duplicates only
+    b2 = admin.post("/api/data/imports", files={"file": ("ent.xlsx", content, "application/octet-stream")}).json()
+    assert {x["row_no"]: x["status"] for x in b2["rows"]}[2] == "duplicate"
+
+
 def test_import_csv_bad_files_and_permission(admin, make_user):
     from app.services.importer import COLUMNS
     buf = io.StringIO()
