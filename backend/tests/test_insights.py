@@ -469,3 +469,16 @@ def test_import_training_data_and_new_classifications(admin):
     again = make_xlsx([full(name_ar="سيناريو تدريبي قائم", training_need="قيمة أخرى", objectives="هدف آخر")])
     b2 = admin.post("/api/data/imports", files={"file": ("t2.xlsx", again, "application/octet-stream")}).json()
     assert b2["rows"][0]["status"] == "duplicate"
+
+
+def test_import_history_remove_keeps_scenarios(admin, make_user):
+    from app.services.importer import COLUMNS
+    content = make_xlsx([[{"name_ar": "سيناريو من عملية محذوفة"}.get(k, "") for k, *_ in COLUMNS]])
+    b = admin.post("/api/data/imports", files={"file": ("del.xlsx", content, "application/octet-stream")}).json()
+    admin.post(f"/api/data/imports/{b['id']}/commit", json={"version": b["version"]})
+    head = make_user("head-del", ["section_head"])
+    assert head.delete(f"/api/data/imports/{b['id']}").status_code == 403
+    assert admin.delete(f"/api/data/imports/{b['id']}").status_code == 204
+    assert all(x["id"] != b["id"] for x in admin.get("/api/data/imports").json()["items"])
+    assert admin.get(f"/api/data/imports/{b['id']}").status_code == 404
+    assert admin.get("/api/scenarios", params={"q": "سيناريو من عملية محذوفة"}).json()["total"] == 1

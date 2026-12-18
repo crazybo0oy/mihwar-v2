@@ -172,6 +172,21 @@ def import_cancel(batch_id: UUID, data: VersionIn, request: Request,
     return importer.batch_out(db, b, with_rows=False)
 
 
+@router.delete("/data/imports/{batch_id}", status_code=204, summary="حذف عملية من سجل الاستيراد (لا يمس السيناريوهات)")
+def import_remove(batch_id: UUID, request: Request, cu: CurrentUser = Depends(require_permission("data.import")),
+                  db: Session = Depends(get_db)):
+    importer.remove(db, importer.get_batch(db, batch_id), cu, client_ip(request))
+    return Response(status_code=204)
+
+
+@router.post("/data/imports/{batch_id}/undo", summary="التراجع عن استيراد: حذف السيناريوهات التي أنشأها – مدير النظام")
+def import_undo(batch_id: UUID, request: Request, cu: CurrentUser = Depends(require_permission("data.import")),
+                db: Session = Depends(get_db)):
+    if ADMIN_ROLE not in cu.role_codes:
+        raise Forbidden("التراجع عن الاستيراد لمدير النظام فقط.")
+    return {"deleted": importer.undo(db, importer.get_batch(db, batch_id), cu, client_ip(request))}
+
+
 @router.get("/data/imports/{batch_id}/errors.csv", summary="تنزيل الصفوف الخاطئة والمكررة لتصحيحها")
 def import_errors(batch_id: UUID, cu: CurrentUser = Depends(require_permission("data.import")),
                   db: Session = Depends(get_db)):

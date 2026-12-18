@@ -73,8 +73,10 @@ function draw() {
   const { pane, data: d } = D;
   const isChange = d.mode === "change";
   if (d.mode !== "full" && !isChange) {
-    pane.innerHTML = `${d.mode === "versions" ? `<div class="alert alert-light border small">${tr("هذه البطاقة لسيناريو قائم (حصر): يعرض سجل الإصدارات فقط. سجل التطوير متاح لطلبات التصميم المعتمدة للتنفيذ.")}</div>` : ""}${versionsCard(d)}`;
+    pane.innerHTML = `${d.mode === "versions" ? `<div class="alert alert-light border small">${tr("هذه البطاقة لسيناريو قائم (حصر): تعرض وثيقة المتطلبات (SRS) وسجل الإصدارات. سجل التطوير متاح لطلبات التصميم المعتمدة للتنفيذ.")}</div>` : ""}${d.mode === "versions" ? `<div id="dv-srs"></div>` : ""}${versionsCard(d)}`;
     icons(pane);
+    const box = pane.querySelector("#dv-srs");
+    if (box) renderSrs(box, { scenarioId: D.scenarioId }).catch((err) => toast(validationMessage(err), "error"));
     return;
   }
   const c = d.can;

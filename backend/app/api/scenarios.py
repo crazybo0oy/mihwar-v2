@@ -2,10 +2,11 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.errors import NotFound
+from app.core.errors import AppError, Forbidden, NotFound
 from app.models.scenario import LIFECYCLE_STAGES, Scenario, ScenarioImpactRecord, ScenarioUsageRecord
 from app.schemas.scenarios import (
     AdministrativeIn, BasicCreate, BasicUpdate, DesignIn, ImpactIn, ImpactUpdate, RequestIn, ResultsIn, ScenarioPage,
@@ -13,7 +14,8 @@ from app.schemas.scenarios import (
 )
 from app.security.deps import CurrentUser, require_permission
 from app.security.sessions import client_ip
-from app.services import access, lifecycle
+from app.security.catalog import ADMIN_ROLE
+from app.services import access, lifecycle, scenario_delete
 from app.services import scenarios as svc
 from app.services.scenarios import row_dict
 
@@ -102,6 +104,24 @@ def archive(scenario_id: UUID, data: VersionOnly, request: Request,
             cu: CurrentUser = Depends(require_permission("scenarios.archive")), db: Session = Depends(get_db)):
     s = svc.archive(db, _get(db, cu, scenario_id), data.version, cu, client_ip(request))
     return {"id": str(s.id), "archived_at": s.archived_at.isoformat(), "version": s.version}
+
+
+class _DeleteIn(BaseModel):
+    confirm_reference_no: str = Field(max_length=40)
+
+
+@router.post("/{scenario_id}/delete", summary="حذف السيناريو نهائيا بكل بياناته – مدير النظام")
+def delete_permanently(scenario_id: UUID, data: _DeleteIn, request: Request,
+                       cu: CurrentUser = Depends(require_permission("scenarios.archive")), db: Session = Depends(get_db)):
+    if ADMIN_ROLE not in cu.role_codes:
+        raise Forbidden("الحذف النهائي لمدير النظام فقط.")
+    s = db.get(Scenario, scenario_id)
+    if s is None:
+        raise NotFound("السيناريو غير موجود.")
+    if data.confirm_reference_no.strip().upper() != s.reference_no.upper():
+        raise AppError("الرقم المرجعي المكتوب لا يطابق رقم السيناريو.", code="confirm_mismatch")
+    scenario_delete.delete_scenarios(db, [s.id], cu, client_ip(request), "حذف نهائي من بطاقة السيناريو")
+    return {"deleted": 1}
 
 
 @router.post("/{scenario_id}/restore", summary="استعادة سيناريو")

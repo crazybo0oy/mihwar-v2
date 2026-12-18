@@ -61,7 +61,8 @@ def _need(cu: CurrentUser, perm: str) -> None:
 
 
 def available(s: Scenario) -> bool:
-    return s.origin == "request" and s.lifecycle_stage in SRS_STAGES
+    # 2.1.0: existing (inventory) scenarios can have an SRS too (Bu documents the 30 imported scenarios).
+    return s.origin == "inventory" or (s.origin == "request" and s.lifecycle_stage in SRS_STAGES)
 
 
 def can_upload_storyboard(cu: CurrentUser, s: Scenario) -> bool:
@@ -99,6 +100,8 @@ def _live(db: Session, s: Scenario, cr=None) -> str:
         _lock(db, s)
         ensure_linkable(db, s, cr, "srs")
         return "change"
+    if s.origin == "inventory":  # 2.1.0: an existing scenario documents its SRS at any time
+        return _lock(db, s) or "in_service"
     if s.origin != "request":
         raise Conflict("وثيقة المتطلبات متاحة لطلبات التصميم في هذه الدفعة.", code="not_a_request")
     stage = _lock(db, s)

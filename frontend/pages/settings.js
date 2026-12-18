@@ -572,6 +572,7 @@ function batchView(box, b, reload) {
 }
 
 async function importTab(body, ctx, params) {
+  const isAdmin = (ctx?.me?.roles || []).some((r) => r.code === "admin");
   body.innerHTML = `
     <div class="mh-card"><div class="mh-card-head"><h2>${tr("استيراد السيناريوهات من Excel أو CSV")}</h2></div><div class="mh-card-body">
       <ol class="small mb-3"><li>${tr("نزّل القالب الموحد واملأه (سيناريو في كل صف).")}</li><li>${tr("ارفع الملف لعرض المعاينة: يتحقق النظام من كل صف ويكتشف المكرر.")}</li>
@@ -591,12 +592,30 @@ async function importTab(body, ctx, params) {
       <thead><tr><th>${tr("الملف")}</th><th>${tr("التاريخ")}</th><th>${tr("المستخدم")}</th><th>${tr("الحالة")}</th><th>${tr("الصفوف")}</th><th>${tr("صالحة")}</th><th>${tr("أخطاء")}</th><th>${tr("مكررة")}</th><th>${tr("مستوردة")}</th><th></th></tr></thead>
       <tbody>${h.items.map((b) => `<tr><td>${esc(b.file_name)}</td><td>${fmtDateTime(b.created_at)}</td><td>${esc(b.created_by_name || "")}</td>
         <td>${{ preview: tr("بانتظار التأكيد"), committed: tr("تم الاستيراد"), cancelled: tr("ملغاة") }[b.status]}</td><td>${b.total_rows}</td><td>${b.valid_rows}</td><td>${b.error_rows}</td><td>${b.duplicate_rows}</td><td>${b.imported_rows}</td>
-        <td><button type="button" class="btn btn-sm btn-outline-secondary" data-open="${esc(b.id)}">${tr("عرض")}</button></td></tr>`).join("")}</tbody></table></div>`
+        <td class="text-nowrap"><button type="button" class="btn btn-sm btn-outline-secondary" data-open="${esc(b.id)}">${tr("عرض")}</button>
+          ${isAdmin && b.status === "committed" ? `<button type="button" class="btn btn-sm btn-outline-warning" data-undo="${esc(b.id)}" data-name="${esc(b.file_name)}"><i data-lucide="undo-2"></i> ${tr("تراجع")}</button>` : ""}
+          <button type="button" class="btn btn-sm btn-outline-danger" data-del="${esc(b.id)}" data-name="${esc(b.file_name)}" aria-label="${esc(tr("حذف"))} ${esc(b.file_name)}"><i data-lucide="trash-2"></i></button></td></tr>`).join("")}</tbody></table></div>`
       : emptyState(tr("لا توجد عمليات استيراد سابقة."));
     icons(hist);
     hist.querySelectorAll("[data-open]").forEach((x) => x.addEventListener("click", async () => {
       batchView(prev, await api(`/data/imports/${x.dataset.open}`), loadHist);
       prev.scrollIntoView({ behavior: "smooth" });
+    }));
+    hist.querySelectorAll("[data-undo]").forEach((x) => x.addEventListener("click", async () => {
+      const ok = await confirmDialog({ title: tr("التراجع عن الاستيراد"), danger: true, confirmText: tr("تراجع وحذف"),
+        message: `${x.dataset.name}: ` + tr("تحذف نهائيا السيناريوهات الجديدة التي أنشأتها هذه العملية بكل بياناتها، ولا يمكن التراجع عن ذلك. السيناريوهات التي حدّثتها فقط لا تحذف. ننصح بتنزيل نسخة كاملة أولا.") });
+      if (!ok) return;
+      try {
+        const r = await api(`/data/imports/${x.dataset.undo}/undo`, { method: "POST" });
+        prev.innerHTML = ""; toast(tr("تم التراجع. عدد السيناريوهات المحذوفة: ") + r.deleted); loadHist();
+      } catch (err) { toast(err.message, "error"); }
+    }));
+    hist.querySelectorAll("[data-del]").forEach((x) => x.addEventListener("click", async () => {
+      const ok = await confirmDialog({ title: tr("حذف من السجل"), danger: true, confirmText: tr("حذف"),
+        message: `${x.dataset.name}: ` + tr("تحذف العملية من سجل الاستيراد فقط، ولا تتأثر السيناريوهات التي استوردتها.") });
+      if (!ok) return;
+      try { await api(`/data/imports/${x.dataset.del}`, { method: "DELETE" }); prev.innerHTML = ""; toast(tr("تم الحذف من السجل")); loadHist(); }
+      catch (err) { toast(err.message, "error"); }
     }));
   };
   body.querySelector("#imp-template").addEventListener("click", () => download("/data/import/template").catch((e) => toast(e.message, "error")));

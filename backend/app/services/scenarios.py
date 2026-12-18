@@ -23,6 +23,7 @@ from app.models.scenario import (
 )
 from app.models.system import SystemSetting
 from app.security.deps import CurrentUser
+from app.security.catalog import ADMIN_ROLE
 from app.services import access, audit, completeness, lifecycle, workflow
 
 # --------------------------------------------------------------------------------------------
@@ -500,6 +501,7 @@ def build_card(db: Session, s: Scenario, cu: CurrentUser) -> dict:
         "permissions": {
             **{sec: access.can_edit_section(cu, s, sec) for sec in access.SECTION_PERMS},
             "archive": cu.has("scenarios.archive") and access.can_view(cu, s),
+            "delete": cu.has("scenarios.archive") and ADMIN_ROLE in cu.role_codes,
             "upload": cu.has("documents.upload") and s.archived_at is None and s.data_status != "approved",
             "view_documents": cu.has("documents.view"),
         },

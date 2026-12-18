@@ -155,12 +155,15 @@ def test_versions_prefill_approval_and_immutability(admin):
     assert {"srs_create", "srs_update", "srs_approve"} <= set(acts)
 
 
-def test_inventory_and_request_stage_cards_have_no_srs(admin):
+def test_inventory_card_can_have_srs(admin):
+    # 2.1.0: existing (imported) scenarios document their SRS too.
     inv = admin.post("/api/scenarios", json={"origin": "inventory", "name_ar": "سيناريو قائم"}).json()["id"]
     d = srs(admin, inv)
-    assert not d["available"] and not d["can"]["create"]
-    assert new_version(admin, inv, expect=409)["error"]["code"] == "not_a_request"
-    img(admin, inv, expect=403)
+    assert d["available"] and d["can"]["create"]
+    v = version(admin, inv, new_version(admin, inv)["created_id"])
+    save(admin, inv, v, {"scope": "نطاق السيناريو القائم"})
+    r = admin.get(f"/api/scenarios/{inv}/srs/{v["id"]}/export")
+    assert r.status_code == 200
 
 
 # ------------------------------------------------------------------ separation of duties

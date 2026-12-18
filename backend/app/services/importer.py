@@ -597,6 +597,31 @@ def cancel(db: Session, b: ImportBatch, version: int, cu: CurrentUser, ip: str |
     return b
 
 
+def remove(db: Session, b: ImportBatch, cu: CurrentUser, ip: str | None) -> None:
+    """Hide a batch from the import history (archived, never deleted). Scenarios it imported are untouched."""
+    b.archived_at = utcnow()
+    b.archived_by = cu.id
+    if b.status == "preview":
+        b.status = "cancelled"
+    audit.record(db, "archive", user=cu.user, entity_type="import_batch", entity_id=b.id, entity_label=b.file_name, ip=ip,
+                 note="حذف من سجل الاستيراد (السيناريوهات المستوردة لم تتأثر)")
+    db.commit()
+
+
+def undo(db: Session, b: ImportBatch, cu: CurrentUser, ip: str | None) -> int:
+    """Delete permanently the scenarios this import CREATED, then hide the batch. Fields an import filled in
+    existing scenarios ("update" rows) are not reverted."""
+    from app.services import scenario_delete
+    if b.status != "committed":
+        raise Conflict("لا يوجد استيراد مؤكد للتراجع عنه.", code="batch_not_committed")
+    refs = json.loads(b.result_summary or "{}").get("reference_numbers", [])
+    ids = list(db.scalars(select(Scenario.id).where(Scenario.reference_no.in_(refs)))) if refs else []
+    n = scenario_delete.delete_scenarios(db, ids, cu, ip, f"تراجع عن الاستيراد {b.file_name}") if ids else 0
+    b = db.get(ImportBatch, b.id)
+    remove(db, b, cu, ip)
+    return n
+
+
 def list_batches(db: Session, limit: int = 50) -> list[dict]:
     q = select(ImportBatch).where(ImportBatch.archived_at.is_(None)).order_by(ImportBatch.created_at.desc()).limit(limit)
     return [batch_out(db, b, with_rows=False) for b in db.scalars(q)]

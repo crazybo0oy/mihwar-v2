@@ -140,6 +140,7 @@ function renderHead() {
         ${p.archive ? (archived
           ? `<button type="button" class="btn btn-outline-primary" id="c-restore"><i data-lucide="archive-restore"></i> ${tr("استعادة")}</button>`
           : `<button type="button" class="btn btn-outline-danger" id="c-archive"><i data-lucide="archive"></i> ${tr("أرشفة")}</button>`) : ""}
+        ${p.delete ? `<button type="button" class="btn btn-danger" id="c-delete"><i data-lucide="trash-2"></i> ${tr("حذف نهائي")}</button>` : ""}
       </div>
     </div>`;
   const wf = S.card.workflow;
@@ -177,6 +178,37 @@ function renderHead() {
   if (arch) arch.addEventListener("click", () => archiveAction("archive"));
   const rest = head.querySelector("#c-restore");
   if (rest) rest.addEventListener("click", () => archiveAction("restore"));
+  const del = head.querySelector("#c-delete");
+  if (del) del.addEventListener("click", deleteScenario);
+}
+
+// 2.1.0: permanent delete (admin only). The owner types the reference number to confirm.
+function deleteScenario() {
+  const ref = S.card.reference_no;
+  const box = openModal({
+    title: tr("حذف السيناريو نهائيا"),
+    body: `<div class="alert alert-danger small"><strong>${tr("تحذير: لا يمكن التراجع عن هذا الحذف.")}</strong>
+        ${tr("يحذف السيناريو بكل بياناته: الطلب والدراسة ووثيقة الاحتياج ووثائق SRS والاجتماعات والخطة والتقييم والمرفقات.")}
+        ${tr("ننصح بتنزيل نسخة كاملة من الإعدادات قبل الحذف. وإن أردت إخفاءه فقط فاستخدم الأرشفة.")}</div>
+      <div class="mb-1 fw-semibold">${esc(S.card.basic.name_ar || "")}</div>
+      <label class="form-label" for="del-ref">${tr("للتأكيد اكتب الرقم المرجعي:")} <span dir="ltr" class="fw-semibold">${esc(ref)}</span></label>
+      <input class="form-control" id="del-ref" dir="ltr" autocomplete="off">`,
+    footer: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${tr("إلغاء")}</button>
+      <button type="button" class="btn btn-danger" id="del-go" disabled><i data-lucide="trash-2"></i> ${tr("حذف نهائي")}</button>`,
+  });
+  const input = box.querySelector("#del-ref");
+  const go = box.querySelector("#del-go");
+  input.addEventListener("input", () => { go.disabled = input.value.trim().toLowerCase() !== String(ref).toLowerCase(); });
+  go.addEventListener("click", async () => {
+    setBusy(go, true, tr("جار الحذف..."));
+    try {
+      await api(`/scenarios/${S.id}/delete`, { method: "POST", body: { confirm_reference_no: input.value.trim() } });
+      closeModal();
+      S.dirty.clear();
+      toast(tr("تم حذف السيناريو نهائيا."));
+      location.hash = "#/scenarios";
+    } catch (err) { toast(validationMessage(err), "error"); setBusy(go, false); }
+  });
 }
 
 async function archiveAction(action) {
