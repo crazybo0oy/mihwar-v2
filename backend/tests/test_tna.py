@@ -118,3 +118,23 @@ def test_migration_0013_up_and_down(admin):
     finally:
         command.upgrade(cfg, "head")
         eng.dispose()
+
+
+def test_flexible_personal_use_tna_and_study_document(admin, requesting_entity):  # noqa: F811
+    """2.1.0 (personal use): TNA approval needs neither complete sections nor an entity name; the study document
+    exports to Word; the technical opinion lands in the study tab."""
+    set_sod(admin, "off")
+    sid = new_request(admin)
+    d = create(admin, sid)
+    r = admin.post(f"/api/scenarios/{sid}/tna/{d['id']}/approve", json={"version": d["version"]})
+    assert r.status_code == 200, r.text
+    v = admin.get(f"/api/scenarios/{sid}").json()["lifecycle"]["request"]["version"]
+    r = admin.put(f"/api/scenarios/{sid}/request", json={"version": v, "tech_tools": "Unity", "tech_approach": "إعادة استخدام",
+                                                         "tech_attendees": "أحمد", "tech_requirements": "Quest 3"})
+    assert r.status_code == 200 and r.json()["lifecycle"]["request"]["tech_tools"] == "Unity"
+    r = admin.post(f"/api/scenarios/{sid}/dossier/export", json={"kind": "study", "parts": [
+        {"title": "الجدوى والرأي الفني", "blocks": [{"t": "kv", "rows": [["البرامج والأدوات", "Unity"]]}]}]})
+    assert r.status_code == 200 and "Study" in r.headers["content-disposition"], r.text
+    doc = Document(io.BytesIO(r.content))
+    text = "\n".join([p.text for p in doc.paragraphs] + [c.text for t in doc.tables for row in t.rows for c in row.cells])
+    assert "وثيقة دراسة طلب السيناريو" in text and "Unity" in text

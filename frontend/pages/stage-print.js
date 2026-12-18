@@ -57,8 +57,8 @@ export function stageContent(card, dev, stage) {
   if (stage === "new_request") {
     parts.push(B.sec(tr("بيانات الطلب")), requestRows, B.sec(tr("ملخص الفكرة أو المشكلة")), B.box(r.idea_summary || b.description));
   } else if (stage === "under_study") {
-    parts.push(B.sec(tr("بيانات الطلب")), requestRows, B.sec(tr("الدراسة الأولية للاحتياج التدريبي")), B.box(r.initial_study),
-      B.sec(tr("نتيجة الدراسة")), B.kv([[tr("معد الدراسة"), r.study_by_name], ...studyFields.filter((f) => f.name !== "initial_study").map((f) => [f.label, fieldValue(f, r[f.name])])]));
+    parts.push(B.sec(tr("بيانات الطلب")), requestRows, B.sec(tr("ملخص الفكرة أو المشكلة")), B.box(r.idea_summary || b.description),
+      B.sec(tr("الجدوى والرأي الفني")), B.kv([[tr("معد الدراسة"), r.study_by_name], ...studyFields.map((f) => [f.label, fieldValue(f, r[f.name])])]));
   } else if (stage === "approved_for_execution" || SIDE.includes(stage)) {
     parts.push(B.sec(tr("ملخص الدراسة")), B.kv([[tr("الجهة الطالبة"), ref(adm.requesting_entity_id)], [tr("قرار الجدوى"), FEASIBILITY[r.feasibility] || r.feasibility],
       [tr("المدة التقديرية (يوم)"), r.est_duration_days], [tr("الجهد التقديري (يوم عمل)"), r.est_effort_days]]));

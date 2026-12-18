@@ -10,9 +10,10 @@ import { t as tr } from "../assets/js/i18n.js";
 // Purely presentational: every rule is still enforced by the server.
 import { esc } from "../assets/js/ui.js";
 
-const REQ_STEPS = [tr("الطلب"), tr("الدراسة والاحتياج"), tr("القرار"), tr("التطوير"), tr("اختبار القبول"), tr("التسليم والخدمة")];
+// 2.1.0 (owner-approved flexible path): 5 steps; acceptance is part of development, closing = handover + evaluation
+const REQ_STEPS = [tr("الطلب"), tr("الدراسة"), tr("القرار"), tr("التطوير"), tr("الإغلاق")];
 const INV_STEPS = [tr("التوثيق"), tr("المراجعة"), tr("الاعتماد"), tr("التقييم")];
-const REQ_INDEX = { new_request: 0, under_study: 1, deferred: 2, rejected: 2, cancelled: 2, approved_for_execution: 3, in_development: 3, acceptance: 4, in_service: 5 };
+const REQ_INDEX = { new_request: 0, under_study: 1, deferred: 2, rejected: 2, cancelled: 2, approved_for_execution: 3, in_development: 3, acceptance: 3, in_service: 4 };
 const SIDE = { deferred: tr("مؤجل"), rejected: tr("مرفوض"), cancelled: tr("ملغى") };
 const INV_INDEX = { not_started: 0, in_progress: 0, returned: 0, pending_review: 1, approved: 3 };
 
@@ -80,35 +81,38 @@ export function nextStep(card, extra = {}) {
   const srs = extra.srs || null;
   if (card.basic.archived_at) return { title: tr("السيناريو مؤرشف"), who: tr("استعده أولا لتتمكن من التعديل."), checks: [], main: null };
   if (lc.origin === "request") {
+    // 2.1.0 (personal use): checks are reminders only; every move stays possible (back / skip / quick decision)
+    const moves = [a.back && { label: tr("رجوع خطوة"), act: "stage:back" }, a.advance && { label: tr("تخطٍّ للمرحلة التالية"), act: "stage:advance" }];
+    const decide = [a.defer && { label: tr("تأجيل"), act: "stage:defer" }, a.reject && { label: tr("رفض"), act: "stage:reject", kind: "danger" }];
+    const studied = !!r.feasibility;
+    const tech = !!(r.tech_tools || r.tech_approach || r.tech_requirements);
+    const tnaCheck = tna && tna.available ? [ok(tna.exists, tna.exists ? `${tr("وثيقة الاحتياج التدريبي:")} ${tna.filled} ${tr("من")} ${tna.total}${tna.approved ? ` ${tr("(معتمدة)")}` : ""}` : tr("وثيقة الاحتياج التدريبي"))] : [];
     switch (lc.stage) {
       case "new_request":
-        return { title: tr("ابدأ دراسة الطلب"), who: tr("المسؤول: معدّ الدراسة · بعدها: قرار رئيس القسم"),
-          checks: [ok(card.basic.name_ar, tr("اسم السيناريو مسجل")), ok(!missing.some((m) => m.section === "administrative"), tr("الجهة الطالبة والبيانات الإدارية"))],
-          main: a.start_study ? { label: tr("ابدأ الدراسة"), act: "stage:start_study" } : { label: tr("افتح الطلب"), tab: "request" } };
+        return { title: tr("ابدأ دراسة الطلب، أو قرر مباشرة"), who: tr("طلب صغير؟ يمكنك تسجيل القرار مباشرة وكتابة الدراسة لاحقا."),
+          checks: [ok(card.basic.name_ar, tr("اسم السيناريو مسجل")), ok(!missing.some((m) => m.section === "administrative"), tr("الجهة الطالبة"))],
+          main: a.start_study ? { label: tr("ابدأ الدراسة"), act: "stage:start_study" } : { label: tr("افتح الطلب"), tab: "request" },
+          extra: [a.approve && { label: tr("قرار مباشر: اعتماد"), act: "stage:approve" }, ...decide].filter(Boolean) };
       case "under_study": {
-        const studied = !!(r.initial_study && r.feasibility);
-        const tnaOk = tna && tna.available ? tna.approved : true;
-        const checks = [ok(studied, tr("الدراسة الأولية والجدوى")), ok(r.est_duration_days, tr("المدة التقديرية"))];
-        if (tna && tna.available) checks.push(ok(tna.approved, tna.exists ? `${tr("وثيقة الاحتياج التدريبي:")} ${tna.filled} ${tr("من")} ${tna.total} ${tna.approved ? tr("(معتمدة)") : ""}` : tr("وثيقة الاحتياج التدريبي")));
-        if (a.approve && studied && tnaOk) {
-          return { title: tr("اتخذ قرار الطلب"), who: tr("المسؤول: رئيس القسم (صلاحية اعتماد الطلبات)"), checks,
-            main: { label: tr("اعتماد الطلب"), act: "stage:approve", kind: "gold" },
-            extra: [a.defer && { label: tr("تأجيل"), act: "stage:defer" }, a.reject && { label: tr("رفض"), act: "stage:reject", kind: "danger" }].filter(Boolean) };
-        }
-        return { title: tr("أكمل دراسة الطلب ووثيقة الاحتياج التدريبي"), who: tr("المسؤول: معدّ الدراسة · بعدها: قرار رئيس القسم"), checks,
-          main: { label: tr("أكمل الدراسة"), tab: "request", anchor: !studied ? null : "tna" },
-          extra: a.approve ? [{ label: tr("اتخذ القرار الآن"), act: "stage:approve" }] : [] };
+        const checks = [...tnaCheck, ok(studied && r.est_duration_days, tr("الجدوى والمدة")), ok(tech, tr("الرأي الفني مع المبرمجين"))];
+        const ready = studied && tech;
+        return { title: ready ? tr("الدراسة جاهزة: اطبعها واعرضها على المدير، ثم سجل قراره") : tr("أكمل الدراسة: وثيقة الاحتياج والجدوى والرأي الفني"),
+          who: tr("الناقص تذكير فقط ولا يمنعك من المتابعة."), checks,
+          main: ready && a.approve ? { label: tr("تسجيل قرار الاعتماد"), act: "stage:approve", kind: "gold" } : { label: tr("أكمل الدراسة"), tab: "request" },
+          extra: [{ label: tr("وثيقة الدراسة (طباعة / Word)"), href: `#/dossier?id=${encodeURIComponent(card.id)}&mode=study` },
+            ...(ready ? [] : [a.approve && { label: tr("تسجيل القرار الآن"), act: "stage:approve" }]), ...decide, ...moves].filter(Boolean) };
       }
       case "deferred":
-        return { title: tr("الطلب مؤجل"), who: r.review_date ? `${tr("تاريخ المراجعة:")} ${r.review_date}` : tr("بانتظار قرار الاستئناف"), checks: [],
-          main: a.resume ? { label: tr("استئناف الدراسة"), act: "stage:resume" } : null };
+        return { title: tr("الطلب مؤجل"), who: r.review_date ? `${tr("تاريخ المراجعة:")} ${r.review_date}` : "", checks: [],
+          main: a.resume ? { label: tr("استئناف الدراسة"), act: "stage:resume" } : null, extra: moves.filter(Boolean) };
       case "rejected": case "cancelled":
-        return { title: lc.stage === "rejected" ? tr("الطلب مرفوض") : tr("الطلب ملغى"), who: r.decision_reason || "", checks: [], main: null };
+        return { title: lc.stage === "rejected" ? tr("الطلب مرفوض") : tr("الطلب ملغى"), who: r.decision_reason || "", checks: [],
+          main: a.back ? { label: tr("إعادة فتح الدراسة"), act: "stage:back" } : null };
       case "approved_for_execution": case "in_development": case "acceptance": {
         const checks = [];
         if (srs) checks.push(ok(srs.approved, srs.exists ? (srs.approved ? tr("وثيقة المتطلبات معتمدة") : tr("وثيقة المتطلبات مسودة")) : tr("وثيقة المتطلبات (SRS)")));
-        const t = lc.stage === "acceptance" ? tr("أجرِ اختبار القبول مع الجهة الطالبة") : lc.stage === "in_development" ? tr("تابع مراحل التطوير واختبر كل مرحلة") : tr("ابدأ التطوير: اجتماع التطوير ووثيقة المتطلبات");
-        return { title: t, who: tr("المسؤول: فريق التطوير ومختص التصميم"), checks, main: { label: tr("افتح التطوير"), tab: "development" } };
+        const t = lc.stage === "acceptance" ? tr("اختبار القبول مع الجهة (اختياري)، ثم التسليم") : lc.stage === "in_development" ? tr("تابع مراحل التطوير واختبر كل مرحلة") : tr("ابدأ التطوير: وثيقة المتطلبات وخطة العمل");
+        return { title: t, who: tr("الناقص تذكير فقط ولا يمنعك من المتابعة."), checks, main: { label: tr("افتح التطوير"), tab: "development" }, extra: moves.filter(Boolean) };
       }
       default: break; // in_service: documentation + evaluation below
     }
@@ -132,7 +136,8 @@ export function nextStep(card, extra = {}) {
 }
 
 export function nextHtml(n) {
-  const btn = (b, main) => b.tab ? `<button type="button" class="btn ${main ? "btn-gold mh-next-main" : "btn-sm btn-outline-primary"}" data-go-tab="${esc(b.tab)}"${b.anchor ? ` data-anchor="${esc(b.anchor)}"` : ""}>${esc(b.label)}${main ? " ←" : ""}</button>`
+  const btn = (b, main) => b.href ? `<a class="btn ${main ? "btn-gold mh-next-main" : "btn-sm btn-outline-primary"}" href="${esc(b.href)}">${esc(b.label)}</a>`
+    : b.tab ? `<button type="button" class="btn ${main ? "btn-gold mh-next-main" : "btn-sm btn-outline-primary"}" data-go-tab="${esc(b.tab)}"${b.anchor ? ` data-anchor="${esc(b.anchor)}"` : ""}>${esc(b.label)}${main ? " ←" : ""}</button>`
     : `<button type="button" class="btn ${main ? `btn-${b.kind === "danger" ? "danger-mh" : "gold"} mh-next-main` : `btn-sm ${b.kind === "danger" ? "btn-outline-danger" : "btn-outline-primary"}`}" data-go-act="${esc(b.act)}">${esc(b.label)}${main ? " ←" : ""}</button>`;
   return `<section class="mh-card mh-next" aria-label="${tr("الخطوة التالية")}">
     <div class="mh-next-body"><h2>${tr("الخطوة التالية:")} ${esc(n.title)}</h2>

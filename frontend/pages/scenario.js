@@ -111,6 +111,7 @@ function renderHead() {
   const printItems = [
     p.view_documents && [`#/dossier?id=${sid}&mode=review`, "eye", tr("مراجعة كاملة (قراءة فقط)")],
     p.view_documents && [`#/dossier?id=${sid}`, "book-open", tr("ملف السيناريو الكامل (طباعة وWord)")],
+    lc.origin === "request" && p.view_documents && [`#/dossier?id=${sid}&mode=study`, "clipboard-list", tr("وثيقة الدراسة (طباعة وWord)")],
     lc.origin === "request" && [`#/stage-print?id=${sid}`, "file-text", tr("طباعة المرحلة الحالية")],
   ].filter(Boolean);
   head.innerHTML = `
@@ -753,7 +754,7 @@ function renderRequest() {
       ${data.self_approved ? `<div><span class="mh-badge warn">${tr("اعتماد ذاتي")}</span> ${esc(data.self_approval_reason || "")}</div>` : ""}</div>` : "";
   pane.innerHTML = `
     ${reason ? `<div class="alert alert-light border small">${esc(reason)}</div>` : ""}
-    ${ro && !reason ? `<div class="alert alert-light border small mb-3"><i data-lucide="lock"></i> ${tr("عرض فقط:")} ${lc.is_request && !S.ctx.has("requests.study") ? tr("ليست لديك صلاحية دراسة الطلبات.") : tr("يعدل تبويب الطلب في مراحل الطلب الجديد والدراسة والتأجيل فقط.")}</div>` : ""}
+    ${ro && !reason ? `<div class="alert alert-light border small mb-3"><i data-lucide="lock"></i> ${tr("عرض فقط:")} ${lc.is_request && !S.ctx.has("requests.study") ? tr("ليست لديك صلاحية دراسة الطلبات.") : tr("السيناريو مؤرشف أو ليست لديك صلاحية التعديل.")}</div>` : ""}
     <div class="mh-section-info small text-muted mb-2">${tr("الجهة الطالبة تحدد في البيانات الإدارية، ومسجل الطلب هو منشئ البطاقة. حالة توثيق البطاقة منفصلة عن قرار الطلب.")}</div>
     ${decided}
     ${data.study_by_name ? `<div class="small text-muted mb-2">${tr("أعد الدراسة:")} ${esc(data.study_by_name)}${data.study_date ? ` · ${fmtDate(data.study_date)}` : ""}</div>` : ""}
@@ -804,7 +805,7 @@ function renderRequest() {
 
 function stageAction(action) {
   const lc = S.card.lifecycle;
-  const needReason = ["reject", "defer", "cancel"].includes(action);
+  const needReason = false; // 2.1.0 (personal use): reasons are optional for every stage action
   const selfWarn = action === "approve" && lc.sod.is_self && lc.sod.mode === "warn";
   const selfBlock = action === "approve" && lc.sod.is_self && lc.sod.mode === "enforce";
   const prio = (S.lookups().options.priority || []);
@@ -828,7 +829,7 @@ function stageAction(action) {
         <textarea class="form-control" id="st-self-reason" rows="2" maxlength="5000"></textarea>
       </div></form>`,
     footer: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${tr("إلغاء")}</button>
-      <button type="submit" form="st-form" class="btn ${action === "approve" ? "btn-gold" : needReason ? "btn-danger-mh" : "btn-primary"}" id="st-ok" ${selfBlock ? "disabled" : ""}>${esc(STAGE_ACTIONS[action])}</button>`,
+      <button type="submit" form="st-form" class="btn ${action === "approve" ? "btn-gold" : ["reject", "cancel"].includes(action) ? "btn-danger-mh" : "btn-primary"}" id="st-ok" ${selfBlock ? "disabled" : ""}>${esc(STAGE_ACTIONS[action])}</button>`,
   });
   const form = content.querySelector("#st-form");
   form.addEventListener("submit", async (e) => {

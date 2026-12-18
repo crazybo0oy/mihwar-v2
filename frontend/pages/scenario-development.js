@@ -17,7 +17,6 @@ const TEST_RESULTS = { pass: [tr("ناجح"), "ok"], pass_with_notes: [tr("نا�
 const METHODS = { agile: tr("رشيقة (Agile)"), waterfall: tr("تتابعية (Waterfall)"), other: tr("أخرى") };
 const SOURCES = { handover: tr("تسليم"), change: tr("طلب تغيير"), migration: tr("ترحيل")};
 const MEETING_STATUS = { open: [tr("مفتوح"), "warn"], closed: [tr("مغلق"), "ok"] };
-const MINUTES_REQUIRED = ["requirements_approval", "acceptance_test"];
 
 let D = null;
 
@@ -211,7 +210,7 @@ function meetingModal(m, replaces = null) {
       <div class="col-md-6"><label class="form-label" for="mtg-role">${tr("صفة ممثل الجهة")}</label><input class="form-control" id="mtg-role" maxlength="150" value="${esc(src.entity_rep_role || "")}"></div>
       <div class="col-12"><label class="form-label" for="mtg-dec">${tr("القرارات")}</label><textarea class="form-control" id="mtg-dec" rows="3" maxlength="20000">${esc(src.decisions || "")}</textarea></div>
       <div class="col-12">${attPicker("mtg-min", m ? m.minutes_att_id : null, tr("المحضر"), false)}
-        <div class="form-text">${tr("المحضر الموقع إلزامي عند إغلاق اجتماع اعتماد المتطلبات واجتماع اختبار القبول.")}</div></div>
+        <div class="form-text">${tr("يفضل إرفاق المحضر الموقع لاجتماع اعتماد المتطلبات واجتماع اختبار القبول (اختياري).")}</div></div>
     </form>`,
     footer: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${tr("إلغاء")}</button>
       <button type="submit" form="mtg-form" class="btn btn-primary" id="mtg-ok">${tr("حفظ")}</button>`,
@@ -239,7 +238,7 @@ function meetingModal(m, replaces = null) {
 
 function closeMeetingModal(m) {
   const acc = m.meeting_type === "acceptance_test";
-  const needMin = MINUTES_REQUIRED.includes(m.meeting_type);
+  const needMin = false; // 2.1.0 (personal use): signed minutes are recommended, not required
   const content = openModal({
     title: `${tr("إغلاق الاجتماع")}: ${MEETING_TYPES[m.meeting_type][0]}`,
     body: `<form id="mc-form" novalidate>
@@ -360,7 +359,7 @@ function handoverHtml(d) {
   const today = new Date().toISOString().slice(0, 10);
   return `${d.srs_approved ? "" : `<div class="alert alert-warning small">${tr("تنبيه: لا توجد وثيقة متطلبات (SRS) معتمدة لهذا الطلب. يمكن التسليم، لكن يفضل اعتماد الوثيقة أولا.")}</div>`}
     ${d.acceptance_ok ? `<div class="alert alert-success small">${tr("يوجد اجتماع اختبار قبول مغلق بنتيجة معتمدة.")}</div>`
-    : `<div class="alert alert-warning small">${tr("لا يوجد اجتماع اختبار قبول مغلق بنتيجة \"معتمد\" أو \"معتمد بملاحظات\". التسليم يتطلبه، ويسمح بالتجاوز بسبب مكتوب لمن يملك صلاحية اعتماد الطلبات.")}</div>`}
+    : `<div class="alert alert-warning small">${tr("لا يوجد اجتماع اختبار قبول مغلق بنتيجة \"معتمد\" أو \"معتمد بملاحظات\". يمكنك التسليم دونه، ويسجل ذلك في السجل.")}</div>`}
     <form id="dv-hand" class="row g-2" novalidate>
       <div class="col-md-3"><label class="form-label" for="hd-date">${tr("تاريخ التسليم")} <span class="text-danger">*</span></label><input type="date" class="form-control" id="hd-date" required value="${today}"></div>
       <div class="col-md-5"><label class="form-label" for="hd-dept">${tr("القسم المستلم")} <span class="text-danger">*</span></label>
@@ -371,7 +370,7 @@ function handoverHtml(d) {
       <div class="col-md-4"><label class="form-label" for="hd-ver">${tr("رقم الإصدار")}</label><input class="form-control" id="hd-ver" maxlength="50" value="1.0" dir="ltr"></div>
       <div class="col-12"><label class="form-label" for="hd-notes">${tr("ملاحظات")}</label><textarea class="form-control" id="hd-notes" rows="2" maxlength="5000"></textarea></div>
       <div class="col-12">${attPicker("hd-min", null, tr("محضر التسليم"), false)}</div>
-      ${d.acceptance_ok ? "" : d.can.override_handover ? `<div class="col-12"><label class="form-label" for="hd-ovr">${tr("سبب تجاوز شرط اختبار القبول (إلزامي)")}</label><textarea class="form-control" id="hd-ovr" rows="2" maxlength="5000"></textarea></div>` : ""}
+      ${d.acceptance_ok ? "" : d.can.override_handover ? `<div class="col-12"><label class="form-label" for="hd-ovr">${tr("ملاحظة على التسليم دون اختبار قبول (اختيارية)")}</label><textarea class="form-control" id="hd-ovr" rows="2" maxlength="5000"></textarea></div>` : ""}
       <div class="col-12"><div class="small text-muted mb-2">${tr("عند التسليم: تنتقل المرحلة إلى \"في الخدمة\"، والحالة التشغيلية إلى \"فعال\"، ويسجل الإصدار في سجل الإصدارات، وتملأ تواريخ التطوير وأول تشغيل إن كانت فارغة.")}</div>
         <button type="submit" class="btn btn-gold" ${d.acceptance_ok || d.can.override_handover ? "" : "disabled"}><i data-lucide="package-check"></i> ${tr("تسجيل التسليم")}</button></div>
     </form>`;
@@ -380,7 +379,6 @@ function handoverHtml(d) {
 async function submitHandover(form) {
   const v = (id) => form.querySelector(id)?.value.trim() || null;
   if (!v("#hd-date") || !v("#hd-dept") || !v("#hd-recv")) { toast(tr("أكمل الحقول الإلزامية."), "error"); return; }
-  if (!D.data.acceptance_ok && !(v("#hd-ovr") || "").length) { toast(tr("اكتب سبب تجاوز شرط اختبار القبول."), "error"); return; }
   const btn = form.querySelector('button[type="submit"]');
   setBusy(btn, true);
   let att;

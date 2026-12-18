@@ -53,7 +53,7 @@ function draw() {
         <h2 class="h6 mb-0">${tr("وثيقة المتطلبات (SRS) – الإصدارات (")}${d.versions.length})</h2>
         ${c.create ? `<button type="button" class="btn btn-sm btn-primary" id="srs-new"><i data-lucide="file-plus"></i> ${approvedExists ? tr("تعديل الوثيقة (إصدار جديد)") : tr("إنشاء مسودة الوثيقة")}</button>` : ""}
       </div>
-      <div class="small text-muted mb-2">${tr("الإصدار المعتمد مقفل ولا يعدل حتى من مدير النظام، وأي تعديل بعده ينشئ مسودة جديدة. يعتمد الإصدار باجتماع اعتماد متطلبات مغلق بمحضر موقع. قفل الوثيقة مستقل عن حالة توثيق البطاقة.")}</div>
+      <div class="small text-muted mb-2">${tr("الإصدار المعتمد مقفل ولا يعدل حتى من مدير النظام، وأي تعديل بعده ينشئ مسودة جديدة. يمكن ربط الاعتماد باجتماع اعتماد المتطلبات (اختياري). قفل الوثيقة مستقل عن حالة توثيق البطاقة.")}</div>
       ${d.versions.length ? `<div class="table-responsive"><table class="table mh-table mb-0" aria-label="${tr("إصدارات وثيقة المتطلبات")}">
         <thead><tr><th>${tr("الإصدار")}</th><th>${tr("الحالة")}</th><th>${tr("ملخص التغيير")}</th><th>${tr("أنشأه / آخر تعديل")}</th><th>${tr("الاعتماد")}</th><th></th></tr></thead>
         <tbody>${d.versions.map((v, i) => `<tr>
@@ -138,22 +138,25 @@ function approveModal(v) {
     title: `${tr("اعتماد وثيقة المتطلبات – الإصدار")} ${v.version_no}`,
     body: `<form id="sa-form" novalidate>
       <div class="alert alert-warning small">${tr("بعد الاعتماد يقفل الإصدار ويجمد المخطط القصصي، ولا يعدل حتى من مدير النظام.")}</div>
-      ${d.meetings.length ? `<label class="form-label" for="sa-mtg">${tr("اجتماع اعتماد المتطلبات (مغلق بمحضر موقع)")} <span class="text-danger">*</span></label>
-        <select class="form-select mb-3" id="sa-mtg">${d.meetings.map((m) => `<option value="${esc(m.id)}">${fmtDate(m.meeting_date)} – ${esc(m.subject || tr("اعتماد المتطلبات"))}${m.entity_rep_name ? ` – ${esc(m.entity_rep_name)}` : ""}</option>`).join("")}</select>`
-        : `<div class="alert alert-danger small">${tr("لا يوجد اجتماع اعتماد متطلبات مغلق بمحضر موقع ولم يستخدم لإصدار آخر. سجله وأغلقه من قسم الاجتماعات أولا.")}</div>`}
+      ${d.meetings.length ? `<label class="form-label" for="sa-mtg">${tr("اجتماع اعتماد المتطلبات (اختياري)")}</label>
+        <select class="form-select mb-3" id="sa-mtg"><option value="">${tr("— بدون اجتماع —")}</option>${d.meetings.map((m) => `<option value="${esc(m.id)}">${fmtDate(m.meeting_date)} – ${esc(m.subject || tr("اعتماد المتطلبات"))}${m.entity_rep_name ? ` – ${esc(m.entity_rep_name)}` : ""}</option>`).join("")}</select>`
+        : ""}
+      <label class="form-label" for="sa-rep">${tr("ممثل الجهة الطالبة الذي اعتمد الوثيقة (اختياري)")}</label>
+      <input class="form-control mb-3" id="sa-rep" maxlength="300">
       ${self && mode === "enforce" ? `<div class="alert alert-danger small">${tr("فصل المهام مفعل: لا يجوز لمن أنشأ إصدار الوثيقة أو عدله أن يعتمده.")}</div>` : ""}
       ${self && mode === "warn" ? `<label class="form-label" for="sa-reason">${tr("أنت من أنشأ هذا الإصدار أو عدله آخر مرة. سند الاعتماد الذاتي (إلزامي)")}</label>
         <textarea class="form-control" id="sa-reason" rows="2" maxlength="2000"></textarea>` : ""}
     </form>`,
     footer: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${tr("إلغاء")}</button>
-      <button type="submit" form="sa-form" class="btn btn-gold" id="sa-ok" ${d.meetings.length && !(self && mode === "enforce") ? "" : "disabled"}>${tr("اعتماد الإصدار")}</button>`,
+      <button type="submit" form="sa-form" class="btn btn-gold" id="sa-ok" ${!(self && mode === "enforce") ? "" : "disabled"}>${tr("اعتماد الإصدار")}</button>`,
   });
   content.querySelector("#sa-form").addEventListener("submit", (e) => {
     e.preventDefault();
     const reason = content.querySelector("#sa-reason");
     if (reason && reason.value.trim().length < 5) { toast(tr("اكتب سند الاعتماد الذاتي."), "error"); return; }
     run(content.querySelector("#sa-ok"), () => api(url(`/srs/${v.id}/approve`), { method: "POST", body: {
-      version: v.version, meeting_id: content.querySelector("#sa-mtg").value, self_approval_reason: reason ? reason.value.trim() : null } }),
+      version: v.version, meeting_id: content.querySelector("#sa-mtg")?.value || null,
+      entity_approver: content.querySelector("#sa-rep").value.trim() || null, self_approval_reason: reason ? reason.value.trim() : null } }),
     tr("تم اعتماد وثيقة المتطلبات وقفلها."));
   });
 }

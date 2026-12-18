@@ -109,16 +109,20 @@ async function viewModal(v) {
   });
 }
 
-function approveModal(v) {
+async function approveModal(v) {
   const d = R.data;
+  // 2.1.0 (personal use): empty sections are a warning, never a blocker
+  const doc = await api(url(`/${v.id}`)).catch(() => null);
+  const empty = doc ? doc.sections.filter((s) => s.is_default || !(s.body || "").trim()).map((s) => s.title) : [];
   const self = [v.created_by, v.last_edit_by].includes(d.me);
   const mode = d.sod.mode;
   const content = openModal({
     title: `${tr("اعتماد وثيقة الاحتياج التدريبي – الإصدار")} ${v.version_no}`,
     body: `<form id="ta-form" novalidate>
       <div class="alert alert-warning small">${tr("بعد الاعتماد يقفل الإصدار ولا يعدل حتى من مدير النظام. اطبع الوثيقة ليوقعها ممثل الجهة الطالبة.")}</div>
-      <label class="form-label" for="ta-rep">${tr("ممثل الجهة الطالبة الذي اعتمد الوثيقة (الاسم والصفة)")} <span class="text-danger">*</span></label>
-      <input class="form-control mb-3" id="ta-rep" maxlength="300" required>
+      ${empty.length ? `<div class="alert alert-light border small">${tr("تنبيه: أقسام لم تكتب بعد:")} ${esc(empty.join("، "))}</div>` : ""}
+      <label class="form-label" for="ta-rep">${tr("ممثل الجهة الطالبة الذي اعتمد الوثيقة (اختياري)")}</label>
+      <input class="form-control mb-3" id="ta-rep" maxlength="300">
       ${self && mode === "enforce" ? `<div class="alert alert-danger small">${tr("فصل المهام مفعل: لا يجوز لمن أنشأ الوثيقة أو عدلها أن يعتمدها.")}</div>` : ""}
       ${self && mode === "warn" ? `<label class="form-label" for="ta-reason">${tr("أنت من أنشأ هذا الإصدار أو عدله آخر مرة. سند الاعتماد الذاتي (إلزامي)")}</label>
         <textarea class="form-control" id="ta-reason" rows="2" maxlength="2000"></textarea>` : ""}
@@ -130,9 +134,8 @@ function approveModal(v) {
     e.preventDefault();
     const rep = content.querySelector("#ta-rep").value.trim();
     const reason = content.querySelector("#ta-reason");
-    if (rep.length < 3) { toast(tr("اكتب اسم ممثل الجهة الطالبة."), "error"); return; }
     if (reason && reason.value.trim().length < 5) { toast(tr("اكتب سند الاعتماد الذاتي."), "error"); return; }
     run(content.querySelector("#ta-ok"), () => api(url(`/${v.id}/approve`), { method: "POST", body: {
-      version: v.version, entity_approver: rep, self_approval_reason: reason ? reason.value.trim() : null } }), tr("تم اعتماد وثيقة الاحتياج التدريبي وقفلها."));
+      version: v.version, entity_approver: rep || null, self_approval_reason: reason ? reason.value.trim() : null } }), tr("تم اعتماد وثيقة الاحتياج التدريبي وقفلها."));
   });
 }

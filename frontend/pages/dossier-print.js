@@ -138,6 +138,36 @@ function historyPart(card, dev) {
   ] };
 }
 
+/** The training needs analysis (approved version, else the latest). */
+async function tnaPart(sid) {
+  const tl = await api(`/scenarios/${sid}/tna`).catch(() => null);
+  const tv = tl && tl.versions ? (tl.versions.find((v) => v.status === "approved") || tl.versions[0]) : null;
+  const td = tv ? await api(`/scenarios/${sid}/tna/${tv.id}`).catch(() => null) : null;
+  const TST = { draft: tr("مسودة"), approved: tr("معتمدة"), superseded: tr("مستبدلة") };
+  return { kicker: tr("تحليل الاحتياج التدريبي"), title: tr("وثيقة تحليل الاحتياج التدريبي"), tab: "request",
+    blocks: td ? [B.kv([[tr("الإصدار"), `${td.version_no} – ${TST[td.status] || td.status}`],
+      [tr("ممثل الجهة الطالبة"), td.entity_approver || "—"], [tr("تاريخ الاعتماد"), td.approved_at ? fmtDate(td.approved_at) : "—"]]),
+    ...td.sections.flatMap((x, i) => [B.sec(`${i + 1}. ${x.title}`), B.box(x.is_default ? "" : (x.body || ""))])]
+      : [B.note(tr("لم تنشأ وثيقة الاحتياج التدريبي بعد."))] };
+}
+
+/** 2.1.0: the request study document (owner 2026-12-18): request, TNA, feasibility & technical opinion, decision. */
+async function studyParts(card, sid) {
+  const r = card.lifecycle.request || {};
+  const D = { approved: tr("اعتماد للتنفيذ"), deferred: tr("تأجيل"), rejected: tr("رفض") };
+  return [
+    { kicker: tr("الطلب"), title: tr("بيانات الطلب"), tab: "request", blocks: stageContent(card, null, "new_request").blocks },
+    await tnaPart(sid),
+    { kicker: tr("الدراسة"), title: tr("الجدوى والرأي الفني"), tab: "request",
+      blocks: [B.kv([[tr("معد الدراسة"), r.study_by_name], ...REQUEST[1].fields.map((f) => [f.label, value(card, f, r[f.name]) || "—"])])] },
+    { kicker: tr("القرار"), title: tr("قرار المدير"), tab: "request",
+      blocks: [B.dec(Object.entries(D).map(([k, l]) => [l, r.decision === k])),
+        B.kv([[tr("الأولوية"), card.basic.priority_id && card.refs[card.basic.priority_id] ? tn(card.refs[card.basic.priority_id]) : ""],
+          [tr("سبب القرار أو ملاحظاته"), r.decision_reason], [tr("تاريخ القرار"), r.decided_at ? fmtDate(r.decided_at) : ""]]),
+        B.sigs([tr("معد الدراسة"), tr("رئيس قسم التصميم"), tr("مدير مركز التدريب الافتراضي")])] },
+  ];
+}
+
 export async function render(el, { params }) {
   const id = params.get("id");
   if (!id) { location.replace("#/scenarios"); return; }
@@ -155,21 +185,12 @@ export async function render(el, { params }) {
     || [...versions].sort((a, b) => b.version_no - a.version_no)[0] || null;
 
   const review = params.get("mode") === "review";
+  const study = params.get("mode") === "study";
   const devPlan = dev && dev.phases ? dev : null;
-  const parts = [planPart(card, devPlan), ...cardParts(card)];
+  const parts = study ? await studyParts(card, sid) : [planPart(card, devPlan), ...cardParts(card)];
   // 2.1.0: the training needs analysis (approved version, else the latest) between the card and the stage forms
-  if (isRequest) {
-    const tl = await api(`/scenarios/${sid}/tna`).catch(() => null);
-    const tv = tl && tl.versions ? (tl.versions.find((v) => v.status === "approved") || tl.versions[0]) : null;
-    const td = tv ? await api(`/scenarios/${sid}/tna/${tv.id}`).catch(() => null) : null;
-    const TST = { draft: tr("مسودة"), approved: tr("معتمدة"), superseded: tr("مستبدلة") };
-    parts.push({ kicker: tr("تحليل الاحتياج التدريبي"), title: tr("وثيقة تحليل الاحتياج التدريبي"), tab: "request",
-      blocks: td ? [B.kv([[tr("الإصدار"), `${td.version_no} – ${TST[td.status] || td.status}`],
-        [tr("ممثل الجهة الطالبة"), td.entity_approver || "—"], [tr("تاريخ الاعتماد"), td.approved_at ? fmtDate(td.approved_at) : "—"]]),
-      ...td.sections.flatMap((x, i) => [B.sec(`${i + 1}. ${x.title}`), B.box(x.is_default ? "" : (x.body || ""))])]
-        : [B.note(tr("لم تنشأ وثيقة الاحتياج التدريبي بعد."))] });
-  }
-  if (isRequest) {
+  if (isRequest && !study) parts.push(await tnaPart(sid));
+  if (isRequest && !study) {
     for (const st of reachedStages(lc.stage)) {
       const c = stageContent(card, DEV.includes(st) ? devPlan : null, st);
       parts.push({ kicker: tr("نماذج مراحل الطلب"), title: c.title, blocks: [...c.blocks, B.sigs(c.sigs)], tab: DEV.includes(st) ? "development" : "request" });
@@ -178,9 +199,11 @@ export async function render(el, { params }) {
   const attBlocks = atts === null ? [B.note(tr("ليست لديك صلاحية الاطلاع على الوثائق."))]
     : [B.grid([tr("الملف"), tr("التصنيف"), tr("الوصف"), tr("تاريخ الرفع"), tr("رفعه")],
       atts.map((a) => [a.original_name, a.document_type, a.description, fmtDate(a.created_at), a.uploaded_by]), tr("لا توجد مرفقات."))];
-  if (devPlan) parts.push(meetingsPart(devPlan));
-  parts.push(historyPart(card, dev));
-  parts.push({ kicker: tr("المرفقات"), title: tr("قائمة المرفقات"), blocks: attBlocks, tab: "attachments", atts });
+  if (!study) {
+    if (devPlan) parts.push(meetingsPart(devPlan));
+    parts.push(historyPart(card, dev));
+    parts.push({ kicker: tr("المرفقات"), title: tr("قائمة المرفقات"), blocks: attBlocks, tab: "attachments", atts });
+  }
 
   const name = tn(card.basic);
   const adm = card.sections.administrative || {};
@@ -191,7 +214,7 @@ export async function render(el, { params }) {
     [tr("الجهة الطالبة"), ref(adm.requesting_entity_id) || "—"], [tr("التقنية والجهاز"), [ref(tech.technology_id), tech.headset_type].filter(Boolean).join(" · ") || "—"]];
   const org = `<strong>${esc(pc.org_name || "")}</strong><span>${esc([pc.center_name, pc.dept_name].filter(Boolean).join(" · "))}</span>`;
   const pos = pc.org_position || "below";
-  const toc = [...parts.map((p) => p.title), ...(srsDoc ? [tr("وثيقة المتطلبات (SRS)")] : [])];
+  const toc = [...parts.map((p) => p.title), ...(srsDoc && !study ? [tr("وثيقة المتطلبات (SRS)")] : [])];
 
   el.innerHTML = `
     <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3 mh-no-print">
@@ -206,16 +229,16 @@ export async function render(el, { params }) {
         <div class="mh-srs-cover-band" aria-hidden="true"></div>
         <div class="mh-srs-cover-main">
           ${pos === "above" ? `<div class="mh-srs-org-top">${org}</div>` : ""}
-          <span class="mh-srs-tag">${tr("ملف السيناريو الكامل")}</span>
+          <span class="mh-srs-tag">${study ? tr("وثيقة دراسة طلب السيناريو") : tr("ملف السيناريو الكامل")}</span>
           <h1>${esc(card.basic.name_ar)}</h1>
-          <div class="mh-srs-en" dir="ltr"><div>SCENARIO COMPLETE FILE</div>${card.basic.name_en ? `<strong>${esc(card.basic.name_en)}</strong>` : ""}</div>
+          <div class="mh-srs-en" dir="ltr"><div>${study ? "SCENARIO REQUEST STUDY" : "SCENARIO COMPLETE FILE"}</div>${card.basic.name_en ? `<strong>${esc(card.basic.name_en)}</strong>` : ""}</div>
           <div class="mh-srs-rule"></div>
           <table class="mh-srs-info"><tbody>${info.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</tbody></table>
           <footer>${pos === "below" ? org : ""}<em>${esc(fmtDate(new Date().toISOString()))}</em></footer>
         </div>
       </section>`}
       ${review ? summaryPage(card, lc, srsDoc, sid) : ""}
-      <section class="mh-srs-page" dir="rtl">
+      <section class="mh-srs-page ${study ? "mh-hidden" : ""}" dir="rtl">
         <h2>${tr("الفهرس")}</h2>
         <ol class="mh-srs-toc">${toc.map((tt, i) => (review && i < parts.length ? `<li><a href="#part-${i + 1}" data-jump="part-${i + 1}">${i + 1}. ${esc(tt)}</a></li>` : `<li>${i + 1}. ${esc(tt)}</li>`)).join("")}</ol>
       </section>
@@ -236,7 +259,7 @@ export async function render(el, { params }) {
     const t = el.querySelector(`#${a.dataset.jump}`);
     if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
   }));
-  if (srsDoc) {
+  if (srsDoc && !study) {
     const box = el.querySelector("#ds-srs");
     await srsPrint.render(box, { params: new URLSearchParams({ id, srs: srsDoc.id }) });
     box.querySelectorAll(".mh-no-print").forEach((n) => n.remove());
@@ -250,7 +273,8 @@ export async function render(el, { params }) {
   el.querySelector("#ds-word").addEventListener("click", async (ev) => {
     setBusy(ev.currentTarget, true);
     try {
-      await download(`/scenarios/${sid}/dossier/export`, null, { parts: parts.map((p) => ({ kicker: p.kicker, title: p.title, blocks: p.blocks })), srs_id: srsDoc ? srsDoc.id : null });
+      await download(`/scenarios/${sid}/dossier/export`, null, { parts: parts.map((p) => ({ kicker: p.kicker, title: p.title, blocks: p.blocks })),
+        srs_id: srsDoc && !study ? srsDoc.id : null, kind: study ? "study" : "complete" });
     } catch (err) { toast(err.message, "error"); }
     setBusy(ev.currentTarget, false);
   });

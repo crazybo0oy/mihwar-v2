@@ -15,12 +15,13 @@ export const STAGES = {
 // Main path shown in the stepper; rejected/deferred/cancelled are shown as a side badge.
 export const STAGE_PATH = ["new_request", "under_study", "approved_for_execution", "in_development", "acceptance", "in_service"];
 export const ORIGINS = { request: t("طلب تصميم"), inventory: t("سيناريو قائم (حصر)") };
-export const FEASIBILITY = { feasible: t("مجد"), conditional: t("مجد بشروط"), not_feasible: t("غير مجد") };
+export const FEASIBILITY = { feasible: t("نقدر"), conditional: t("نقدر بشروط"), not_feasible: t("لا نقدر") };
 export const STAGE_ACTIONS = {
   start_study: t("بدء الدراسة"), approve: t("اعتماد الطلب"), reject: t("رفض الطلب"), defer: t("تأجيل الطلب"),
   resume: t("استئناف الدراسة"), cancel: t("إلغاء الطلب"), create: t("تسجيل البطاقة"), override: t("تعديل يدوي للمرحلة"),
   migrate: t("ترحيل 2.0.0"), status_sync: t("مزامنة مع الحالة التشغيلية"),
   dev_start: t("بدء التطوير"), acceptance: t("اختبار القبول"), accept_fail: t("لم يعتمد القبول"), handover: t("التسليم"),
+  back: t("رجوع خطوة"), advance: t("الانتقال للمرحلة التالية"),
 };
 
 export const REQUEST = [
@@ -32,14 +33,19 @@ export const REQUEST = [
     { name: "requester_contact", label: t("وسيلة التواصل"), max: 200 },
     { name: "idea_summary", label: t("ملخص الفكرة أو المشكلة"), type: "textarea" },
   ] },
-  { title: t("الدراسة الأولية والجدوى"), fields: [
-    { name: "initial_study", label: t("الدراسة الأولية للاحتياج التدريبي"), type: "textarea", rows: 4, max: 20000 },
+  // 2.1.0: study and the programmers' technical opinion in one section (filled in a session with them)
+  { title: t("الجدوى والرأي الفني"), fields: [
     { name: "study_date", label: t("تاريخ الدراسة"), type: "date" },
-    { name: "feasibility", label: t("قرار الجدوى"), type: "enum", options: Object.entries(FEASIBILITY) },
+    { name: "tech_attendees", label: t("الحاضرون من المبرمجين"), max: 500 },
+    { name: "tech_requirements", label: t("المتطلبات الفنية (الجهاز، فردي أو جماعي، المشاهد الرئيسية)"), type: "textarea", rows: 3, max: 10000 },
+    { name: "tech_tools", label: t("البرامج والأدوات"), type: "textarea", rows: 2, max: 10000 },
+    { name: "tech_approach", label: t("طريقة البناء"), type: "textarea", rows: 3, max: 10000 },
     { name: "est_duration_days", label: t("المدة التقديرية (يوم)"), type: "int" },
     { name: "est_effort_days", label: t("الجهد التقديري (يوم عمل)"), type: "dec", step: "0.5" },
     { name: "resources", label: t("الموارد المطلوبة"), type: "textarea", rows: 2 },
-    { name: "risks", label: t("المخاطر"), type: "textarea", rows: 2 },
+    { name: "risks", label: t("الصعوبات والمخاطر"), type: "textarea", rows: 2 },
+    { name: "feasibility", label: t("الخلاصة: هل نقدر؟"), type: "enum", options: Object.entries(FEASIBILITY) },
+    { name: "initial_study", label: t("ملاحظات الدراسة"), type: "textarea", rows: 3, max: 20000 },
   ] },
 ];
 
