@@ -32,6 +32,7 @@ export async function render(el, { ctx, params }) {
   if (params.get("q") !== null) state.q = params.get("q");
   const opts = await fetchOptions(["operational_status", "scenario_category", "technology", "dev_engine", "entity", "priority"]);
   const canArchive = ctx.has("scenarios.archive");
+  canReview = ctx.has("documents.view");
   const year = new Date().getFullYear();
   const years = Array.from({ length: 12 }, (_, i) => year - i);
   el.innerHTML = `
@@ -87,6 +88,8 @@ export function fetchOptions(categories) {
   return api("/reference/options", { query: { category: categories } });
 }
 
+let canReview = false; // 2.1.0: "complete review" link (documents.view)
+
 async function load() {
   const rows = document.getElementById("s-rows");
   if (!rows) return;
@@ -94,7 +97,7 @@ async function load() {
   if (!rows.isConnected) return; // user navigated away while loading
   rows.innerHTML = data.items.length ? data.items.map((s) => `
     <tr class="mh-row-link ${s.archived_at ? "mh-archived" : ""}" data-id="${esc(s.id)}" tabindex="0">
-      <td dir="ltr" class="text-end text-nowrap fw-semibold"><a href="#/scenario?id=${esc(s.id)}">${esc(s.reference_no)}</a></td>
+      <td dir="ltr" class="text-end text-nowrap fw-semibold"><a href="#/scenario?id=${esc(s.id)}">${esc(s.reference_no)}</a>${canReview ? `<a class="mh-review-link" href="#/dossier?id=${esc(s.id)}&mode=review" title="${t("مراجعة كاملة")}" aria-label="${t("مراجعة كاملة")} ${esc(s.reference_no)}"><i data-lucide="eye"></i></a>` : ""}</td>
       <td>${esc(tn(s))}${s.name_en ? `<div class="small text-muted" dir="ltr">${esc(s.name_en)}</div>` : ""}
         ${s.is_demo ? ` <span class="mh-badge demo">${t("تجريبي")}</span>` : ""}${s.archived_at ? ` <span class="mh-badge off">${t("مؤرشف")}</span>` : ""}</td>
       <td>${esc(s.main_category || "—")}</td>

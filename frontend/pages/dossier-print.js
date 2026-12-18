@@ -8,8 +8,9 @@ import { api, download } from "../assets/js/api.js";
 import { printConfig } from "../assets/js/theme.js";
 import { esc, fmtDate, fmtNumber, icons, setBusy, toast } from "../assets/js/ui.js";
 import { applyGantt, B, renderBlocks } from "./doc-blocks.js";
-import { IMPACT, ORIGINS, REQUEST, STAGES, TABS, USAGE_RECORD } from "./scenario-fields.js";
+import { DATA_STATUS, IMPACT, ORIGINS, REQUEST, STAGE_PATH, STAGES, TABS, USAGE_RECORD } from "./scenario-fields.js";
 import { reachedStages, stageContent } from "./stage-print.js";
+import { MEETING_TYPES } from "./scenario-development.js";
 import * as srsPrint from "./srs-print.js";
 
 const DEV = ["in_development", "acceptance", "in_service"];
@@ -48,7 +49,7 @@ function cardParts(card) {
       const fs = IMPACT[0].fields.filter((f) => ["record_kind", "impact_area", "value_amount", "value_unit", "description", "evidence"].includes(f.name));
       blocks.push(B.sec(tr("المخرجات والنتائج والأثر")), B.grid(fs.map((f) => f.label), (card.impact_records || []).map((r) => fs.map((f) => value(card, f, r[f.name]))), tr("لا توجد سجلات أثر.")));
     }
-    out.push({ kicker: tr("بيانات السيناريو"), title: tab.label, blocks });
+    out.push({ kicker: tr("بيانات السيناريو"), title: tab.label, blocks, tab: tab.id });
   }
   return out;
 }
@@ -79,7 +80,62 @@ function planPart(card, dev) {
     blocks.push(B.sec(tr("المخطط الزمني")), B.gantt(phases.map((p) => [p.name, p.actual_start || p.planned_start || "", p.actual_end || p.planned_end || "", state(p)])),
       B.note(tr("الألوان: كحلي = منجزة · ذهبي = جارية · أزرق فاتح = مخططة · أحمر = متأخرة")));
   }
-  return { kicker: tr("خطة العمل"), title: tr("خطة العمل والجدول الزمني"), blocks };
+  return { kicker: tr("خطة العمل"), title: tr("خطة العمل والجدول الزمني"), blocks, tab: "development" };
+}
+
+const MRESULT = { accepted: tr("معتمد"), accepted_with_notes: tr("معتمد بملاحظات"), rejected: tr("غير معتمد") };
+const VSOURCE = { handover: tr("تسليم"), change: tr("طلب تغيير"), migration: tr("ترحيل") };
+
+/** Review mode: summary page with the stage bar, data status and the fields still missing (links to the card). */
+function summaryPage(card, lc, srsDoc, sid) {
+  const comp = card.completeness || {};
+  const missing = comp.missing || [];
+  const idx = STAGE_PATH.indexOf(lc.stage);
+  const bar = STAGE_PATH.map((st, i) => `<span class="${idx < 0 ? "" : i < idx ? "done" : i === idx ? "current" : ""}">${esc(STAGES[st][0])}</span>`).join("")
+    + (idx < 0 && STAGES[lc.stage] ? `<span class="side">${esc(STAGES[lc.stage][0])}</span>` : "");
+  const ds = DATA_STATUS[card.basic.data_status];
+  const kv = renderBlocks([B.kv([
+    [tr("حالة توثيق البطاقة"), ds ? ds[0] : card.basic.data_status],
+    [tr("اكتمال البيانات"), comp.overall_pct === null || comp.overall_pct === undefined ? "" : `${comp.overall_pct}%`],
+    [tr("وثيقة المتطلبات (SRS)"), srsDoc ? `${tr("الإصدار")} ${srsDoc.version_no} – ${srsDoc.status === "approved" ? tr("معتمدة") : tr("مسودة")}` : tr("لا توجد")],
+    [tr("آخر تحديث"), `${fmtDate(card.basic.updated_at)} – ${card.basic.updated_by_name || ""}`],
+  ])]);
+  const miss = missing.length
+    ? `<div class="mh-review-missing"><strong>${tr("حقول ناقصة")} (${missing.length})</strong><ul>${missing.map((m) => `<li><a href="#/scenario?id=${sid}&tab=${esc(m.section)}">${esc(tr(m.label))}</a></li>`).join("")}</ul></div>`
+    : `<div class="mh-review-ok">${tr("لا توجد حقول إلزامية ناقصة.")}</div>`;
+  return `<section class="mh-srs-page mh-dossier-part mh-no-print" dir="rtl"><div class="mh-dossier-kicker">${tr("مراجعة")}</div>
+    <h2>${tr("ملخص المراجعة")}</h2><div class="mh-doc-steps">${bar}</div>${kv}${miss}</section>`;
+}
+
+/** Review mode: attachment thumbnails that open the file in a new tab (images inline). */
+function attGallery(atts) {
+  const IMG = ["png", "jpg", "jpeg", "webp"];
+  return `<div class="mh-review-atts mh-no-print">${atts.map((a) => {
+    const url = `/api/attachments/${encodeURIComponent(a.id)}/download?inline=1`;
+    const ext = (a.extension || "").toLowerCase();
+    return `<a class="mh-review-att" href="${url}" target="_blank" rel="noopener">${IMG.includes(ext) ? `<img alt="${esc(a.original_name)}" src="${url}">` : `<span>${esc(ext.toUpperCase() || "FILE")}</span>`}<small dir="auto">${esc(a.original_name)}</small></a>`;
+  }).join("")}</div>`;
+}
+
+/** Meetings and decisions (development records) – one part, also printed. */
+function meetingsPart(dev) {
+  const ms = (dev && dev.meetings) || [];
+  return { kicker: tr("الاجتماعات والقرارات"), title: tr("الاجتماعات والقرارات"), tab: "development",
+    blocks: [B.grid([tr("التاريخ"), tr("النوع"), tr("الموضوع"), tr("القرارات"), tr("النتيجة"), tr("الحالة"), tr("المحضر")],
+      ms.map((m) => [fmtDate(m.meeting_date), (MEETING_TYPES[m.meeting_type] || [m.meeting_type])[0], m.subject, m.decisions,
+        MRESULT[m.result] || m.result || "", m.status === "closed" ? tr("مغلق") : tr("مفتوح"), m.minutes_name || ""]), tr("لا توجد اجتماعات مسجلة."))] };
+}
+
+/** Change history: stage moves and released versions. */
+function historyPart(card, dev) {
+  const h = (card.lifecycle.history || []).slice().reverse();
+  const vs = (dev && dev.versions) || [];
+  return { kicker: tr("سجل التغييرات"), title: tr("سجل التغييرات"), tab: "request", blocks: [
+    B.sec(tr("انتقالات المراحل")), B.grid([tr("التاريخ"), tr("إلى المرحلة"), tr("بواسطة"), tr("السبب")],
+      h.map((x) => [fmtDate(x.occurred_at), STAGES[x.to_stage] ? STAGES[x.to_stage][0] : x.to_stage, x.user_name, x.reason]), tr("لا توجد انتقالات مسجلة.")),
+    B.sec(tr("إصدارات السيناريو")), B.grid([tr("الإصدار"), tr("التاريخ"), tr("المصدر"), tr("الملخص")],
+      vs.map((v) => [v.version_label, fmtDate(v.released_on), VSOURCE[v.source] || v.source, v.summary]), tr("لا توجد إصدارات مسجلة.")),
+  ] };
 }
 
 export async function render(el, { params }) {
@@ -90,7 +146,7 @@ export async function render(el, { params }) {
   const lc = card.lifecycle;
   const isRequest = lc.origin === "request";
   const [dev, srs, atts] = await Promise.all([
-    isRequest && DEV.some((s) => reachedStages(lc.stage).includes(s)) ? api(`/scenarios/${sid}/development`).catch(() => null) : Promise.resolve(null),
+    api(`/scenarios/${sid}/development`).catch(() => null),
     api(`/scenarios/${sid}/srs`).catch(() => null),
     card.permissions.view_documents ? api(`/scenarios/${sid}/attachments`).catch(() => []) : Promise.resolve(null),
   ]);
@@ -98,17 +154,21 @@ export async function render(el, { params }) {
   const srsDoc = versions.filter((v) => v.status === "approved").sort((a, b) => b.version_no - a.version_no)[0]
     || [...versions].sort((a, b) => b.version_no - a.version_no)[0] || null;
 
-  const parts = [planPart(card, dev), ...cardParts(card)];
+  const review = params.get("mode") === "review";
+  const devPlan = dev && dev.phases ? dev : null;
+  const parts = [planPart(card, devPlan), ...cardParts(card)];
   if (isRequest) {
     for (const st of reachedStages(lc.stage)) {
-      const c = stageContent(card, DEV.includes(st) ? dev : null, st);
-      parts.push({ kicker: tr("نماذج مراحل الطلب"), title: c.title, blocks: [...c.blocks, B.sigs(c.sigs)] });
+      const c = stageContent(card, DEV.includes(st) ? devPlan : null, st);
+      parts.push({ kicker: tr("نماذج مراحل الطلب"), title: c.title, blocks: [...c.blocks, B.sigs(c.sigs)], tab: DEV.includes(st) ? "development" : "request" });
     }
   }
   const attBlocks = atts === null ? [B.note(tr("ليست لديك صلاحية الاطلاع على الوثائق."))]
     : [B.grid([tr("الملف"), tr("التصنيف"), tr("الوصف"), tr("تاريخ الرفع"), tr("رفعه")],
       atts.map((a) => [a.original_name, a.document_type, a.description, fmtDate(a.created_at), a.uploaded_by]), tr("لا توجد مرفقات."))];
-  parts.push({ kicker: tr("المرفقات"), title: tr("قائمة المرفقات"), blocks: attBlocks });
+  if (devPlan) parts.push(meetingsPart(devPlan));
+  parts.push(historyPart(card, dev));
+  parts.push({ kicker: tr("المرفقات"), title: tr("قائمة المرفقات"), blocks: attBlocks, tab: "attachments", atts });
 
   const name = tn(card.basic);
   const adm = card.sections.administrative || {};
@@ -123,13 +183,14 @@ export async function render(el, { params }) {
 
   el.innerHTML = `
     <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3 mh-no-print">
-      <a href="#/scenario?id=${sid}" class="small"><i data-lucide="arrow-right"></i> ${tr("العودة إلى البطاقة")}</a>
+      <a href="${review ? "#/scenarios" : `#/scenario?id=${sid}`}" class="small"><i data-lucide="arrow-right"></i> ${review ? tr("العودة إلى السجل") : tr("العودة إلى البطاقة")}</a>
       <div class="d-flex gap-2">
+        ${review ? `<a class="btn btn-outline-primary" href="#/scenario?id=${sid}"><i data-lucide="pencil"></i> ${tr("فتح البطاقة للتعديل")}</a>` : ""}
         <button type="button" class="btn btn-outline-primary" id="ds-word"><i data-lucide="file-down"></i> ${tr("تصدير Word")}</button>
         <button type="button" class="btn btn-primary" id="ds-print"><i data-lucide="printer"></i> ${tr("طباعة / PDF")}</button></div>
     </div>
     <article class="mh-srs-doc mh-dossier">
-      <section class="mh-srs-cover" dir="rtl">
+      ${review ? "" : `<section class="mh-srs-cover" dir="rtl">
         <div class="mh-srs-cover-band" aria-hidden="true"></div>
         <div class="mh-srs-cover-main">
           ${pos === "above" ? `<div class="mh-srs-org-top">${org}</div>` : ""}
@@ -140,21 +201,29 @@ export async function render(el, { params }) {
           <table class="mh-srs-info"><tbody>${info.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</tbody></table>
           <footer>${pos === "below" ? org : ""}<em>${esc(fmtDate(new Date().toISOString()))}</em></footer>
         </div>
-      </section>
+      </section>`}
+      ${review ? summaryPage(card, lc, srsDoc, sid) : ""}
       <section class="mh-srs-page" dir="rtl">
         <h2>${tr("الفهرس")}</h2>
-        <ol class="mh-srs-toc">${toc.map((tt, i) => `<li>${i + 1}. ${esc(tt)}</li>`).join("")}</ol>
+        <ol class="mh-srs-toc">${toc.map((tt, i) => (review && i < parts.length ? `<li><a href="#part-${i + 1}" data-jump="part-${i + 1}">${i + 1}. ${esc(tt)}</a></li>` : `<li>${i + 1}. ${esc(tt)}</li>`)).join("")}</ol>
       </section>
-      ${parts.map((p, i) => `<section class="mh-srs-page mh-dossier-part" dir="rtl">
-        <div class="mh-dossier-kicker">${esc(p.kicker)}</div>
+      ${parts.map((p, i) => `<section class="mh-srs-page mh-dossier-part" dir="rtl" id="part-${i + 1}">
+        <div class="d-flex justify-content-between align-items-start"><div class="mh-dossier-kicker">${esc(p.kicker)}</div>
+          ${review && p.tab ? `<a class="small mh-no-print" href="#/scenario?id=${sid}&tab=${esc(p.tab)}">${tr("فتح في البطاقة")} <i data-lucide="external-link"></i></a>` : ""}</div>
         <h2>${i + 1}. ${esc(p.title)}</h2>
-        <div class="mh-dossier-body">${renderBlocks(p.blocks, { sigTitle: tr("التوقيعات"), dateLabel: tr("التاريخ:") })}</div>
+        <div class="mh-dossier-body">${renderBlocks(p.blocks, { sigTitle: tr("التوقيعات"), dateLabel: tr("التاريخ:") })}
+          ${review && p.atts && p.atts.length ? attGallery(p.atts) : ""}</div>
       </section>`).join("")}
       <div id="ds-srs"></div>
       <footer class="mh-doc-foot mh-dossier-foot"><span>${esc(pc.footer_text || "")}</span><span dir="ltr">${esc(card.reference_no)} · ${esc(name)}</span></footer>
     </article>`;
   icons(el);
   applyGantt(el);
+  el.querySelectorAll("[data-jump]").forEach((a) => a.addEventListener("click", (e) => {
+    e.preventDefault();
+    const t = el.querySelector(`#${a.dataset.jump}`);
+    if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+  }));
   if (srsDoc) {
     const box = el.querySelector("#ds-srs");
     await srsPrint.render(box, { params: new URLSearchParams({ id, srs: srsDoc.id }) });
@@ -169,7 +238,7 @@ export async function render(el, { params }) {
   el.querySelector("#ds-word").addEventListener("click", async (ev) => {
     setBusy(ev.currentTarget, true);
     try {
-      await download(`/scenarios/${sid}/dossier/export`, null, { parts, srs_id: srsDoc ? srsDoc.id : null });
+      await download(`/scenarios/${sid}/dossier/export`, null, { parts: parts.map((p) => ({ kicker: p.kicker, title: p.title, blocks: p.blocks })), srs_id: srsDoc ? srsDoc.id : null });
     } catch (err) { toast(err.message, "error"); }
     setBusy(ev.currentTarget, false);
   });
