@@ -22,11 +22,13 @@ const TABS = [
   ["demo", tr("وضع العرض التجريبي"), ["demo.manage"]],
   ["import", tr("استيراد البيانات"), ["data.import"]],
   ["export", tr("تصدير جميع البيانات"), ["data.export"]],
+  ["backup", tr("النسخ الاحتياطي"), ["data.export"]],
 ];
 
 export async function render(el, { ctx, params }) {
   dirty = false;
-  const tabs = TABS.filter(([, , p]) => ctx.has(...p));
+  const isAdmin = (ctx.me?.roles || []).some((r) => r.code === "admin");
+  const tabs = TABS.filter(([k, , p]) => ctx.has(...p) && (k !== "backup" || isAdmin));
   const tab = tabs.find(([k]) => k === params.get("tab")) ? params.get("tab") : tabs[0][0];
   el.innerHTML = `
     <div class="mh-page-head"><div><h1>${tr("إعدادات النظام")}</h1>
@@ -36,7 +38,7 @@ export async function render(el, { ctx, params }) {
     </ul>
     <div id="st-body"><div class="mh-loading" role="status">${tr("جار التحميل...")}</div></div>`;
   const body = el.querySelector("#st-body");
-  const fn = { identity, look, layout, menus, requests: sodTab, srs: srsTab, demo, import: importTab, export: exportTab }[tab];
+  const fn = { identity, look, layout, menus, requests: sodTab, srs: srsTab, demo, import: importTab, export: exportTab, backup: backupTab }[tab];
   await fn(body, ctx, params);
   icons(body);
 }
@@ -626,5 +628,46 @@ async function exportTab(body) {
     setBusy(e.currentTarget, true, tr("جار التصدير..."));
     try { toast(tr("تم تنزيل ") + (await download("/data/export"))); } catch (err) { toast(err.message, "error"); }
     setBusy(e.currentTarget, false);
+  });
+}
+
+// ------------------------------------------------------------------ 2.1.0: full backup / restore (administrator)
+async function backupTab(body) {
+  body.innerHTML = `<div class="mh-card mb-3"><div class="mh-card-head"><h2>${tr("تنزيل نسخة كاملة")}</h2></div><div class="mh-card-body">
+      <p>${tr("ملف واحد فيه كل بيانات النظام والمرفقات والشعار وقالب Word. استخدمه لحفظ نسخة عندك، أو لنقل محور إلى كمبيوتر آخر.")}</p>
+      <ul class="small"><li>${tr("الملف يحتوي على كل البيانات وكلمات المرور المشفرة: احفظه في مكان آمن.")}</li>
+        <li>${tr("أنصح بتنزيل نسخة كل أسبوع، وقبل أي تحديث للنظام.")}</li></ul>
+      <button type="button" class="btn btn-primary" id="bk-down"><i data-lucide="download"></i> ${tr("تنزيل نسخة كاملة")}</button>
+    </div></div>
+    <div class="mh-card"><div class="mh-card-head"><h2>${tr("استيراد نسخة")}</h2></div><div class="mh-card-body">
+      <div class="alert alert-warning small">${tr("الاستيراد يستبدل كل البيانات الحالية ببيانات النسخة. يحفظ النظام قبلها نسخة أمان تلقائية من بياناتك الحالية.")}</div>
+      <ul class="small"><li>${tr("النسخة يجب أن تكون من نفس إصدار محور. حدّث الجهازين لنفس الإصدار أولًا.")}</li>
+        <li>${tr("بعد الاستيراد تخرج من النظام، وتدخل باسم المستخدم وكلمة المرور الموجودين في النسخة.")}</li></ul>
+      <input type="file" class="form-control mb-2" id="bk-file" accept=".zip,application/zip" aria-label="${esc(tr("ملف النسخة (ZIP)"))}">
+      <button type="button" class="btn btn-danger" id="bk-up" disabled><i data-lucide="upload"></i> ${tr("استيراد النسخة")}</button>
+    </div></div>`;
+  body.querySelector("#bk-down").addEventListener("click", async (e) => {
+    setBusy(e.currentTarget, true, tr("جار تجهيز النسخة..."));
+    try { toast(tr("تم تنزيل ") + (await download("/data/backup"))); } catch (err) { toast(err.message, "error"); }
+    setBusy(e.currentTarget, false);
+  });
+  const file = body.querySelector("#bk-file");
+  const btn = body.querySelector("#bk-up");
+  file.addEventListener("change", () => { btn.disabled = !file.files.length; });
+  btn.addEventListener("click", async () => {
+    const f = file.files[0];
+    if (!f) return;
+    const ok = await confirmDialog({ title: tr("استيراد النسخة"), danger: true, confirmText: tr("استيراد واستبدال"),
+      message: tr("سيتم استبدال كل البيانات الحالية ببيانات الملف") + ` "${f.name}". ` + tr("هل تريد المتابعة؟") });
+    if (!ok) return;
+    setBusy(btn, true, tr("جار الاستيراد..."));
+    const fd = new FormData();
+    fd.append("file", f);
+    try {
+      const r = await upload("/data/backup/restore", fd);
+      body.innerHTML = `<div class="alert alert-success">${esc(tr("تم استيراد النسخة"))}: ${esc(fmtNumber(r.rows))} ${esc(tr("سجل"))}، ${esc(fmtNumber(r.files))} ${esc(tr("ملف"))}.
+        ${esc(tr("نسخة الأمان قبل الاستيراد"))}: ${esc(r.safety_copy)}<br>${esc(tr("سجّل الدخول من جديد."))}</div>
+        <a class="btn btn-primary" href="login.html">${esc(tr("تسجيل الدخول"))}</a>`;
+    } catch (err) { toast(err.message, "error"); setBusy(btn, false); }
   });
 }

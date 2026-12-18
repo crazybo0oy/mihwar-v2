@@ -45,8 +45,12 @@ def _convert(col, raw: str):
     return raw
 
 
-def load_zip(db: Session, content: bytes, *, allow_non_empty: bool = False) -> dict:
-    z = zipfile.ZipFile(io.BytesIO(content))
+def load_zip(db: Session, content, *, allow_non_empty: bool = False, keep_passwords: bool = False,
+             commit: bool = True) -> dict:
+    """content: the ZIP bytes, or an open zipfile.ZipFile. keep_passwords=True (full backup restore) keeps
+    the exported password hashes and does not force a password change; commit=False leaves the
+    transaction to the caller."""
+    z = content if isinstance(content, zipfile.ZipFile) else zipfile.ZipFile(io.BytesIO(content))
     manifest = json.loads(z.read("manifest.json"))
     tables = Base.metadata.tables
     if not allow_non_empty:
@@ -72,7 +76,7 @@ def load_zip(db: Session, content: bytes, *, allow_non_empty: bool = False) -> d
                     values[c.name] = _convert(c, r[c.name])
                 elif name == "users" and c.name == "password_hash":
                     values[c.name] = MIGRATED_PASSWORD
-            if name == "users":
+            if name == "users" and not keep_passwords:
                 values["must_change_password"] = True
             for col in forward:
                 if values.get(col) is not None:
@@ -87,8 +91,9 @@ def load_zip(db: Session, content: bytes, *, allow_non_empty: bool = False) -> d
         cond = [t.c[k] == v for k, v in key.items()]
         keep = {c.name: c for c in t.columns if c.onupdate is not None}  # e.g. updated_at: keep the exported value
         db.execute(update(t).where(*cond).values({col: val, **keep}))
-    db.commit()
     expected = {n: info["rows"] for n, info in manifest["tables"].items()}
     if counts != expected:
         raise RuntimeError(f"Row counts differ from the manifest: {counts} vs {expected}")
+    if commit:
+        db.commit()
     return {"tables": len(counts), "rows": sum(counts.values()), "deferred_references": len(deferred)}
