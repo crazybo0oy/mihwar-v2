@@ -16,6 +16,7 @@ import { fetchOptions, statusBadge } from "./scenarios.js";
 import { renderEvaluation } from "./scenario-evaluation.js";
 import { renderImprovements } from "./scenario-improvements.js";
 import { renderDevelopment } from "./scenario-development.js";
+import { renderTna } from "./scenario-tna.js";
 import { ASSIGN_STATUS, PRIORITY, SECTION_LABELS, WF_ACTIONS, assignmentModal, badge, dueText, progressBar } from "./workflow-common.js";
 
 let S = null; // page state
@@ -733,6 +734,7 @@ function renderRequest() {
       ${ro ? "" : `<div class="mh-save-bar"><span class="small text-muted mh-save-state">${tr("لا توجد تعديلات غير محفوظة.")}</span>
         <button type="submit" class="btn btn-primary"><i data-lucide="save"></i> ${tr("حفظ")} ${tr("الطلب والدراسة")}</button></div>`}
     </form>
+    ${lc.origin === "request" ? `<div id="tna-box"></div>` : ""}
     <fieldset class="mh-fieldset"><legend>${tr("سجل مراحل السيناريو")}</legend>
       <div class="table-responsive"><table class="table mh-table"><thead><tr><th>${tr("التاريخ")}</th><th>${tr("الإجراء")}</th><th>${tr("من")}</th><th>${tr("إلى")}</th><th>${tr("المستخدم")}</th><th>${tr("السبب")}</th></tr></thead>
       <tbody>${lc.history.length ? lc.history.map((h) => `<tr><td class="small text-nowrap">${fmtDateTime(h.occurred_at)}</td>
@@ -741,6 +743,8 @@ function renderRequest() {
         : `<tr><td colspan="6">${emptyState(tr("لا توجد حركات."), "history")}</td></tr>`}</tbody></table></div>
     </fieldset>`;
   icons(pane);
+  const tnaBox = pane.querySelector("#tna-box");
+  if (tnaBox) renderTna(tnaBox, { scenarioId: S.id }).catch((err) => { tnaBox.textContent = validationMessage(err); });
   const form = pane.querySelector("form");
   const mark = () => {
     setDirty("request", true);

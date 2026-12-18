@@ -157,6 +157,18 @@ export async function render(el, { params }) {
   const review = params.get("mode") === "review";
   const devPlan = dev && dev.phases ? dev : null;
   const parts = [planPart(card, devPlan), ...cardParts(card)];
+  // 2.1.0: the training needs analysis (approved version, else the latest) between the card and the stage forms
+  if (isRequest) {
+    const tl = await api(`/scenarios/${sid}/tna`).catch(() => null);
+    const tv = tl && tl.versions ? (tl.versions.find((v) => v.status === "approved") || tl.versions[0]) : null;
+    const td = tv ? await api(`/scenarios/${sid}/tna/${tv.id}`).catch(() => null) : null;
+    const TST = { draft: tr("مسودة"), approved: tr("معتمدة"), superseded: tr("مستبدلة") };
+    parts.push({ kicker: tr("تحليل الاحتياج التدريبي"), title: tr("وثيقة تحليل الاحتياج التدريبي"), tab: "request",
+      blocks: td ? [B.kv([[tr("الإصدار"), `${td.version_no} – ${TST[td.status] || td.status}`],
+        [tr("ممثل الجهة الطالبة"), td.entity_approver || "—"], [tr("تاريخ الاعتماد"), td.approved_at ? fmtDate(td.approved_at) : "—"]]),
+      ...td.sections.flatMap((x, i) => [B.sec(`${i + 1}. ${x.title}`), B.box(x.is_default ? "" : (x.body || ""))])]
+        : [B.note(tr("لم تنشأ وثيقة الاحتياج التدريبي بعد."))] });
+  }
   if (isRequest) {
     for (const st of reachedStages(lc.stage)) {
       const c = stageContent(card, DEV.includes(st) ? devPlan : null, st);
