@@ -20,6 +20,7 @@ import * as evaluation from "../../pages/evaluation.js";
 import * as improvements from "../../pages/improvements.js";
 import * as kpis from "../../pages/kpis.js";
 import * as reports from "../../pages/reports.js";
+import * as performance from "../../pages/performance.js";
 import * as settings from "../../pages/settings.js";
 import * as srsPrint from "../../pages/srs-print.js";
 import * as stagePrint from "../../pages/stage-print.js";
@@ -28,7 +29,7 @@ import * as tnaPrint from "../../pages/tna-print.js";
 import * as calendar from "../../pages/calendar.js";
 
 const PAGES = { dashboard, users, audit, profile, scenarios, "scenario-new": scenarioNew, scenario, documents, reference, assignments, review,
-  evaluation, improvements, kpis, reports, settings, "srs-print": srsPrint, "stage-print": stagePrint, dossier: dossierPrint, "tna-print": tnaPrint, calendar };
+  evaluation, improvements, kpis, reports, performance, settings, "srs-print": srsPrint, "stage-print": stagePrint, dossier: dossierPrint, "tna-print": tnaPrint, calendar };
 // Routes reachable by link but not listed in the menu.
 const HIDDEN_ROUTES = { scenario: { id: "scenario", perms: ["scenarios.view_all", "scenarios.view_assigned"], phase: 2, menu: "scenarios" },
   "srs-print": { id: "srs-print", perms: ["documents.view"], phase: 2, menu: "scenarios" },

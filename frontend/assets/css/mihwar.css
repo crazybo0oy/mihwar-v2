@@ -591,3 +591,22 @@ button.mh-stat.is-active { box-shadow: 0 0 0 2px var(--mh-gold); }
 .mh-back-btn { white-space: nowrap; }
 @media (max-width: 576px) { .mh-back-btn span { display: none; } }
 @media print { .mh-back-btn { display: none !important; } }
+
+/* 2.1.0 performance report */
+.mh-pf-h { color: var(--doc-navy); font-size: .9rem; font-weight: 700; margin: 1rem 0 .45rem; }
+.mh-pf-bars { display: flex; flex-direction: column; gap: .3rem; }
+.mh-pf-bar { display: grid; grid-template-columns: minmax(8rem, 32%) 1fr 5.5rem; gap: .6rem; align-items: center; font-size: .82rem; }
+.mh-pf-lbl { color: #1d2b38; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mh-pf-track { background: #eef3f8; border-radius: 4px; height: .8rem; overflow: hidden; }
+.mh-pf-fill { display: block; height: 100%; background: var(--doc-navy); border-inline-end: 3px solid var(--doc-gold); border-radius: 4px; }
+.mh-pf-val { font-weight: 700; color: var(--doc-navy); text-align: end; }
+.mh-pf-val small { color: #777b80; font-weight: 400; }
+.mh-pf-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: .6rem; }
+.mh-pf-card { background: #fff; border: 1px solid var(--doc-sky); border-top: 3px solid var(--doc-gold); border-radius: 8px; padding: .6rem .7rem; display: flex; flex-direction: column; gap: .15rem; }
+.mh-pf-card b { font-size: 1.35rem; color: var(--doc-navy); }
+.mh-pf-card span { font-size: .78rem; color: #5a6b7a; }
+.mh-pf, .mh-pf * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.mh-pf .mh-dossier-part { break-before: auto; padding-top: 6mm; }
+.mh-pf .mh-dossier-part.mh-pf-break { break-before: page; }
+.mh-pf .mh-pf-bar, .mh-pf .mh-pf-cards, .mh-pf table tr { break-inside: avoid; }
+.mh-pf .mh-dossier-part h2 { break-after: avoid; }

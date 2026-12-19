@@ -503,3 +503,23 @@ def test_import_history_remove_keeps_scenarios(admin, make_user):
     assert all(x["id"] != b["id"] for x in admin.get("/api/data/imports").json()["items"])
     assert admin.get(f"/api/data/imports/{b['id']}").status_code == 404
     assert admin.get("/api/scenarios", params={"q": "سيناريو من عملية محذوفة"}).json()["total"] == 1
+
+
+# ------------------------------------------------------------------ performance report (2.1.0)
+def test_performance_report_period_and_sections(admin, make_user):
+    tt = opts(admin, "training_type")
+    st = opts(admin, "operational_status")
+    new_scenario(admin, "سيناريو أداء 1", training_type_id=list(tt.values())[0], operational_status_id=st["active"])
+    new_scenario(admin, "سيناريو أداء 2")
+    r = admin.get("/api/performance")
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["summary"]["total"] == 2 and d["summary"]["active"] == 1
+    assert sum(x["value"] for x in d["training_type"]) == 2
+    assert {"category", "technology", "engine", "trend", "dev", "changes", "results", "kpis"} <= set(d)
+    assert len(d["kpis"]) >= 14
+    # a period in the far past holds nothing
+    d = admin.get("/api/performance", params={"date_from": "2001-01-01", "date_to": "2001-12-31"}).json()
+    assert d["summary"]["total"] == 0 and d["period"]["from"] == "2001-01-01"
+    u = make_user("perf6", ["employee"])
+    assert u.get("/api/performance").status_code in (200, 403)

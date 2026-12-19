@@ -14,7 +14,7 @@ from app.models.organization import ReferenceData
 from app.schemas.insights import KpiDefinitionIn, KpiRecordIn
 from app.security.deps import CurrentUser, require_permission
 from app.security.sessions import client_ip
-from app.services import analytics, customization, dashboard, kpis, pipeline, reports
+from app.services import analytics, customization, dashboard, kpis, performance, pipeline, reports
 
 router = APIRouter(tags=["لوحة المعلومات والمؤشرات والتقارير"])
 
@@ -102,6 +102,13 @@ def kpi_update(kpi_id: UUID, data: KpiDefinitionIn, request: Request,
 def kpi_record(data: KpiRecordIn, request: Request, cu: CurrentUser = Depends(require_permission("kpis.manage")),
                db: Session = Depends(get_db)):
     return {"saved": kpis.record_period(db, data, cu, client_ip(request))}
+
+
+# ------------------------------------------------------------------ performance report (2.1.0)
+@router.get("/performance", summary="تقرير الأداء لفترة")
+def performance_report(date_from: date | None = None, date_to: date | None = None,
+                       cu: CurrentUser = Depends(require_permission("reports.view")), db: Session = Depends(get_db)):
+    return performance.build(db, cu, date_from, date_to)
 
 
 # ------------------------------------------------------------------ reports

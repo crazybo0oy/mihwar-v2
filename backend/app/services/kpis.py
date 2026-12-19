@@ -142,7 +142,7 @@ def breakdown(db: Session, cu: CurrentUser, k: KpiDefinition) -> dict:
     return {"kind": kind, "rows": sorted(out, key=lambda x: (not x["in_base"], not x["counted"], x["reference_no"] or ""))}
 
 
-def compute_all(db: Session, cu: CurrentUser, rows: list[dict] | None = None) -> dict[str, tuple]:
+def compute_all(db: Session, cu: CurrentUser, rows: list[dict] | None = None, f: dict | None = None) -> dict[str, tuple]:
     """code -> (numerator, denominator, value) over the scenarios visible to the user."""
     rows = rows if rows is not None else analytics.dataset(db, cu)
 
@@ -171,7 +171,7 @@ def compute_all(db: Session, cu: CurrentUser, rows: list[dict] | None = None) ->
     out["card_duration"] = (sum(durs), len(durs), sum(durs) / len(durs) if durs else None)
     # 2.0.0: process KPIs (their own source; the 14 registry KPIs above are unchanged)
     from app.services import pipeline
-    out.update(pipeline.kpi_values(db, cu))
+    out.update(pipeline.kpi_values(db, cu, f))
     return out
 
 
