@@ -1,7 +1,7 @@
 import { t as tr } from "../assets/js/i18n.js";
 // 2.1.0: "ورقة النواقص" (owner's request 2026-12-19): choose scenarios (filter by entity / completeness), then print
 // or export to Word one sheet listing, for each scenario, its missing data (blank lines, yes/no boxes) and missing
-// documents. Scenarios follow each other on the same page. Every value is escaped.
+// documents. Each scenario prints on its own page. Every value is escaped.
 import { api, download } from "../assets/js/api.js";
 import { esc, fmtDate, icons, setBusy, toast } from "../assets/js/ui.js";
 

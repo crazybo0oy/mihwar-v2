@@ -2,7 +2,7 @@
 
 For every chosen scenario: its missing required data (from completeness.compute, grouped by section, with a blank
 line to fill by hand or yes/no boxes) and its missing documents (no SRS / TNA document in the system and no
-attachment of the matching type). Scenarios follow each other on the same page; the owner hands the sheet to a
+attachment of the matching type). Each scenario starts on its own page; the owner hands the sheet to a
 staff member who collects the data, then types it in himself.
 """
 from sqlalchemy import select
@@ -103,7 +103,9 @@ def word(db: Session, d: dict) -> bytes:
         X._para(doc, f"تاريخ الإصدار: {'/'.join(reversed(d['as_of'].split('-')))}  ·  عدد السيناريوهات: {len(d['sheets'])}",
                 rtl=True, size=10, color=X.GREY)
         DX._blocks(doc, [{"t": "kv", "rows": [["اسم الموظف المكلف بالجمع", LINE], ["تاريخ التسليم المطلوب", LINE]]}])
-        for sh in d["sheets"]:
+        for n, sh in enumerate(d["sheets"]):
+            if n:
+                X._page_break(doc)  # each scenario on its own page (owner's request)
             X._heading(doc, f"{sh['ref']} – {X.clean(sh['name'])}", 2, True)
             DX._blocks(doc, [{"t": "kv", "rows": [["الجهة الطالبة", sh["requesting"] or "غير محدد"],
                                                   ["اكتمال البيانات الحالي", f"{sh['pct']}%" if sh["pct"] is not None else "—"]]}])

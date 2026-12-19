@@ -636,6 +636,7 @@ button.mh-stat.is-active { box-shadow: 0 0 0 2px var(--mh-gold); }
 .mh-ms-who td { min-width: 220px; }
 .mh-ms-sc { border: 1px solid #d9dee5; border-top: 3px solid #08336d; border-radius: .4rem; padding: .6rem .8rem; margin-bottom: .8rem; }
 .mh-ms-t tr, .mh-ms-title, .mh-ms-sign { break-inside: avoid; }
+@media print { .mh-ms-sc + .mh-ms-sc { break-before: page; } }
 .mh-ms-t th { break-after: avoid; }
 .mh-ms-title { display: flex; gap: .6rem; align-items: center; color: #08336d; margin-bottom: .4rem; }
 .mh-ms-title .n { background: #08336d; color: #c5a45d; border-radius: 50%; width: 1.7rem; height: 1.7rem; display: grid; place-items: center; font-weight: 700; flex: none; }
