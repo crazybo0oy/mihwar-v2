@@ -4,6 +4,7 @@ import { t as tr } from "../assets/js/i18n.js";
 // HTML so they print exactly as they appear. Print/PDF = the browser.
 import { api, download } from "../assets/js/api.js";
 import { printConfig } from "../assets/js/theme.js";
+import { executiveHtml } from "./performance-html.js";
 import { esc, fmtDate, fmtNumber, icons, setBusy, toast } from "../assets/js/ui.js";
 
 const NA = () => tr("غير متوفر");
@@ -154,7 +155,8 @@ export async function render(el, { params }) {
         <div data-show="range" class="${mode === "range" ? "" : "d-none"}"><label class="form-label small">${tr("من")}</label><input type="date" class="form-control" name="from" value="${esc(from)}"></div>
         <div data-show="range" class="${mode === "range" ? "" : "d-none"}"><label class="form-label small">${tr("إلى")}</label><input type="date" class="form-control" name="to" value="${esc(to)}"></div>
         <button class="btn btn-outline-primary" type="submit"><i data-lucide="refresh-cw"></i> ${tr("عرض")}</button>
-        <button class="btn btn-outline-primary ms-auto" type="button" id="pf-word"><i data-lucide="file-down"></i> ${tr("تصدير Word")}</button>
+        <button class="btn btn-outline-primary ms-auto" type="button" id="pf-html"><i data-lucide="presentation"></i> ${tr("صفحة تنفيذية HTML")}</button>
+        <button class="btn btn-outline-primary" type="button" id="pf-word"><i data-lucide="file-down"></i> ${tr("تصدير Word")}</button>
         <button class="btn btn-primary" type="button" id="pf-print"><i data-lucide="printer"></i> ${tr("طباعة / PDF")}</button>
       </div></form>
     <article class="mh-srs-doc mh-dossier mh-pf">
@@ -192,6 +194,19 @@ export async function render(el, { params }) {
     if (form.mode.value === "year") p.set("year", form.year.value);
     if (form.mode.value === "range") { if (form.from.value) p.set("from", form.from.value); if (form.to.value) p.set("to", form.to.value); }
     location.hash = `#/performance?${p}`;
+  });
+  el.querySelector("#pf-html").addEventListener("click", async (ev) => {
+    setBusy(ev.currentTarget, true);
+    try {
+      const charts = {};
+      el.querySelectorAll("canvas[data-key]").forEach((cv) => { if (cv.dataset.key) charts[cv.dataset.key] = cv.toDataURL("image/png"); });
+      const html = await executiveHtml(d, periodText(d.period), charts);
+      const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+      const a = document.createElement("a");
+      a.href = url; a.download = `Design-Section-Executive-${d.as_of}.html`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch (e) { toast(e.message || tr("تعذر التصدير."), "danger"); } finally { setBusy(ev.currentTarget, false); }
   });
   el.querySelector("#pf-word").addEventListener("click", async (ev) => {
     setBusy(ev.currentTarget, true);

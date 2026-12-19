@@ -2842,4 +2842,5 @@ export default {
  "تقرير قسم التصميم": "Design section report",
  "أداء القسم في التطوير": "Section development performance",
  "تعذر التصدير.": "Export failed.",
+ "صفحة تنفيذية HTML": "Executive page (HTML)",
 };
