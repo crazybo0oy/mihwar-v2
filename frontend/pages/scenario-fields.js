@@ -50,7 +50,8 @@ export const REQUEST = [
 ];
 
 export const REF_CATEGORIES = ["priority", "scenario_category", "scenario_subcategory", "training_type", "simulation_type",
-  "operational_status", "entity", "target_group", "skill", "course", "technology", "dev_engine", "device", "document_type"];
+  "operational_status", "entity", "target_group", "skill", "course", "technology", "dev_engine", "device", "document_type",
+  "scenario_file_type"];
 
 export const BASIC = [
   { title: t("التعريف"), fields: [
@@ -208,7 +209,7 @@ export const TECHNICAL = [
     { name: "has_operation_manual", label: t("يوجد دليل تشغيل"), type: "bool" },
     { name: "has_maintenance_manual", label: t("يوجد دليل صيانة"), type: "bool" },
     { name: "source_location", label: t("مكان حفظ الملفات المصدرية المعتمد"), max: 500, wide: true,
-      hint: t("لا ترفع الملفات المصدرية الكبيرة إلى النظام، سجل موقعها المعتمد فقط.") },
+      hint: t("لا ترفع الملفات المصدرية الكبيرة إلى النظام، سجل موقعها المعتمد فقط. تفاصيل كل نوع ملف في «سجل ملفات السيناريو» أسفل الصفحة.") },
   ] },
   { title: t("الدعم والصيانة"), fields: [
     { name: "last_update_date", label: t("تاريخ آخر تحديث"), type: "date" },
@@ -227,6 +228,17 @@ export const TECHNICAL_LISTS = [
     { name: "device_id", label: t("من القائمة"), type: "ref", ref: "device" },
     { name: "device_text", label: t("أو نص حر") },
     { name: "quantity", label: t("العدد"), type: "int", cls: "col-md-2" }] },
+  // 2.1.0: where each kind of scenario file is kept (written by the programmer; files are never uploaded)
+  { name: "files", title: t("سجل ملفات السيناريو (أماكن الحفظ)"), addLabel: t("إضافة ملف"), fields: [
+    { name: "file_type_id", label: t("نوع الملف"), type: "ref", ref: "scenario_file_type", cls: "col-md-3" },
+    { name: "storage_type", label: t("مكان الحفظ"), type: "enum", cls: "col-md-2", options: [
+      ["server", t("مجلد على السيرفر")], ["external_disk", t("قرص خارجي")], ["git", t("مستودع Git")],
+      ["cloud", t("تخزين سحابي")], ["vendor", t("عند الشركة المطورة")], ["other", t("أخرى")]] },
+    { name: "location", label: t("المسار أو الرابط"), cls: "col-md-4", max: 1000, ltr: true },
+    { name: "file_version", label: t("الإصدار"), cls: "col-md-1", max: 50, ltr: true },
+    { name: "holder", label: t("من يحتفظ بها"), cls: "col-md-2", max: 200 },
+    { name: "last_backup_date", label: t("آخر نسخة احتياطية"), type: "date", cls: "col-md-2" },
+    { name: "notes", label: t("ملاحظات"), cls: "col-md-4", max: 500 }] },
 ];
 
 export const USAGE = [

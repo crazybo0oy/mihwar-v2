@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.organization import ReferenceData
-from app.models.scenario import Attachment, Scenario
+from app.models.scenario import Attachment, Scenario, ScenarioFile
 from app.models.srs import SrsDocument
 from app.models.tna import TnaDocument
 from app.security.deps import CurrentUser
@@ -112,6 +112,20 @@ def _docs_missing(db: Session, ids: list) -> dict:
                 if not (have[i] & set(codes)) and not (model is not None and i in sys_docs[model])] for i in ids}
 
 
+def _files_missing(db: Session, ids: list) -> dict:
+    """2.1.0: active scenario file kinds whose place (path or link) is not written on the card."""
+    kinds = list(db.scalars(select(ReferenceData).where(ReferenceData.category == "scenario_file_type",
+                                                          ReferenceData.is_active.is_(True),
+                                                          ReferenceData.archived_at.is_(None))
+                             .order_by(ReferenceData.sort_order, ReferenceData.name_ar)))
+    have: dict = {i: set() for i in ids}
+    for sid, tid, loc in db.execute(select(ScenarioFile.scenario_id, ScenarioFile.file_type_id, ScenarioFile.location)
+                                    .where(ScenarioFile.scenario_id.in_(ids))):
+        if loc and loc.strip():
+            have[sid].add(tid)
+    return {i: [(k.name_ar, k.name_en or "") for k in kinds if k.id not in have[i]] for i in ids}
+
+
 def candidates(db: Session, cu: CurrentUser) -> list[dict]:
     ss = _visible(db, cu)
     req = {r["id"]: r["requesting"] for r in analytics.dataset(db, cu, include_requests=True, with_completeness=False)}
@@ -129,6 +143,7 @@ def build(db: Session, cu: CurrentUser, ids: list) -> dict:
     ss = [s for s in _visible(db, cu) if str(s.id) in want]
     req = {r["id"]: r["requesting"] for r in analytics.dataset(db, cu, include_requests=True, with_completeness=False)}
     docs = _docs_missing(db, [s.id for s in ss])
+    files = _files_missing(db, [s.id for s in ss])
     sheets = []
     for s in ss:
         c = completeness.compute(db, s)
@@ -139,7 +154,8 @@ def build(db: Session, cu: CurrentUser, ids: list) -> dict:
                        "pct": c["overall_pct"],
                        "sections": [{"label": c["sections"][k]["label"], "en": en(c["sections"][k]["label"]), "fields": v}
                                     for k, v in groups.items()],
-                       "docs": docs[s.id], "docs_en": [en(x) for x in docs[s.id]]})
+                       "docs": docs[s.id], "docs_en": [en(x) for x in docs[s.id]],
+                       "files": [{"label": a, "en": e} for a, e in files[s.id]]})
     return {"as_of": analytics.today().isoformat(), "sheets": sheets}
 
 
@@ -180,6 +196,11 @@ def word(db: Session, d: dict) -> bytes:
                              {"t": "grid", "heads": [bi("الوثيقة", "Document"), bi("تم التسليم", "Delivered")],
                               "rows": [[bi(x, e), "☐"] for x, e in zip(sh["docs"], sh["docs_en"])],
                               "text": "لا توجد وثائق ناقصة. / No missing documents."},
+                             {"t": "sec", "text": "أماكن حفظ ملفات السيناريو (لا ترفع الملفات، اكتب المكان فقط)  /  "
+                                                  "Where the scenario files are kept (write the place only)"},
+                             {"t": "grid", "heads": [bi("نوع الملف", "File type"), bi("المكان والمسار أو الرابط", "Place and path or link")],
+                              "rows": [[bi(f["label"], f["en"]), LINE] for f in sh.get("files", [])],
+                              "text": "كل أماكن الملفات مسجلة. / All file places are recorded."},
                              {"t": "kv", "rows": [[bi("ملاحظات", "Notes"), LINE], [bi("التوقيع والتاريخ", "Signature and date"), LINE]]}])
         out = io.BytesIO()
         doc.save(out)

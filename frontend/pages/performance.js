@@ -115,6 +115,9 @@ function sections(d) {
       <div>${cards([[tr("لها ملكية فكرية"), num(d.ip.with)], [tr("بدون ملكية فكرية"), num(d.ip.without)]])}</div></div>
       ${table([tr("الرقم المرجعي"), tr("اسم السيناريو"), tr("الملكية الفكرية")], d.ip.items.map((x) => [x.reference_no || "—", x.name_ar, x.has ? "✓ " + tr("مرفقة") : "✗ " + tr("غير مرفقة")]))}
       <p class="small text-muted mt-2">${tr("تُحتسب الملكية الفكرية عند إرفاق مستند من نوع «الملكية الفكرية» في مرفقات السيناريو.")}</p>`),
+    ...(d.source ? [sec(tr("ملفات السيناريو (المشروع المصدري)"), `${cards([[tr("مكان المشروع المصدري مسجل"), num(d.source.with)], [tr("غير مسجل"), num(d.source.without)]])}
+      ${table([tr("الرقم المرجعي"), tr("اسم السيناريو"), tr("مكان الحفظ")], d.source.items.map((x) => [x.reference_no || "—", x.name_ar, x.has ? `✓ ${tr(x.place || "")} ${x.location}`.trim() : "✗ " + tr("غير مسجل")]))}
+      <p class="small text-muted mt-2">${tr("السيناريو الذي لا يُعرف مكان مشروعه المصدري لا يمكن تطويره لاحقًا. يُسجَّل المكان في بطاقة السيناريو: البيانات الفنية > سجل ملفات السيناريو.")}</p>`)] : []),
     sec(tr("اكتمال البيانات (اليوم)"), cards([[tr("متوسط اكتمال البطاقات"), num(d.completeness, "%")]])),
     sec(tr("مؤشرات الأداء"), table([tr("المؤشر"), tr("البسط / المقام"), tr("القيمة"), tr("المستهدف")],
       d.kpis.map((k) => [k.name_ar, k.numerator === null || k.numerator === undefined ? "—" : `${fmtNumber(k.numerator)} / ${fmtNumber(k.denominator)}`,

@@ -36,7 +36,7 @@ def test_card_and_tab_saves_are_independent(admin):
     s = create(admin)
     card = admin.get(f"/api/scenarios/{s['id']}").json()
     assert card["basic"]["data_status"] == "not_started"
-    assert card["sections"]["technical"] == {"version": 0, "devices": []}
+    assert card["sections"]["technical"] == {"version": 0, "devices": [], "files": []}
     tech = opt(admin, "technology", "vr")
     r = admin.put(f"/api/scenarios/{s['id']}/technical", json={
         "version": 0, "technology_id": tech, "supports_arabic": True,

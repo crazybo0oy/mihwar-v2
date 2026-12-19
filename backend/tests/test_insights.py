@@ -597,3 +597,29 @@ def test_missing_sheet_candidates_build_and_word(admin, make_user):
     other = make_user("msview", ["employee"])
     o = other.post("/api/missing-sheet", json={"ids": [a["id"]]})
     assert o.status_code == 403 or o.json()["sheets"] == []
+
+
+def test_scenario_files_register(admin):
+    """2.1.0: the card records where each kind of scenario file is kept (no upload); the missing sheet lists kinds
+    without a place and the department report shows whether the source project place is recorded."""
+    s = new_scenario(admin, "سيناريو سجل الملفات")
+    kinds = opts(admin, "scenario_file_type")
+    assert {"source_project", "build", "models_3d", "audio", "video", "licenses"} <= set(kinds)
+    sheet = admin.post("/api/missing-sheet", json={"ids": [s["id"]]}).json()["sheets"][0]
+    assert len(sheet["files"]) == len(kinds) and sheet["files"][0]["en"]
+    r = admin.put(f"/api/scenarios/{s['id']}/technical", json={"version": 0, "files": [
+        {"file_type_id": kinds["source_project"], "storage_type": "server", "location": r"\\srv\\vr\\scenario",
+         "file_version": "1.2", "holder": "المبرمج", "last_backup_date": "2026-12-01"},
+        {"file_type_id": kinds["build"], "storage_type": "vendor"}]})
+    assert r.status_code == 200, r.text
+    files = r.json()["sections"]["technical"]["files"]
+    assert [f["file_version"] for f in files] == ["1.2", None]
+    assert admin.put(f"/api/scenarios/{s['id']}/technical", json={"version": 1, "files": [{"location": "x"}]}).status_code == 422
+    assert admin.put(f"/api/scenarios/{s['id']}/technical", json={"version": 1, "files": [
+        {"file_type_id": kinds["audio"], "storage_type": "floppy"}]}).status_code == 422
+    sheet = admin.post("/api/missing-sheet", json={"ids": [s["id"]]}).json()["sheets"][0]
+    names = [f["label"] for f in sheet["files"]]
+    assert len(names) == len(kinds) - 1 and not any("المصدري" in n for n in names)  # build has no path: still missing
+    p = admin.get("/api/performance").json()
+    item = next(x for x in p["source"]["items"] if x["id"] == s["id"])
+    assert item["has"] and item["place"] == "مجلد على السيرفر"

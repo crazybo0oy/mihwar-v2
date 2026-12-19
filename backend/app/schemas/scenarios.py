@@ -244,6 +244,22 @@ class DeviceIn(_In):
         return self
 
 
+class ScenarioFileIn(_In):
+    file_type_id: UUID | None = None
+    storage_type: Literal["server", "external_disk", "git", "cloud", "vendor", "other"] | None = None
+    location: str | None = _limit(1000)
+    file_version: str | None = _limit(50)
+    holder: str | None = _limit(200)
+    last_backup_date: date | None = None
+    notes: str | None = _limit(500)
+
+    @model_validator(mode="after")
+    def _one(self):
+        if not self.file_type_id:
+            raise ValueError("اختر نوع الملف")
+        return self
+
+
 class TechnicalIn(Versioned):
     technology_id: UUID | None = None
     engine_id: UUID | None = None
@@ -277,6 +293,7 @@ class TechnicalIn(Versioned):
     technical_issues: str | None = _limit(10000)
     technical_notes: str | None = _limit(10000)
     devices: list[DeviceIn] = Field(default_factory=list, max_length=100)
+    files: list[ScenarioFileIn] = Field(default_factory=list, max_length=50)  # 2.1.0
 
 
 # ---------------- Tab 6: usage ----------------

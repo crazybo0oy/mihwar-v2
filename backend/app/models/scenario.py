@@ -365,6 +365,22 @@ class ScenarioDevice(_Child, Base):
     quantity: Mapped[int | None] = mapped_column(Integer)
 
 
+class ScenarioFile(_Child, Base):
+    """2.1.0 (owner's request 2026-12-19): where each kind of scenario file is kept. Files are never uploaded here;
+    the programmer writes the place (server folder, disk, Git, vendor...) and the path or link."""
+    __tablename__ = "scenario_files"
+    __table_args__ = (Index("ix_scenario_files_scenario", "scenario_id"),)
+
+    scenario_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("scenarios.id"), nullable=False)
+    file_type_id: Mapped[uuid.UUID | None] = ref_fk()
+    storage_type: Mapped[str | None] = mapped_column(String(30))
+    location: Mapped[str | None] = mapped_column(String(1000))
+    file_version: Mapped[str | None] = mapped_column(String(50))
+    holder: Mapped[str | None] = mapped_column(String(200))
+    last_backup_date: Mapped[date | None] = mapped_column(Date)
+    notes: Mapped[str | None] = mapped_column(String(500))
+
+
 class Attachment(UUIDPrimaryKey, AuditMixin, Base):
     """Uploaded document. Stored outside the web root and served only through the API."""
 

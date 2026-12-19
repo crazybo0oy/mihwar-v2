@@ -19,6 +19,7 @@ from app.models.organization import Department, ReferenceData
 from app.models.evaluation import ScenarioEvaluation
 from app.models.scenario import (
     Attachment, ReferenceCounter, Scenario, ScenarioAdministrative, ScenarioCourse, ScenarioDesign, ScenarioDevice,
+    ScenarioFile,
     ScenarioImpactRecord, ScenarioObjective, ScenarioResults, ScenarioScene, ScenarioSkill, ScenarioTechnical,
     ScenarioTraining, ScenarioUsageProfile, ScenarioUsageRecord,
 )
@@ -93,6 +94,7 @@ REF_FIELDS = {
     "skill_id": "skill",
     "course_id": "course",
     "device_id": "device",
+    "file_type_id": "scenario_file_type",
     "document_type_id": "document_type",
 }
 DEPT_FIELDS = {"sector_id": "sector", "department_id": "department", "section_id": "section"}
@@ -100,7 +102,7 @@ DEPT_FIELDS = {"sector_id": "sector", "department_id": "department", "section_id
 CHILD_LISTS = {
     "training": {"objectives": ScenarioObjective, "skills": ScenarioSkill, "courses": ScenarioCourse},
     "design": {"scenes": ScenarioScene},
-    "technical": {"devices": ScenarioDevice},
+    "technical": {"devices": ScenarioDevice, "files": ScenarioFile},
 }
 
 _SKIP_COLS = {"scenario_id", "id", "created_at", "created_by", "archived_at", "archived_by", "search_text"}

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.models.insights import KpiDefinition
 from app.models.organization import ReferenceData
-from app.models.scenario import Attachment, Scenario
+from app.models.scenario import Attachment, Scenario, ScenarioFile
 from app.security.deps import CurrentUser
 from app.services import analytics, kpis, pipeline
 from app.services.analytics import UNSET
@@ -21,6 +21,9 @@ from app.services.changes import STATUS as CR_STATUS
 ORIGIN_AR = {"request": "طلب تصميم جديد", "inventory": "سيناريو قائم (حصر)"}
 DEV_TYPE_AR = {"internal": "داخلي", "external": "خارجي", "joint": "مشترك"}
 DECISION_AR = {"approved": "معتمد", "rejected": "مرفوض", "deferred": "مؤجل", "cancelled": "ملغى"}
+
+STORAGE = {"server": "مجلد على السيرفر", "external_disk": "قرص خارجي", "git": "مستودع Git", "cloud": "تخزين سحابي",
+           "vendor": "عند الشركة المطورة", "other": "أخرى"}
 
 
 def _in(d, f, t) -> bool:
@@ -79,6 +82,19 @@ def build(db: Session, cu: CurrentUser, date_from: date | None, date_to: date | 
         Attachment.document_type_id == ip_type, Attachment.archived_at.is_(None)))} if ip_type else set()
     ip_items = sorted(({"id": r["id"], "reference_no": r["reference_no"], "name_ar": r["name_ar"], "has": r["id"] in ip_ids}
                        for r in rows), key=lambda x: (not x["has"], x["reference_no"] or ""))
+
+    # 2.1.0 scenario files register: is the place of the source project written on the card?
+    src_type = db.scalar(select(ReferenceData.id).where(ReferenceData.category == "scenario_file_type",
+                                                       ReferenceData.code == "source_project"))
+    src = {}
+    if src_type:
+        for sid, st, loc in db.execute(select(ScenarioFile.scenario_id, ScenarioFile.storage_type, ScenarioFile.location)
+                                       .where(ScenarioFile.file_type_id == src_type)):
+            if loc and loc.strip():
+                src[str(sid)] = (STORAGE.get(st or "", ""), loc.strip())
+    src_items = sorted(({"id": r["id"], "reference_no": r["reference_no"], "name_ar": r["name_ar"], "has": r["id"] in src,
+                         "place": src.get(r["id"], ("", ""))[0], "location": src.get(r["id"], ("", ""))[1]}
+                        for r in rows), key=lambda x: (x["has"], x["reference_no"] or ""))
 
     names = {r["id"]: (r["reference_no"], r["name_ar"]) for r in pipeline.scenarios(db, cu)}
     kv = kpis.compute_all(db, cu, rows, period)
@@ -141,6 +157,8 @@ def build(db: Session, cu: CurrentUser, date_from: date | None, date_to: date | 
                     "eval_score": _avg([r["eval_score"] for r in rows])},
         "ip": {"with": sum(1 for x in ip_items if x["has"]), "without": sum(1 for x in ip_items if not x["has"]),
                "items": ip_items},
+        "source": {"with": sum(1 for x in src_items if x["has"]), "without": sum(1 for x in src_items if not x["has"]),
+                   "items": src_items},
         "completeness": _avg([r.get("completeness") for r in rows]),
         # per-scenario rows behind every figure: lets the executive page open details on click
         "details": {
@@ -265,6 +283,15 @@ def word(db: Session, d: dict, charts: dict[str, bytes]) -> bytes:
                               "rows": [[x["reference_no"] or "—", x["name_ar"], "✓ مرفقة" if x["has"] else "✗ غير مرفقة"] for x in d["ip"]["items"]],
                               "text": "لا توجد سيناريوهات في هذه الفترة."},
                              {"t": "note", "text": "تُحتسب الملكية الفكرية عند إرفاق مستند من نوع «الملكية الفكرية» في مرفقات السيناريو."}]),
+        ("ملفات السيناريو (المشروع المصدري)", [
+            {"t": "kv", "rows": [["مكان المشروع المصدري مسجل", _fmt(d["source"]["with"])],
+                                 ["غير مسجل", _fmt(d["source"]["without"])]]},
+            {"t": "grid", "heads": ["الرقم المرجعي", "اسم السيناريو", "مكان الحفظ"],
+             "rows": [[x["reference_no"] or "—", x["name_ar"],
+                       f"✓ {x['place']} {x['location']}".strip() if x["has"] else "✗ غير مسجل"] for x in d["source"]["items"]],
+             "text": "لا توجد سيناريوهات في هذه الفترة."},
+            {"t": "note", "text": "السيناريو الذي لا يُعرف مكان مشروعه المصدري لا يمكن تطويره لاحقًا. يُسجَّل المكان في بطاقة "
+                                  "السيناريو: البيانات الفنية > سجل ملفات السيناريو."}]),
         ("اكتمال البيانات (اليوم)", [{"t": "kv", "rows": [["متوسط اكتمال البطاقات", _fmt(d["completeness"], "%")]]}]),
         ("مؤشرات الأداء", [{"t": "grid", "heads": ["المؤشر", "البسط / المقام", "القيمة", "المستهدف"], "rows": [
             [k["name_ar"], "—" if k.get("numerator") is None else f"{_fmt(k['numerator'])} / {_fmt(k.get('denominator'))}",

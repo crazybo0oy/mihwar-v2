@@ -25,10 +25,25 @@ CATEGORIES: dict[str, tuple[str, str | None]] = {
     "gap_type": ("أنواع الفجوات", None),
     "priority": ("أولويات التطوير", None),
     "srs_section": ("أقسام وثيقة المتطلبات (SRS)", None),  # 2.0.0-b3
+    "scenario_file_type": ("أنواع ملفات السيناريو", None),  # 2.1.0
 }
+
+# 2.1.0: kinds of scenario files whose place is recorded on the card (never uploaded)
+FILE_TYPES = [
+    ("source_project", "المشروع المصدري (Unity / Unreal)", "Source project (Unity / Unreal)"),
+    ("build", "النسخة الجاهزة للتشغيل (APK / EXE)", "Runnable build (APK / EXE)"),
+    ("models_3d", "النماذج ثلاثية الأبعاد", "3D models"),
+    ("audio", "الصوتيات", "Audio"),
+    ("video", "الفيديو", "Video"),
+    ("design_ui", "ملفات التصميم والواجهات", "Design and UI files"),
+    ("data_files", "ملفات البيانات (الأسئلة والإعدادات)", "Data files (questions, settings)"),
+    ("licenses", "التراخيص والمكتبات المشتراة", "Licenses and purchased assets"),
+    ("documents", "الوثائق", "Documents"),
+]
 
 # category -> [(code, name_ar, name_en)]
 SYSTEM_OPTIONS: dict[str, list[tuple[str, str, str | None]]] = {
+    "scenario_file_type": FILE_TYPES,
     "operational_status": [
         ("active", "فعال", "Active"),
         ("inactive", "غير فعال", "Inactive"),

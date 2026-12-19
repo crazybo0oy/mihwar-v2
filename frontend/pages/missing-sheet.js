@@ -30,6 +30,8 @@ function sheetHtml(d) {
       <table class="mh-ms-t docs"><thead><tr><th colspan="4">الوثائق الناقصة <span class="mh-ms-en-h">Missing documents</span></th></tr></thead>
         <tbody>${s.docs.length ? pairs(s.docs.map((x, k) => [x, (s.docs_en || [])[k]])).map((r) => `<tr>${r.map((x) => x ? `<td>${bi(x[0], x[1])}</td><td><span class="mh-ms-box">☐ تم التسليم / Delivered</span></td>` : "<td></td><td></td>").join("")}</tr>`).join("")
           : `<tr><td colspan="4">لا توجد وثائق ناقصة. / No missing documents.</td></tr>`}</tbody></table>
+      ${(s.files || []).length ? `<table class="mh-ms-t files"><thead><tr><th colspan="4">أماكن حفظ ملفات السيناريو <span class="mh-ms-en-h">Where the scenario files are kept</span></th></tr></thead>
+        <tbody>${pairs(s.files).map((r) => `<tr>${r.map((f) => f ? `<td>${bi(f.label, f.en)}</td><td>${LINE}</td>` : "<td></td><td></td>").join("")}</tr>`).join("")}</tbody></table>` : ""}
       <div class="mh-ms-sign"><span>${bi("ملاحظات", "Notes")}: ${LINE}</span><span>${bi("التوقيع والتاريخ", "Signature and date")}: ${LINE}</span></div>
     </section>`).join("")}
   </article>`;
