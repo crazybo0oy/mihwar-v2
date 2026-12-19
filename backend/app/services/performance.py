@@ -80,6 +80,7 @@ def build(db: Session, cu: CurrentUser, date_from: date | None, date_to: date | 
     ip_items = sorted(({"id": r["id"], "reference_no": r["reference_no"], "name_ar": r["name_ar"], "has": r["id"] in ip_ids}
                        for r in rows), key=lambda x: (not x["has"], x["reference_no"] or ""))
 
+    names = {r["id"]: (r["reference_no"], r["name_ar"]) for r in pipeline.scenarios(db, cu)}
     kv = kpis.compute_all(db, cu, rows, period)
     defs = list(db.scalars(select(KpiDefinition).where(KpiDefinition.archived_at.is_(None))
                            .order_by(KpiDefinition.sort_order)))
@@ -141,6 +142,22 @@ def build(db: Session, cu: CurrentUser, date_from: date | None, date_to: date | 
         "ip": {"with": sum(1 for x in ip_items if x["has"]), "without": sum(1 for x in ip_items if not x["has"]),
                "items": ip_items},
         "completeness": _avg([r.get("completeness") for r in rows]),
+        # per-scenario rows behind every figure: lets the executive page open details on click
+        "details": {
+            "scenarios": [{"ref": r["reference_no"], "name": r["name_ar"], "training_type": r["training_type"],
+                           "virtual_type": r["virtual_type"], "technology": r["technology"], "category": r["category"],
+                           "status": r["status"], "engine": r["engine"], "requesting": r["requesting"],
+                           "active": r["status_code"] in analytics.ACTIVE, "ip": r["id"] in ip_ids,
+                           "trainees": r["trainees_total"] or 0, "year": r["dev_year"]} for r in rows],
+            "requests": [{"ref": r["reference_no"], "name": r["name_ar"], "date": r["request_date"].isoformat() if r["request_date"] else None,
+                          "stage": r["stage_label"], "requesting": r["requesting"]} for r in reqs],
+            "approved": [{"ref": r["reference_no"], "name": r["name_ar"], "date": r["decided_on"].isoformat() if r["decided_on"] else None,
+                          "days": r["decision_days"]} for r in decided if r["decision"] == "approved"],
+            "handovers": [{"ref": names.get(h.scenario_id, ("", ""))[0], "name": names.get(h.scenario_id, ("", ""))[1],
+                           "date": h.handover_date.isoformat() if h.handover_date else None} for h in hand],
+            "phases": [{"scenario": names.get(p["scenario_id"], ("", ""))[1], "name": p["name"], "planned_end": p["planned_end"].isoformat() if p["planned_end"] else None,
+                        "on_time": p["on_time"], "days_late": p["days_late"]} for p in due],
+        },
         "kpis": [kpis.kpi_out(k, kv.get(k.code), None, {}) for k in defs],
     }
 

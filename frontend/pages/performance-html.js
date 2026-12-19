@@ -34,9 +34,48 @@ const ICON = {
 };
 const icon = (k) => `<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg></span>`;
 
-function top(items, n = 5) {
+
+const DETAILS_JS = String.raw`(function(){
+var D=window.D||{},U="غير محدد";
+function e(v){return String(v==null||v===""?"—":v).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function lab(v){return v==null||v===""?U:v;}
+function dt(v){return v?String(v).split("-").reverse().join("/"):"—";}
+var C={ref:"الرقم",name:"السيناريو",category:"التصنيف",status:"الحالة",training_type:"نوع التدريب",virtual_type:"نوع التقنية",technology:"التقنية",requesting:"الجهة الطالبة",engine:"المحرك",trainees:"المتدربون",date:"التاريخ",stage:"المرحلة",days:"أيام القرار",scenario:"السيناريو",planned_end:"الموعد المخطط",on_time:"في موعدها",days_late:"أيام التأخير",ip:"الملكية الفكرية",year:"السنة"};
+function table(rows,cols){if(!rows.length)return '<p class="cnt">لا توجد بيانات.</p>';
+var h="<table><tr>"+cols.map(function(c){return "<th>"+C[c]+"</th>";}).join("")+"</tr>";
+rows.forEach(function(r){h+="<tr>"+cols.map(function(c){var v=r[c];
+if(c==="date"||c==="planned_end")v=dt(v);else if(c==="on_time")v=v?"نعم":"لا";else if(c==="ip")v=v?"مرفقة":"غير مرفقة";
+else if(c!=="ref"&&c!=="name"&&c!=="trainees"&&c!=="days"&&c!=="days_late"&&c!=="year")v=lab(v);
+return "<td>"+e(v)+"</td>";}).join("")+"</tr>";});return h+"</table>";}
+function groups(rows,f,cols){var m={},o=[];rows.forEach(function(r){var k=f==="ip"?(r.ip?"لها ملكية فكرية":"بدون ملكية فكرية"):lab(r[f]);if(!m[k]){m[k]=[];o.push(k);}m[k].push(r);});
+o.sort(function(a,b){return m[b].length-m[a].length;});
+return o.map(function(k){return '<div class="grp"><span>'+e(k)+'</span><b>'+m[k].length+'</b></div>'+table(m[k],cols);}).join("");}
+var S=D.scenarios||[],base=["ref","name"];
+function show(title,count,html){document.getElementById("dt").textContent=title;document.getElementById("dc").textContent=count;document.getElementById("db").innerHTML=html;document.getElementById("dlg").classList.add("open");}
+function open(el){var k=el.getAttribute("data-open").split(":"),t=el.getAttribute("data-title")||"",rows,cols;
+if(k[0]==="kpi"){
+ if(k[1]==="total"){rows=S;cols=base.concat(["category","status"]);}
+ else if(k[1]==="active"){rows=S.filter(function(r){return r.active;});cols=base.concat(["category","status"]);}
+ else if(k[1]==="req"){rows=D.requests||[];cols=base.concat(["date","stage","requesting"]);}
+ else if(k[1]==="ok"){rows=D.approved||[];cols=base.concat(["date","days"]);}
+ else if(k[1]==="hand"){rows=D.handovers||[];cols=base.concat(["date"]);}
+ else if(k[1]==="time"){rows=D.phases||[];cols=["scenario","name","planned_end","on_time","days_late"];C.name="المرحلة";show(t,rows.length+" مرحلة",table(rows,cols));C.name="السيناريو";return;}
+ else if(k[1]==="ip"){return show(t,S.length+" سيناريو",groups(S,"ip",base));}
+ else if(k[1]==="users"){rows=S.filter(function(r){return r.trainees>0;}).sort(function(a,b){return b.trainees-a.trainees;});cols=base.concat(["trainees"]);}
+ return show(t,rows.length+" سيناريو",table(rows,cols));}
+if(k[0]==="dim"){var f=k[1]==="trend"?"year":k[1];return show(t,S.length+" سيناريو",groups(S,f,base.concat(f==="category"?["status"]:["category"])));}
+if(k[0]==="val"){var v=el.getAttribute("data-val");rows=S.filter(function(r){return lab(r[k[1]])===v;});return show(t,rows.length+" سيناريو",table(rows,base.concat(["category","status"])));}}
+document.addEventListener("click",function(ev){if(document.body.classList.contains("editing"))return;var el=ev.target.closest("[data-open]");if(el)open(el);});
+document.getElementById("dx").addEventListener("click",function(){document.getElementById("dlg").classList.remove("open");});
+document.getElementById("dlg").addEventListener("click",function(ev){if(ev.target.id==="dlg")ev.currentTarget.classList.remove("open");});
+document.addEventListener("keydown",function(ev){if(ev.key==="Escape")document.getElementById("dlg").classList.remove("open");});
+document.getElementById("prn").addEventListener("click",function(){window.print();});
+document.getElementById("edit").addEventListener("click",function(){var on=document.body.classList.toggle("editing");var pg=document.querySelector(".page");pg.contentEditable=on?"true":"false";this.classList.toggle("on",on);this.textContent=on?"✓ إنهاء التعديل":"✎ تعديل النصوص";});
+})();`;
+
+function top(items, field, n = 5) {
   const total = items.reduce((a, i) => a + i.value, 0) || 1;
-  return items.slice(0, n).map((i) => `<li><span>${esc(i.label)}</span><b>${fmtNumber(i.value)}</b><i style="width:${Math.round((i.value * 100) / total)}%"></i></li>`).join("");
+  return items.slice(0, n).map((i) => `<li data-open="val:${field}" data-val="${esc(i.label)}" data-title="${esc(i.label)}"><span>${esc(i.label)}</span><b>${fmtNumber(i.value)}</b><i style="width:${Math.round((i.value * 100) / total)}%"></i></li>`).join("");
 }
 
 export async function executiveHtml(d, period, charts) {
@@ -48,7 +87,7 @@ export async function executiveHtml(d, period, charts) {
     ["ip", "لها ملكية فكرية", `${na(d.ip.with)} <small>/ ${na(d.ip.with + d.ip.without)}</small>`],
     ["users", "المتدربون", na(s.trainees)]];
   const chartCard = (key, title) => (charts[key]
-    ? `<div class="card ch"><h3>${esc(title)}</h3><img alt="${esc(title)}" src="${charts[key]}"></div>` : "");
+    ? `<div class="card ch" data-open="dim:${key}" data-title="${esc(title)}"><h3>${esc(title)}</h3><img alt="${esc(title)}" src="${charts[key]}"></div>` : "");
   const late = dv.phases_late ? `<div class="alert">⚠ ${fmtNumber(dv.phases_late)} مرحلة تطوير متأخرة حاليًا عن موعدها المخطط.</div>` : "";
   const fonts = await fontFaces();
   return `<!DOCTYPE html>
@@ -84,29 +123,42 @@ li b{color:var(--navy)}li i{position:absolute;bottom:2px;inset-inline-start:0;he
 footer{position:relative;margin-top:22px;background:var(--navy);color:#cfd8e6;font-size:12px;padding:26px 36px 12px;display:flex;justify-content:space-between}
 footer:before{top:4px}
 .note{color:var(--grey);font-size:11.5px;margin-top:10px}
+[data-open]{cursor:pointer;transition:box-shadow .15s,transform .15s}.card[data-open]:hover{box-shadow:0 6px 18px rgba(8,51,109,.16);transform:translateY(-2px)}li[data-open]:hover span{color:var(--gold)}
+.tools{position:fixed;inset-inline-start:16px;bottom:16px;z-index:5;display:flex;gap:8px}.tools button{font:inherit;font-size:12.5px;border:1px solid var(--mgold);background:#fff;color:var(--navy);border-radius:20px;padding:6px 14px;cursor:pointer}.tools button.on{background:var(--navy);color:var(--gold)}
+.dlg{position:fixed;inset:0;background:rgba(8,51,109,.45);display:none;align-items:center;justify-content:center;z-index:9;padding:16px}.dlg.open{display:flex}
+.dlg .box{background:#fff;border-radius:14px;border-top:4px solid var(--gold);max-width:860px;width:100%;max-height:85vh;overflow:auto;padding:18px 20px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.dlg .hd{display:flex;justify-content:space-between;align-items:center;gap:10px}.dlg h3{font-size:17px;margin:0}.dlg .x{border:0;background:var(--ivory);color:var(--navy);border-radius:50%;width:32px;height:32px;font-size:18px;cursor:pointer}
+.dlg .cnt{color:var(--grey);font-size:12.5px;margin:4px 0 10px}.dlg table{width:100%;border-collapse:collapse;font-size:13px}.dlg th{background:var(--navy);color:#fff;font-weight:700;padding:7px 8px;text-align:start}.dlg td{padding:7px 8px;border-bottom:1px solid #eee}.dlg tr:nth-child(even) td{background:#faf9f4}
+.dlg .grp{margin:14px 0 6px;color:var(--navy);font-weight:700;display:flex;gap:8px;align-items:center}.dlg .grp b{color:var(--gold)}
+@media print{.tools,.dlg{display:none!important}}
 @media(max-width:1000px){.kpis{grid-template-columns:repeat(4,1fr)}.grid,.lists{grid-template-columns:1fr 1fr}.perf{grid-template-columns:1fr 1fr}}
 @media(max-width:640px){header{padding:24px 20px 36px}h1{font-size:24px}main{padding:0 14px}.kpis{grid-template-columns:1fr 1fr}.grid,.lists,.perf{grid-template-columns:1fr!important}footer{flex-direction:column;gap:6px}}
 @media print{@page{size:A4 landscape;margin:8mm}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
-</style></head><body><div class="page" contenteditable="true" spellcheck="false">
+</style></head><body><div class="page" spellcheck="false">
 <header><div class="tag">الملخص التنفيذي</div><h1>تقرير قسم التصميم <span>في التطوير</span></h1>
 <div class="sub">الفترة: <b>${esc(period)}</b> · تاريخ الإعداد: <b>${esc(fmtDate(d.as_of))}</b></div><div class="rule"></div></header>
 <main>
-<section class="kpis">${kpi.map(([k, l, v]) => `<div class="card k">${icon(k)}<b>${v}</b><span>${esc(l)}</span></div>`).join("")}</section>
+<section class="kpis">${kpi.map(([k, l, v]) => `<div class="card k" data-open="kpi:${k}" data-title="${esc(l)}">${icon(k)}<b>${v}</b><span>${esc(l)}</span></div>`).join("")}</section>
 ${late}
 <h2>التصنيف والتقنيات</h2>
 <section class="grid">${chartCard("training_type", "نوع التدريب")}${chartCard("virtual_type", "نوع التقنية الافتراضية")}${chartCard("technology", "التقنية")}${chartCard("ip", "الملكية الفكرية")}</section>
 <h2>أداء القسم والاتجاه</h2>
 <section class="grid" style="grid-template-columns:2fr 1fr 1fr">${chartCard("trend", "الاتجاه السنوي")}
-<div class="card"><h3>أداء التطوير</h3><div class="perf" style="grid-template-columns:1fr 1fr">
+<div class="card" data-open="kpi:time" data-title="مراحل التطوير المستحقة"><h3>أداء التطوير</h3><div class="perf" style="grid-template-columns:1fr 1fr">
 <div><b>${na(dv.phases_due)}</b>مراحل مستحقة</div><div><b>${na(dv.phases_on_time)}</b>منجزة في موعدها</div>
 <div><b>${na(s.decision_days)}</b>متوسط أيام القرار</div><div><b>${dv.acceptance ? `${Math.round((dv.acceptance_first_pass * 100) / dv.acceptance)}%` : "—"}</b>قبول من أول مرة</div></div></div>
-<div class="card"><h3>الجهات الطالبة الأكثر</h3><ul>${top(d.requesting)}</ul></div></section>
+<div class="card"><h3>الجهات الطالبة الأكثر</h3><ul>${top(d.requesting, "requesting")}</ul></div></section>
 <h2>نظرة سريعة</h2>
-<section class="lists"><div class="card"><h3>التصنيف الرئيسي</h3><ul>${top(d.category)}</ul></div>
-<div class="card"><h3>الحالة التشغيلية</h3><ul>${top(d.status)}</ul></div>
-<div class="card"><h3>محرك التطوير</h3><ul>${top(d.engine)}</ul></div></section>
+<section class="lists"><div class="card"><h3>التصنيف الرئيسي</h3><ul>${top(d.category, "category")}</ul></div>
+<div class="card"><h3>الحالة التشغيلية</h3><ul>${top(d.status, "status")}</ul></div>
+<div class="card"><h3>محرك التطوير</h3><ul>${top(d.engine, "engine")}</ul></div></section>
 <p class="note">جميع الأرقام من سجل السيناريوهات للفترة المحددة. الحالة التشغيلية كما هي اليوم. «غير محدد» = حقل فارغ في البطاقة.</p>
 </main>
 <footer><span>تقرير قسم التصميم في التطوير</span><span>${esc(period)}</span></footer>
-</div></body></html>`;
+</div>
+<div class="tools"><button type="button" id="edit">✎ تعديل النصوص</button><button type="button" id="prn">طباعة</button></div>
+<div class="dlg" id="dlg"><div class="box"><div class="hd"><h3 id="dt"></h3><button type="button" class="x" id="dx">×</button></div><div class="cnt" id="dc"></div><div id="db"></div></div></div>
+<script>window.D=${JSON.stringify(d.details || {}).replace(/</g, "\\u003c")};</script>
+<script>${DETAILS_JS}</script>
+</body></html>`;
 }
