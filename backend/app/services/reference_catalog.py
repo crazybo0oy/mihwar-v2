@@ -75,6 +75,7 @@ SYSTEM_OPTIONS: dict[str, list[tuple[str, str, str | None]]] = {
         ("approved_reference", "المراجع المعتمدة", "Approved references"),
         ("meeting_minutes", "محضر اجتماع", "Meeting minutes"),  # 2.0.0-b2
         ("handover_minutes", "محضر تسليم", "Handover minutes"),  # 2.0.0-b2
+        ("intellectual_property", "الملكية الفكرية", "Intellectual property"),  # 2.1.0
         ("srs", "وثيقة المتطلبات (SRS)", "Requirements document (SRS)"),  # 2.0.0-b3
         ("other", "وثائق أخرى", "Other documents"),
     ],

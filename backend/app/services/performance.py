@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.models.insights import KpiDefinition
 from app.models.organization import ReferenceData
-from app.models.scenario import Scenario
+from app.models.scenario import Attachment, Scenario
 from app.security.deps import CurrentUser
 from app.services import analytics, kpis, pipeline
 from app.services.analytics import UNSET
@@ -72,6 +72,14 @@ def build(db: Session, cu: CurrentUser, date_from: date | None, date_to: date | 
     first_ok = sum(1 for v in acc.values() if v[0].result in pipeline.ACCEPTED)
     ccr = [c for c in crs if _in(pipeline.local_date(c.created_at), date_from, date_to)]
 
+    # intellectual property: the scenario has an attachment of the "الملكية الفكرية" type
+    ip_type = db.scalar(select(ReferenceData.id).where(ReferenceData.category == "document_type",
+                                                      ReferenceData.code == "intellectual_property"))
+    ip_ids = {str(i) for i in db.scalars(select(Attachment.scenario_id).where(
+        Attachment.document_type_id == ip_type, Attachment.archived_at.is_(None)))} if ip_type else set()
+    ip_items = sorted(({"id": r["id"], "reference_no": r["reference_no"], "name_ar": r["name_ar"], "has": r["id"] in ip_ids}
+                       for r in rows), key=lambda x: (not x["has"], x["reference_no"] or ""))
+
     kv = kpis.compute_all(db, cu, rows, period)
     defs = list(db.scalars(select(KpiDefinition).where(KpiDefinition.archived_at.is_(None))
                            .order_by(KpiDefinition.sort_order)))
@@ -130,6 +138,8 @@ def build(db: Session, cu: CurrentUser, date_from: date | None, date_to: date | 
                     "satisfaction": _avg([r["trainee_satisfaction"] for r in rows]),
                     "evaluated": sum(1 for r in rows if r["eval_score"] is not None),
                     "eval_score": _avg([r["eval_score"] for r in rows])},
+        "ip": {"with": sum(1 for x in ip_items if x["has"]), "without": sum(1 for x in ip_items if not x["has"]),
+               "items": ip_items},
         "completeness": _avg([r.get("completeness") for r in rows]),
         "kpis": [kpis.kpi_out(k, kv.get(k.code), None, {}) for k in defs],
     }

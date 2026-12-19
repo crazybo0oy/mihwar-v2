@@ -611,3 +611,8 @@ button.mh-stat.is-active { box-shadow: 0 0 0 2px var(--mh-gold); }
 .mh-pf .mh-pf-bar, .mh-pf .mh-pf-cards, .mh-pf table tr { break-inside: avoid; }
 .mh-pf .mh-dossier-part h2 { break-after: avoid; }
 .mh-pf-note { font-size: .7rem; color: #777b80; margin: .25rem 0 0; }
+.mh-pf-pair { display: grid; grid-template-columns: 15rem 1fr; gap: 1rem; align-items: center; break-inside: avoid; }
+.mh-pf-chart { position: relative; break-inside: avoid; }
+.mh-pf-chart.round { height: 11rem; }
+.mh-pf-chart.wide { height: 13rem; margin: .4rem 0 .8rem; }
+@media (max-width: 700px) { .mh-pf-pair { grid-template-columns: 1fr; } }

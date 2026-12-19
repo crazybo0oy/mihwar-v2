@@ -2832,4 +2832,10 @@ export default {
  "نوع التقنية الافتراضية": "Virtual technology type",
  "نوع التدريب (تدريبي / تعليمي)": "Training type (training / educational)",
  "توزيع السيناريوهات حسب الجهة الطالبة": "Scenarios by requesting entity",
+ "الملكية الفكرية": "Intellectual property",
+ "لها ملكية فكرية": "With intellectual property",
+ "بدون ملكية فكرية": "Without intellectual property",
+ "مرفقة": "attached",
+ "غير مرفقة": "not attached",
+ "تُحتسب الملكية الفكرية عند إرفاق مستند من نوع «الملكية الفكرية» في مرفقات السيناريو.": "A scenario counts as having intellectual property when a document of type \"Intellectual property\" is attached to it.",
 };

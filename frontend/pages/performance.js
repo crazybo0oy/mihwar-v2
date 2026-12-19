@@ -7,6 +7,37 @@ import { printConfig } from "../assets/js/theme.js";
 import { esc, fmtDate, fmtNumber, icons } from "../assets/js/ui.js";
 
 const NA = () => tr("غير متوفر");
+const COLORS = ["#083858", "#C69B24", "#174A85", "#981B32", "#7FA7C9", "#A39462", "#777B80", "#D4E4F4", "#2E6E9E", "#E3B23C"];
+let CHARTS = [];
+
+/** A chart placeholder; drawn with Chart.js after the page is in the DOM. */
+function chart(items, type = "doughnut", title = "") {
+  if (!items || !items.length) return "";
+  CHARTS.push({ items, type, title });
+  return `<div class="mh-pf-chart ${type === "doughnut" ? "round" : "wide"}"><canvas data-pf-chart="${CHARTS.length - 1}"></canvas></div>`;
+}
+
+function drawCharts(el) {
+  if (!window.Chart) return;
+  const font = { family: "IBM Plex Sans Arabic, Tahoma, sans-serif", size: 11 };
+  el.querySelectorAll("canvas[data-pf-chart]").forEach((cv) => {
+    const c = CHARTS[Number(cv.dataset.pfChart)];
+    if (!c) return;
+    const round = c.type === "doughnut";
+    const ds = c.datasets || [{ data: c.items.map((i) => i.value), borderWidth: round ? 2 : 0, borderColor: "#fff",
+      backgroundColor: round ? c.items.map((_, i) => COLORS[i % COLORS.length]) : COLORS[0], borderRadius: round ? 0 : 5, maxBarThickness: 40 }];
+    new window.Chart(cv, {
+      type: c.type,
+      data: { labels: c.items.map((i) => tr(i.label)), datasets: ds },
+      options: { animation: false, responsive: true, maintainAspectRatio: false, devicePixelRatio: 2,
+        plugins: { legend: { display: round || ds.length > 1, position: round ? "right" : "bottom", rtl: true, labels: { font, boxWidth: 12 } },
+          tooltip: { rtl: true, bodyFont: font, titleFont: font } },
+        scales: round ? {} : { x: { ticks: { font } }, y: { beginAtZero: true, ticks: { font, precision: 0 } } } },
+    });
+  });
+}
+
+function both(items) { return `<div class="mh-pf-pair">${chart(items)}<div>${bars(items)}</div></div>`; }
 const num = (v, suffix = "") => (v === null || v === undefined ? NA() : `${fmtNumber(v)}${suffix}`);
 
 function bars(items, empty) {
@@ -29,6 +60,15 @@ function table(head, rows) {
     <tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
 }
 
+function trendChart(trend) {
+  if (!trend.length) return "";
+  CHARTS.push({ type: "bar", items: trend.map((x) => ({ label: String(x.year) })), datasets: [
+    { label: tr("سيناريوهات مسجلة"), data: trend.map((x) => x.registered), backgroundColor: COLORS[0], borderRadius: 4, maxBarThickness: 28 },
+    { label: tr("طلبات واردة"), data: trend.map((x) => x.requests), backgroundColor: COLORS[1], borderRadius: 4, maxBarThickness: 28 },
+    { label: tr("تسليمات"), data: trend.map((x) => x.handovers), backgroundColor: COLORS[4], borderRadius: 4, maxBarThickness: 28 }] });
+  return `<div class="mh-pf-chart wide"><canvas data-pf-chart="${CHARTS.length - 1}"></canvas></div>`;
+}
+
 function periodText(p) {
   if (!p.from && !p.to) return tr("كل السنوات");
   if (p.from && p.to && p.from.slice(0, 4) === p.to.slice(0, 4) && p.from.endsWith("-01-01") && p.to.endsWith("-12-31")) return `${tr("سنة")} ${p.from.slice(0, 4)}`;
@@ -45,31 +85,35 @@ function sections(d) {
       [tr("التسليمات"), num(s.handovers)], [tr("متوسط أيام القرار"), num(s.decision_days)],
       [tr("المراحل المنجزة في موعدها"), num(s.on_time_pct, "%")], [tr("البطاقات المعتمدة البيانات"), num(s.approved_data)],
     ]) + `<p class="small text-muted mt-2">${tr("إجمالي السجل كاملًا:")} ${fmtNumber(s.registry_total)}</p>`),
-    sec(tr("إجمالي السيناريوهات"), `<h4 class="mh-pf-h">${tr("حسب نوع السجل")}</h4>${bars(d.origin)}<h4 class="mh-pf-h">${tr("حسب المرحلة الحالية")}</h4>${bars(d.stages)}`),
-    sec(tr("التصنيف"), `<h4 class="mh-pf-h">${tr("نوع التدريب (تدريبي / تعليمي)")}</h4>${bars(d.training_type)}
-      <h4 class="mh-pf-h">${tr("نوع التقنية الافتراضية")}</h4>${bars(d.virtual_type)}
-      <h4 class="mh-pf-h">${tr("التصنيف الرئيسي")}</h4>${bars(d.category)}<h4 class="mh-pf-h">${tr("التصنيف الفرعي")}</h4>${bars(d.sub_category)}
+    sec(tr("إجمالي السيناريوهات"), `<h4 class="mh-pf-h">${tr("حسب نوع السجل")}</h4>${both(d.origin)}<h4 class="mh-pf-h">${tr("حسب المرحلة الحالية")}</h4>${chart(d.stages, "bar")}${bars(d.stages)}`),
+    sec(tr("التصنيف"), `<h4 class="mh-pf-h">${tr("نوع التدريب (تدريبي / تعليمي)")}</h4>${both(d.training_type)}
+      <h4 class="mh-pf-h">${tr("نوع التقنية الافتراضية")}</h4>${both(d.virtual_type)}
+      <h4 class="mh-pf-h">${tr("التصنيف الرئيسي")}</h4>${both(d.category)}<h4 class="mh-pf-h">${tr("التصنيف الفرعي")}</h4>${bars(d.sub_category)}
       <h4 class="mh-pf-h">${tr("نوع المحاكاة")}</h4>${bars(d.simulation)}<h4 class="mh-pf-h">${tr("الفئة المستهدفة")}</h4>${bars(d.target_group)}`),
-    sec(tr("الجهات"), `<h4 class="mh-pf-h">${tr("الجهة الطالبة")}</h4>${bars(d.requesting)}      <h4 class="mh-pf-h">${tr("نوع التطوير")}</h4>${bars(d.development_type)}`),
-    sec(tr("التقنيات المستخدمة"), `<h4 class="mh-pf-h">${tr("التقنية")}</h4>${bars(d.technology)}<h4 class="mh-pf-h">${tr("محرك التطوير")}</h4>${bars(d.engine)}
+    sec(tr("الجهات"), `<h4 class="mh-pf-h">${tr("الجهة الطالبة")}</h4>${chart(d.requesting, "bar")}${bars(d.requesting)}      <h4 class="mh-pf-h">${tr("نوع التطوير")}</h4>${bars(d.development_type)}`),
+    sec(tr("التقنيات المستخدمة"), `<h4 class="mh-pf-h">${tr("التقنية")}</h4>${both(d.technology)}<h4 class="mh-pf-h">${tr("محرك التطوير")}</h4>${both(d.engine)}
       <h4 class="mh-pf-h">${tr("النظارة / الجهاز")}</h4>${bars(d.headset)}`),
     sec(tr("أداء الإدارة في التطوير"), cards([
       [tr("الطلبات الواردة"), num(s.requests)], [tr("معتمد"), num(s.approved)], [tr("مرفوض"), num(s.rejected)], [tr("مؤجل"), num(s.deferred)],
       [tr("مراحل التطوير المستحقة"), num(dv.phases_due)], [tr("منجزة في موعدها"), num(dv.phases_on_time)],
       [tr("متأخرة حاليًا"), num(dv.phases_late)], [tr("اختبارات القبول"), num(dv.acceptance)],
       [tr("قبول من أول مرة"), dv.acceptance ? `${Math.round((dv.acceptance_first_pass * 100) / dv.acceptance)}%` : NA()],
-    ]) + `<h4 class="mh-pf-h">${tr("قرارات الطلبات")}</h4>${bars(d.decisions)}
+    ]) + `<h4 class="mh-pf-h">${tr("قرارات الطلبات")}</h4>${both(d.decisions)}
       <h4 class="mh-pf-h">${tr("أكثر المراحل تأخرًا")}</h4>${table([tr("المرحلة"), tr("التسليم المخطط"), tr("أيام التأخير")],
         dv.late_items.map((x) => [x.name, fmtDate(x.planned_end), fmtNumber(x.days_late)]))}`),
-    sec(tr("الاتجاه السنوي"), table([tr("السنة"), tr("سيناريوهات مسجلة"), tr("طلبات واردة"), tr("تسليمات")],
+    sec(tr("الاتجاه السنوي"), trendChart(d.trend) + table([tr("السنة"), tr("سيناريوهات مسجلة"), tr("طلبات واردة"), tr("تسليمات")],
       d.trend.map((x) => [String(x.year), fmtNumber(x.registered), fmtNumber(x.requests), fmtNumber(x.handovers)]))),
-    sec(tr("الحالة التشغيلية (اليوم)"), bars(d.status)),
+    sec(tr("الحالة التشغيلية (اليوم)"), both(d.status)),
     sec(tr("طلبات التعديل والتحسين"), cards([[tr("طلبات في الفترة"), num(d.changes.total)], [tr("منجزة أو مغلقة"), num(d.changes.closed)]]) + bars(d.changes.status)),
     sec(tr("الاستخدام والنتائج"), cards([
       [tr("الجلسات"), num(s.sessions)], [tr("المتدربون"), num(s.trainees)], [tr("ساعات التدريب"), num(s.hours)],
       [tr("سيناريوهات لها سجل استخدام"), num(r.with_usage)], [tr("متوسط نسبة الاجتياز"), num(r.pass_rate, "%")],
       [tr("متوسط رضا المتدربين"), num(r.satisfaction)]])),
     sec(tr("التقييم"), cards([[tr("سيناريوهات مقيّمة"), num(r.evaluated)], [tr("متوسط درجة التقييم"), num(r.eval_score)]])),
+    sec(tr("الملكية الفكرية"), `<div class="mh-pf-pair">${chart([{ label: tr("لها ملكية فكرية"), value: d.ip.with }, { label: tr("بدون ملكية فكرية"), value: d.ip.without }].filter((x) => x.value))}
+      <div>${cards([[tr("لها ملكية فكرية"), num(d.ip.with)], [tr("بدون ملكية فكرية"), num(d.ip.without)]])}</div></div>
+      ${table([tr("الرقم المرجعي"), tr("اسم السيناريو"), tr("الملكية الفكرية")], d.ip.items.map((x) => [x.reference_no || "—", x.name_ar, x.has ? "✓ " + tr("مرفقة") : "✗ " + tr("غير مرفقة")]))}
+      <p class="small text-muted mt-2">${tr("تُحتسب الملكية الفكرية عند إرفاق مستند من نوع «الملكية الفكرية» في مرفقات السيناريو.")}</p>`),
     sec(tr("اكتمال البيانات (اليوم)"), cards([[tr("متوسط اكتمال البطاقات"), num(d.completeness, "%")]])),
     sec(tr("مؤشرات الأداء"), table([tr("المؤشر"), tr("البسط / المقام"), tr("القيمة"), tr("المستهدف")],
       d.kpis.map((k) => [k.name_ar, k.numerator === null || k.numerator === undefined ? "—" : `${fmtNumber(k.numerator)} / ${fmtNumber(k.denominator)}`,
@@ -95,6 +139,7 @@ export async function render(el, { params }) {
   const years = []; for (let y = new Date().getFullYear(); y >= 2015; y--) years.push(y);
   const org = `<strong>${esc(pc.org_name || "")}</strong><span>${esc([pc.center_name, pc.dept_name].filter(Boolean).join(" · "))}</span>`;
   const pos = pc.org_position || "below";
+  CHARTS = [];
   const parts = sections(d);
   el.innerHTML = `
     <form class="card card-body mb-3 mh-no-print" id="pf-form">
@@ -136,6 +181,7 @@ export async function render(el, { params }) {
       <footer class="mh-doc-foot mh-dossier-foot"><span>${esc(pc.footer_text || "")}</span><span>${tr("تقرير الأداء")} · ${esc(periodText(d.period))}</span></footer>
     </article>`;
   icons(el);
+  drawCharts(el);
   el.querySelectorAll(".mh-pf-fill[data-w]").forEach((n) => { n.style.width = `${Number(n.dataset.w) || 0}%`; });
   const form = el.querySelector("#pf-form");
   form.mode.addEventListener("change", () => form.querySelectorAll("[data-show]").forEach((n) => n.classList.toggle("d-none", n.dataset.show !== form.mode.value)));

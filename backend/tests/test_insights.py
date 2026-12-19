@@ -518,6 +518,7 @@ def test_performance_report_period_and_sections(admin, make_user):
     assert sum(x["value"] for x in d["training_type"]) == 2
     assert {"category", "technology", "engine", "trend", "dev", "changes", "results", "kpis"} <= set(d)
     assert len(d["kpis"]) >= 14
+    assert d["ip"]["with"] == 0 and d["ip"]["without"] == 2 and len(d["ip"]["items"]) == 2
     # a period in the far past holds nothing
     d = admin.get("/api/performance", params={"date_from": "2001-01-01", "date_to": "2001-12-31"}).json()
     assert d["summary"]["total"] == 0 and d["period"]["from"] == "2001-01-01"
