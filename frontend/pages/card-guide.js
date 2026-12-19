@@ -12,10 +12,11 @@ import { esc } from "../assets/js/ui.js";
 
 // 2.1.0 (owner-approved flexible path): 5 steps; acceptance is part of development, closing = handover + evaluation
 const REQ_STEPS = [tr("الطلب"), tr("الدراسة"), tr("القرار"), tr("التطوير"), tr("الإغلاق")];
-const INV_STEPS = [tr("التوثيق"), tr("المراجعة"), tr("الاعتماد"), tr("التقييم")];
+// 2.1.0 (personal use): documentation → approval → evaluation; no separate review step
+const INV_STEPS = [tr("التوثيق"), tr("الاعتماد"), tr("التقييم")];
 const REQ_INDEX = { new_request: 0, under_study: 1, deferred: 2, rejected: 2, cancelled: 2, approved_for_execution: 3, in_development: 3, acceptance: 3, in_service: 4 };
 const SIDE = { deferred: tr("مؤجل"), rejected: tr("مرفوض"), cancelled: tr("ملغى") };
-const INV_INDEX = { not_started: 0, in_progress: 0, returned: 0, pending_review: 1, approved: 3 };
+const INV_INDEX = { not_started: 0, in_progress: 0, returned: 0, pending_review: 1, approved: 2 };
 
 export const GROUPS = [
   ["now", tr("عمل المرحلة الحالية")],
@@ -55,7 +56,7 @@ export function journeyHtml(card) {
   const req = lc.origin === "request";
   const steps = req ? REQ_STEPS : INV_STEPS;
   let cur = req ? (REQ_INDEX[lc.stage] ?? 0) : (INV_INDEX[card.basic.data_status] ?? 0);
-  const allDone = req && lc.stage === "in_service";
+  const allDone = (req && lc.stage === "in_service") || (!req && card.evaluation_done);
   const side = req ? SIDE[lc.stage] : null;
   return `<ol class="mh-journey" aria-label="${req ? tr("مسار طلب التصميم") : tr("مسار توثيق السيناريو القائم")}">
     ${steps.map((label, i) => {
@@ -83,7 +84,8 @@ export function nextStep(card, extra = {}) {
   if (lc.origin === "request") {
     // 2.1.0 (personal use): checks are reminders only; every move stays possible (back / skip / quick decision)
     const moves = [a.back && { label: tr("رجوع خطوة"), act: "stage:back" }, a.advance && { label: tr("تخطٍّ للمرحلة التالية"), act: "stage:advance" }];
-    const decide = [a.defer && { label: tr("تأجيل"), act: "stage:defer" }, a.reject && { label: tr("رفض"), act: "stage:reject", kind: "danger" }];
+    const cancel = a.cancel && { label: tr("إلغاء الطلب"), act: "stage:cancel", kind: "danger" };
+    const decide = [a.defer && { label: tr("تأجيل"), act: "stage:defer" }, a.reject && { label: tr("رفض"), act: "stage:reject", kind: "danger" }, cancel];
     const studied = !!r.feasibility;
     const tech = !!(r.tech_tools || r.tech_approach || r.tech_requirements);
     const tnaCheck = tna && tna.available ? [ok(tna.exists, tna.exists ? `${tr("وثيقة الاحتياج التدريبي:")} ${tna.filled} ${tr("من")} ${tna.total}${tna.approved ? ` ${tr("(معتمدة)")}` : ""}` : tr("وثيقة الاحتياج التدريبي"))] : [];
@@ -104,7 +106,7 @@ export function nextStep(card, extra = {}) {
       }
       case "deferred":
         return { title: tr("الطلب مؤجل"), who: r.review_date ? `${tr("تاريخ المراجعة:")} ${r.review_date}` : "", checks: [],
-          main: a.resume ? { label: tr("استئناف الدراسة"), act: "stage:resume" } : null, extra: moves.filter(Boolean) };
+          main: a.resume ? { label: tr("استئناف الدراسة"), act: "stage:resume" } : null, extra: [cancel].filter(Boolean) }; // 2.1.0: one way back to the study
       case "rejected": case "cancelled":
         return { title: lc.stage === "rejected" ? tr("الطلب مرفوض") : tr("الطلب ملغى"), who: r.decision_reason || "", checks: [],
           main: a.back ? { label: tr("إعادة فتح الدراسة"), act: "stage:back" } : null };
@@ -112,27 +114,32 @@ export function nextStep(card, extra = {}) {
         const checks = [];
         if (srs) checks.push(ok(srs.approved, srs.exists ? (srs.approved ? tr("وثيقة المتطلبات معتمدة") : tr("وثيقة المتطلبات مسودة")) : tr("وثيقة المتطلبات (SRS)")));
         const t = lc.stage === "acceptance" ? tr("اختبار القبول مع الجهة (اختياري)، ثم التسليم") : lc.stage === "in_development" ? tr("تابع مراحل التطوير واختبر كل مرحلة") : tr("ابدأ التطوير: وثيقة المتطلبات وخطة العمل");
-        return { title: t, who: tr("الناقص تذكير فقط ولا يمنعك من المتابعة."), checks, main: { label: tr("افتح التطوير"), tab: "development" }, extra: moves.filter(Boolean) };
+        return { title: t, who: tr("الناقص تذكير فقط ولا يمنعك من المتابعة."), checks, main: { label: tr("افتح التطوير"), tab: "development" },
+          extra: [...moves, lc.stage === "approved_for_execution" && cancel].filter(Boolean) };
       }
-      default: break; // in_service: documentation + evaluation below
+      case "in_service":
+        // 2.1.0: after the handover: evaluation, or step back (cancels the handover so it can be redone)
+        return { title: card.evaluation_done ? tr("سُلّم السيناريو وقُيّم") : tr("سُلّم السيناريو: قيّم وضعه الراهن"), who: "",
+          checks: [ok(true, tr("تم التسليم")), ok(card.evaluation_done, tr("تقييم الوضع الراهن معتمد"))],
+          main: { label: tr("افتح التقييم"), tab: "evaluation" },
+          extra: [card.basic.data_status !== "approved" && wf.approve && { label: tr("اعتماد البيانات"), act: "wf:approve" },
+            a.back && { label: tr("رجوع خطوة (يلغي التسليم)"), act: "stage:back" }].filter(Boolean) };
+      default: break;
     }
   }
-  // existing scenario (or a request in service): documentation path
-  if (wf.approve || wf.forward) {
-    return { title: tr("راجع البطاقة واعتمد بياناتها"), who: tr("المسؤول: المراجع"), checks: [ok(!missing.length, `${tr("حقول ناقصة:")} ${missing.length}`)],
-      main: { label: wf.approve ? tr("اعتماد البيانات") : tr("رفع للاعتماد"), act: wf.approve ? "wf:approve" : "wf:forward", kind: "gold" },
-      extra: [wf.return && { label: tr("إعادة للتعديل"), act: "wf:return", kind: "danger" }, { label: tr("افتح المراجعة"), tab: "review" }].filter(Boolean) };
-  }
-  if (card.basic.data_status === "approved") {
-    return { title: tr("البطاقة معتمدة: قيّم الوضع الراهن للسيناريو"), who: tr("المسؤول: مختص التقييم"), checks: [ok(true, tr("بيانات البطاقة معتمدة"))],
+  // existing scenario (or a request in service): documentation path. 2.1.0: one-step approval, withdraw, notes optional.
+  const ds = card.basic.data_status;
+  if (ds === "approved") {
+    return { title: card.evaluation_done ? tr("البطاقة معتمدة ومقيّمة") : tr("البطاقة معتمدة: قيّم الوضع الراهن للسيناريو"),
+      who: "", checks: [ok(true, tr("بيانات البطاقة معتمدة")), ok(card.evaluation_done, tr("تقييم الوضع الراهن معتمد"))],
       main: { label: tr("افتح التقييم"), tab: "evaluation" }, extra: wf.reopen ? [{ label: tr("إعادة فتح البطاقة"), act: "wf:reopen" }] : [] };
   }
-  if (card.basic.data_status === "pending_review") {
-    return { title: tr("البطاقة بانتظار المراجعة"), who: tr("المسؤول: المراجع"), checks: [ok(true, tr("أرسلت للمراجعة"))], main: { label: tr("افتح المراجعة"), tab: "review" } };
-  }
-  return { title: missing.length ? tr("أكمل الحقول الناقصة ثم أرسل البطاقة للمراجعة") : tr("أرسل البطاقة للمراجعة"),
-    who: tr("المسؤول: موظف التوثيق · بعدها: المراجع"), checks: [ok(!missing.length, `${tr("حقول ناقصة:")} ${missing.length}`)],
-    main: missing.length || !wf.submit ? { label: tr("أكمل الناقص"), tab: "review" } : { label: tr("إرسال للمراجعة"), act: "wf:submit" } };
+  const back = [wf.withdraw && { label: tr("تراجع عن الإرسال"), act: "wf:withdraw" }].filter(Boolean);
+  return { title: missing.length ? tr("أكمل الحقول الناقصة ثم اعتمد البيانات") : tr("البيانات مكتملة: اعتمدها"),
+    who: "", checks: [ok(!missing.length, `${tr("حقول ناقصة:")} ${missing.length}`)],
+    main: wf.approve ? { label: tr("اعتماد البيانات"), act: "wf:approve", kind: "gold" }
+      : wf.submit ? { label: tr("إرسال للمراجعة"), act: "wf:submit" } : { label: tr("أكمل الناقص"), tab: "review" },
+    extra: [...back, missing.length && { label: tr("أكمل الناقص"), tab: "review" }].filter(Boolean) };
 }
 
 export function nextHtml(n) {
@@ -151,5 +158,5 @@ export function nextHtml(n) {
 /** The reviewer works on the documentation: for them it goes to the top. */
 export const reviewerFirst = (card) => {
   const wf = (card.workflow && card.workflow.actions) || {};
-  return !!(wf.approve || wf.forward || wf.return);
+  return card.basic.data_status === "pending_review" && !!(wf.approve || wf.forward || wf.return);
 };

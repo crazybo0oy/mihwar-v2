@@ -56,7 +56,7 @@ function draw() {
           ${v.status === "draft" && c.edit ? `<button type="button" class="btn btn-sm btn-link" data-edit="${i}">${tr("تحرير")}</button>` : `<button type="button" class="btn btn-sm btn-link" data-view="${i}">${tr("عرض")}</button>`}
           ${v.status === "draft" && c.approve ? `<button type="button" class="btn btn-sm btn-gold" data-approve="${i}">${tr("اعتماد")}</button>` : ""}
           ${c.export ? `<button type="button" class="btn btn-sm btn-outline-primary" data-docx="${i}"><i data-lucide="file-text"></i> Word</button>
-          <a class="btn btn-sm btn-outline-primary" href="#/tna-print?id=${encodeURIComponent(R.scenarioId)}&tna=${encodeURIComponent(v.id)}" target="_blank" rel="noopener"><i data-lucide="printer"></i> PDF</a>` : ""}
+          <a class="btn btn-sm btn-outline-primary" href="#/tna-print?id=${encodeURIComponent(R.scenarioId)}&tna=${encodeURIComponent(v.id)}"><i data-lucide="printer"></i> PDF</a>` : ""}
         </td></tr>`).join("")}</tbody></table></div>` : emptyState(tr("لم تنشأ وثيقة الاحتياج التدريبي بعد."), "clipboard-list")}
   </fieldset>`;
   icons(box);

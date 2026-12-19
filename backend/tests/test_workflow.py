@@ -74,9 +74,8 @@ def test_full_workflow_submit_return_approve_reopen(admin, make_user, scen):
     assert emp.put(f"/api/scenarios/{sid}/administrative", json={"version": 0}).status_code == 403  # locked
     assert emp.get("/api/assignments/mine").json()["items"][0]["status"] == "submitted"
     assert any(n["type_code"] == "workflow_submit" for n in rev.get("/api/notifications").json()["items"])
-    # Return needs a comment and the return permission.
+    # Return needs the return permission (2.1.0: the comment is optional).
     v = c["basic"]["version"]
-    assert rev.post(f"/api/scenarios/{sid}/workflow", json={"action": "return", "version": v}).status_code == 422
     assert emp.post(f"/api/scenarios/{sid}/workflow", json={"action": "return", "comment": "x", "version": v}).status_code == 403
     r = rev.post(f"/api/scenarios/{sid}/workflow", json={"action": "return", "comment": "استكمل الجهة المستفيدة", "version": v})
     assert r.status_code == 200 and r.json()["basic"]["data_status"] == "returned"
@@ -99,9 +98,8 @@ def test_full_workflow_submit_return_approve_reopen(admin, make_user, scen):
     assert head.put(f"/api/scenarios/{sid}/basic", json={"name_ar": "تعديل", "version": c["basic"]["version"]}).status_code == 403
     assert [h["action"] for h in c["workflow"]["history"]] == ["approve", "forward", "submit", "return", "submit"]
     assert all(h["user_name"] for h in c["workflow"]["history"])
-    # Reopen requires a reason; afterwards the card is editable again.
+    # Reopen; afterwards the card is editable again.
     v = c["basic"]["version"]
-    assert head.post(f"/api/scenarios/{sid}/workflow", json={"action": "reopen", "version": v}).status_code == 422
     r = head.post(f"/api/scenarios/{sid}/workflow", json={"action": "reopen", "comment": "تحديث بيانات", "version": v})
     assert r.status_code == 200 and r.json()["basic"]["data_status"] == "in_progress"
     actions = [e["action"] for e in admin.get("/api/audit-logs", params={"entity_type": "scenario"}).json()["items"]]
@@ -208,3 +206,18 @@ def test_review_queue(admin, make_user, scen):
     assert q["total"] == 1 and q["items"][0]["completeness_pct"] is not None and q["items"][0]["last_action"] == "submit"
     emp = make_user("emp.q", ["employee"])
     assert emp.get("/api/review-queue").status_code == 403
+
+
+def test_personal_use_direct_approve_and_withdraw(admin, scen):
+    """2.1.0: approve straight from data entry, withdraw a submission, notes optional."""
+    sid = scen["id"]
+    c = card(admin, sid)
+    assert c["workflow"]["actions"]["approve"] and not c["evaluation_done"]
+    r = admin.post(f"/api/scenarios/{sid}/workflow", json={"action": "submit", "version": c["basic"]["version"]})
+    assert r.status_code == 200 and r.json()["workflow"]["actions"]["withdraw"]
+    r = admin.post(f"/api/scenarios/{sid}/workflow", json={"action": "withdraw", "version": r.json()["basic"]["version"]})
+    assert r.status_code == 200 and r.json()["basic"]["data_status"] == "in_progress"
+    r = admin.post(f"/api/scenarios/{sid}/workflow", json={"action": "approve", "version": r.json()["basic"]["version"]})
+    assert r.status_code == 200 and r.json()["basic"]["data_status"] == "approved"
+    r = admin.post(f"/api/scenarios/{sid}/workflow", json={"action": "reopen", "version": r.json()["basic"]["version"]})
+    assert r.status_code == 200 and r.json()["basic"]["data_status"] == "in_progress"

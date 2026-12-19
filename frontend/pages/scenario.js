@@ -119,7 +119,9 @@ function renderHead() {
   head.innerHTML = `
     ${archived ? `<div class="alert alert-warning d-flex align-items-center gap-2"><i data-lucide="archive"></i>
       ${tr("هذا السيناريو مؤرشف منذ")} ${fmtDateTime(b.archived_at)}${tr("، ولا يمكن تعديله إلا بعد استعادته.")}</div>` : ""}
-    <nav class="small text-muted mb-1" aria-label="${tr("موقعك")}"><a href="#/scenarios">${tr("السجل")}</a> › <strong class="text-body">${esc(tn(b))}</strong></nav>
+    <nav class="d-flex align-items-center gap-2 small text-muted mb-1" aria-label="${tr("موقعك")}">
+      <a class="btn btn-sm btn-outline-secondary" href="#/scenarios"><i data-lucide="arrow-right"></i> ${tr("رجوع للسجل")}</a>
+      <span><a href="#/scenarios">${tr("السجل")}</a> › <strong class="text-body">${esc(tn(b))}</strong></span></nav>
     <div class="mh-page-head mh-card-hero">
       <div class="d-flex gap-3 align-items-center">
         ${S.card.cover_attachment_id ? `<img class="mh-cover" alt="${tr("الصورة التعريفية")}" src="/api/attachments/${esc(S.card.cover_attachment_id)}/download?inline=1">`
@@ -129,7 +131,7 @@ function renderHead() {
           <h1>${esc(tn(b))}</h1>
           <div class="d-flex flex-wrap gap-2 align-items-center mt-1 small">
             ${b.priority_id && S.card.refs[b.priority_id] ? `<span class="mh-badge demo">${tr("الأولوية:")} ${esc(tn(S.card.refs[b.priority_id]))}</span>` : ""}
-            ${lc.request.self_approved ? `<span class="mh-badge warn" title="${esc(lc.request.self_approval_reason || "")}">${tr("اعتماد ذاتي")}</span>` : ""}
+
             ${b.is_demo ? `<span class="mh-badge demo">${tr("بيانات تجريبية")}</span>` : ""}
             <span class="text-muted">${tr("آخر تحديث")} ${fmtDateTime(b.updated_at)}${b.updated_by_name ? ` ${tr("بواسطة")} ${esc(b.updated_by_name)}` : ""}</span>
           </div>
@@ -147,22 +149,22 @@ function renderHead() {
     </div>`;
   const wf = S.card.workflow;
   const c = S.card.completeness;
-  const acts = Object.entries(wf.actions).filter(([k, v]) => v && WF_ACTIONS[k]);
   const reviewer = reviewerFirst(S.card);
   const docBar = `<div class="mh-card mh-wf-bar mh-doc-line ${reviewer ? "is-top" : ""}">
     <div class="mh-wf-metrics">
-      <div><div class="small text-muted">${tr("توثيق البطاقة")}${lc.origin === "request" ? ` <span class="text-muted">(${tr("مسار مراجعة مستقل")})</span>` : ""}</div>${statusBadge(b.data_status)}</div>
+      <div><div class="small text-muted">${tr("توثيق البطاقة")}</div>${statusBadge(b.data_status)}</div>
       <div class="mh-wf-metric"><div class="small text-muted">${tr("اكتمال البيانات")}</div>${progressBar(c.overall_pct, tr("اكتمال البيانات"))}</div>
       <div class="mh-wf-metric"><div class="small text-muted">${tr("التحقق من البيانات")}</div>${progressBar(c.verified_pct, tr("التحقق من البيانات"))}</div>
       <div><div class="small text-muted">${tr("حقول ناقصة")}</div><button type="button" class="btn btn-link p-0 fw-semibold" id="c-missing">${c.missing.length}</button></div>
     </div>
-    ${reviewer || lc.origin !== "request" ? "" : `<div class="d-flex gap-2 flex-wrap">${acts.map(([k]) => `<button type="button" class="btn btn-sm btn-outline-primary" data-wf="${k}">${esc(WF_ACTIONS[k])}</button>`).join("")}</div>`}
   </div>`;
-  head.insertAdjacentHTML("beforeend", `${reviewer ? docBar : ""}
+  // 2.1.0: a design request shows one path only; the documentation line appears once it is in service
+  const showDoc = lc.origin !== "request" || lc.stage === "in_service";
+  head.insertAdjacentHTML("beforeend", `${reviewer && showDoc ? docBar : ""}
     <div class="mh-card mh-journey-card">${journeyHtml(S.card)}
       ${lc.actions.override && lc.origin === "request" ? `<div class="text-end"><button type="button" class="btn btn-sm btn-link mh-override" data-stage-override>${tr("تعديل المرحلة يدويا")}</button></div>` : ""}</div>
     ${nextHtml(nextStep(S.card, S.extra || {}))}
-    ${reviewer ? "" : docBar}`);
+    ${reviewer || !showDoc ? "" : docBar}`);
   head.querySelectorAll("[data-wf]").forEach((x) => x.addEventListener("click", () => wfAction(x.dataset.wf)));
   head.querySelectorAll("[data-go-act]").forEach((x) => x.addEventListener("click", () => goAction(x.dataset.goAct)));
   head.querySelectorAll("[data-go-tab]").forEach((x) => x.addEventListener("click", () => {
@@ -738,7 +740,7 @@ function flagField(section, field, flag) {
 }
 
 function wfAction(action) {
-  const needComment = action === "return" || action === "reopen";
+  const needComment = false; // 2.1.0: the note is optional
   const c = S.card.completeness;
   const warn = action === "submit" && c.missing.length
     ? `<div class="alert alert-warning small">${tr("توجد")} ${c.missing.length} ${tr("حقول ناقصة ونسبة الاكتمال")} ${c.overall_pct ?? "—"}${tr("٪. يمكنك الإرسال، وسيطلع المراجع على النواقص.")}</div>` : "";
@@ -785,7 +787,7 @@ function renderRequest() {
       ${data.decided_by_name ? ` · ${esc(data.decided_by_name)}` : ""} · ${fmtDateTime(data.decided_at)}
       ${data.decision_reason ? `<div>${tr("السبب:")} ${esc(data.decision_reason)}</div>` : ""}
       ${data.review_date ? `<div>${tr("تاريخ مراجعة الطلب المؤجل:")} ${fmtDate(data.review_date)}</div>` : ""}
-      ${data.self_approved ? `<div><span class="mh-badge warn">${tr("اعتماد ذاتي")}</span> ${esc(data.self_approval_reason || "")}</div>` : ""}</div>` : "";
+      </div>` : "";
   pane.innerHTML = `
     ${reason ? `<div class="alert alert-light border small">${esc(reason)}</div>` : ""}
     ${ro && !reason ? `<div class="alert alert-light border small mb-3"><i data-lucide="lock"></i> ${tr("عرض فقط:")} ${lc.is_request && !S.ctx.has("requests.study") ? tr("ليست لديك صلاحية دراسة الطلبات.") : tr("السيناريو مؤرشف أو ليست لديك صلاحية التعديل.")}</div>` : ""}

@@ -53,11 +53,7 @@ async function sodTab(body) {
     ["enforce", tr("منع"), tr("يمنع من سجل الطلب أو أعد دراسته من اعتماده. يستخدم عند وجود معتمد ثان في الفريق.")],
   ];
   body.innerHTML = `<form class="mh-card" id="sod-form" novalidate><div class="mh-card-body">
-      <p class="small text-muted">${tr("ينطبق على قرار اعتماد طلبات التصميم. الرفض والتأجيل غير مشمولين.")}</p>
-      ${MODES.map(([k, l, h]) => `<div class="form-check mb-2"><input class="form-check-input" type="radio" name="mode" id="sod-${k}" value="${k}" ${k === cur ? "checked" : ""}>
-        <label class="form-check-label" for="sod-${k}"><strong>${l}</strong><div class="small text-muted">${h}</div></label></div>`).join("")}
-      <a class="small" href="#/scenarios">${tr("لعرض الاعتمادات الذاتية: سجل السيناريوهات ← فلتر \"الاعتمادات الذاتية فقط\".")}</a>
-      <hr>
+      <input type="hidden" name="mode" value="${esc(cur || "off")}"><!-- 2.1.0: separation of duties not shown in personal use -->
       <label class="form-label" for="sod-alert">${tr("تنبيه الطلبات بانتظار القرار بعد (يوم)")}</label>
       <input type="number" class="form-control" style="max-width:10rem" id="sod-alert" name="decision_alert_days" min="1" max="365" value="${esc(String(wf.decision_alert_days ?? 7))}">
       <div class="form-text">${tr("يرسل إشعار مرة واحدة لمن يعتمد الطلبات عن كل طلب تجاوز هذه المدة منذ تاريخه دون قرار. الافتراضي 7 أيام.")}</div>
@@ -78,7 +74,7 @@ async function sodTab(body) {
     try {
       const reminders = {};
       form.querySelectorAll("[data-rem]").forEach((i) => { reminders[i.dataset.rem] = Number(i.value); });
-      await api("/settings/workflow", { method: "PUT", body: { mode: form.querySelector('[name="mode"]:checked').value, decision_alert_days: Number(form.querySelector("#sod-alert").value) || 7, reminders } });
+      await api("/settings/workflow", { method: "PUT", body: { mode: form.querySelector('[name="mode"]').value, decision_alert_days: Number(form.querySelector("#sod-alert").value) || 7, reminders } });
       dirty = false;
       toast(tr("تم حفظ الإعداد."));
     } catch (err) { toast(validationMessage(err), "error"); } finally { setBusy(btn, false); }

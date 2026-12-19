@@ -588,3 +588,6 @@ button.mh-stat.is-active { box-shadow: 0 0 0 2px var(--mh-gold); }
 }
 @media print { .mh-next, .mh-journey-card .mh-override { display: none; } }
 .mh-clickable { cursor: pointer; } .mh-clickable:hover { box-shadow: 0 0 0 2px var(--mh-gold, #C69B24); }
+.mh-back-btn { white-space: nowrap; }
+@media (max-width: 576px) { .mh-back-btn span { display: none; } }
+@media print { .mh-back-btn { display: none !important; } }

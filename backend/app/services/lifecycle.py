@@ -280,6 +280,20 @@ def move(db: Session, s: Scenario, action: str, cu: CurrentUser, ip: str | None,
     row = db.get(ScenarioRequest, s.id)
     if row is not None and target in ("new_request", "under_study"):
         row.decision, row.review_date, row.updated_by = None, None, cu.id  # the old decision stays in the history
+    if action == "back" and stage == "in_service":
+        # 2.1.0: stepping back from service cancels the handover record, so the scenario can be handed over again
+        from app.models.development import ScenarioHandover
+        for h in db.scalars(select(ScenarioHandover).where(ScenarioHandover.scenario_id == s.id,
+                                                           ScenarioHandover.change_req_id.is_(None),
+                                                           ScenarioHandover.archived_at.is_(None))):
+            h.archived_at, h.archived_by = utcnow(), cu.id
+            from app.models.development import ScenarioVersion
+            for v in db.scalars(select(ScenarioVersion).where(ScenarioVersion.scenario_id == s.id,
+                                                              ScenarioVersion.source == "handover",
+                                                              ScenarioVersion.version_label == h.version_label)):
+                db.delete(v)  # the release recorded by this handover is withdrawn with it
+            audit.record(db, "handover_cancel", user=cu.user, ip=ip, entity_type="handover", entity_id=h.id,
+                         entity_label=_label(s), changes={"reason": reason or "رجوع من التسليم"})
     _set_stage(db, s, target, cu)
     record_history(db, s, stage, target, action, cu.id, reason)
     audit.record(db, f"stage_{action}", user=cu.user, ip=ip, entity_type="scenario", entity_id=s.id,

@@ -504,3 +504,17 @@ def test_arabic_is_the_default_language_and_kept_by_later_versions(admin):
     r = admin.get(f"/api/scenarios/{sid}/srs/{v1['id']}/export", params={"format": "docx"})
     assert r.status_code == 200
     assert new_version(admin, sid, expect=422, language="fr")
+
+
+def test_unapprove_returns_to_draft(admin):
+    """2.1.0: revoke the approval of an SRS version; not while a newer draft exists."""
+    sid = approved_request(admin)
+    v = version(admin, sid, new_version(admin, sid)["created_id"])
+    save(admin, sid, v, {"scope": "نطاق"})
+    v = version(admin, sid, v["id"])
+    approve(admin, sid, v, None)
+    v = next(x for x in srs(admin, sid)["versions"] if x["id"] == v["id"])
+    assert v["status"] == "approved"
+    r = admin.post(f"/api/scenarios/{sid}/srs/{v['id']}/unapprove", json={"version": v["version"]})
+    assert r.status_code == 200, r.text
+    assert next(x for x in r.json()["versions"] if x["id"] == v["id"])["status"] == "draft"

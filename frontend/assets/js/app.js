@@ -68,7 +68,7 @@ function visibleMenu() {
 
 function renderMenu(active) {
   const nav = document.getElementById("mh-nav");
-  const items = visibleMenu();
+  const items = visibleMenu().filter((m) => !m.team);
   nav.innerHTML = items.map((m) => `
     <li><a href="#/${m.id}" data-id="${m.id}" class="${m.id === active ? "active" : ""}" ${m.id === active ? 'aria-current="page"' : ""} title="${esc(t(m.label))}">
       <i data-lucide="${m.icon}"></i><span>${esc(t(m.label))}</span>
@@ -99,8 +99,18 @@ window.addEventListener("beforeunload", (e) => {
   if (pageDirty()) { e.preventDefault(); e.returnValue = ""; }
 });
 
+// 2.1.0: one "back" button on every screen: the previous screen, or the dashboard when there is none.
+const NAV = [];
+function trackNav() {
+  const h = location.hash || "#/";
+  if (NAV.length > 1 && NAV[NAV.length - 2] === h) NAV.pop();
+  else if (NAV[NAV.length - 1] !== h) NAV.push(h);
+  if (NAV.length > 50) NAV.shift();
+}
+
 async function route() {
   lastHash = location.hash;
+  trackNav();
   const { id: rawId, params } = parseRoute();
   let id = rawId;
   if (ctx.me.must_change_password && id !== "profile") {
@@ -198,6 +208,10 @@ function setupLanguageSwitch() {
 // ---------- Sidebar ----------
 function setupSidebar() {
   if (localStorage.getItem("mh-sidebar") === "collapsed") document.body.classList.add("mh-collapsed");
+  document.getElementById("mh-back").addEventListener("click", () => {
+    if (NAV.length > 1) history.back();
+    else location.hash = location.hash.startsWith("#/dashboard") ? "#/scenarios" : "#/dashboard";
+  });
   document.getElementById("mh-toggle").addEventListener("click", () => {
     if (window.matchMedia("(max-width: 991.98px)").matches) {
       document.body.classList.toggle("mh-nav-open");

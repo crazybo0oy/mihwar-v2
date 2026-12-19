@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models.scenario import Scenario
+from app.schemas.development import ArchiveIn
 from app.schemas.srs import DossierIn, SrsApprove, SrsCreate, SrsDocSettingsIn, SrsUpdate, StoryboardIn
 from app.security.deps import CurrentUser, require_permission
 from app.security.sessions import client_ip
@@ -64,6 +65,14 @@ def approve(scenario_id: UUID, srs_id: UUID, data: SrsApprove, request: Request,
             change_req_id: UUID | None = Query(None), cu: CurrentUser = Depends(require_permission("srs.approve")), db: Session = Depends(get_db)):
     s = _get(db, cu, scenario_id)
     svc.approve(db, s, srs_id, data, cu, client_ip(request))
+    return svc.payload(db, s, cu, change_req_id)
+
+
+@router.post("/srs/{srs_id}/unapprove", summary="إلغاء اعتماد الإصدار (يعود مسودة) (2.1.0)")
+def unapprove(scenario_id: UUID, srs_id: UUID, data: ArchiveIn, request: Request,
+              change_req_id: UUID | None = Query(None), cu: CurrentUser = Depends(require_permission("srs.approve")), db: Session = Depends(get_db)):
+    s = _get(db, cu, scenario_id)
+    svc.unapprove(db, s, srs_id, data.version, cu, client_ip(request))
     return svc.payload(db, s, cu, change_req_id)
 
 

@@ -58,7 +58,6 @@ function filterBar(o) {
           ${sel("beneficiary_id", t("الجهة المستفيدة"), o.beneficiaries)}
           ${sel("category_id", t("نوع السيناريو"), o.categories)}
           ${sel("status_id", t("حالة السيناريو"), o.statuses)}
-          ${o.assignees.length ? sel("assignee_id", t("الموظف المسؤول"), o.assignees) : ""}
           ${sel("technology_id", t("تقنية التطوير"), o.technologies)}
           ${sel("priority_id", t("أولوية التطوير"), o.priorities)}
           <div class="col-auto">
@@ -123,7 +122,7 @@ async function load(el) {
   el.querySelector("#dash-title").textContent = d.layout.headings.dashboard_title;
   el.querySelector("#dash-intro").textContent = d.layout.headings.dashboard_intro;
   const visibleCards = d.layout.cards.filter((c) => c.visible);
-  const visibleCharts = d.layout.charts.filter((c) => c.visible);
+  const visibleCharts = d.layout.charts.filter((c) => c.visible && c.key !== "staff_progress"); // 2.1.0: personal use
   const body = el.querySelector("#dash-body");
   body.innerHTML = `
     ${d.demo_mode ? `<div class="alert mh-demo-banner d-flex gap-2 align-items-start" role="alert" id="dash-demo-banner">
@@ -234,7 +233,7 @@ function pipelineHtml(p) {
 export async function render(el, { ctx }) {
   try { state = JSON.parse(sessionStorage.getItem(KEY) || "{}"); } catch { state = {}; }
   const opts = await api("/dashboard/filter-options");
-  if (!opts.assignees.length) delete state.assignee_id;
+  delete state.assignee_id; // 2.1.0: no "responsible employee" filter in personal use
   el.innerHTML = `
     <div class="mh-page-head">
       <div><h1 id="dash-title">${t("لوحة المعلومات")}</h1><p id="dash-intro"></p></div>

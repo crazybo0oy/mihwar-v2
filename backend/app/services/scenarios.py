@@ -16,6 +16,7 @@ from app.services.counters import lock_counter
 from app.models.base import utcnow
 from app.models.identity import User
 from app.models.organization import Department, ReferenceData
+from app.models.evaluation import ScenarioEvaluation
 from app.models.scenario import (
     Attachment, ReferenceCounter, Scenario, ScenarioAdministrative, ScenarioCourse, ScenarioDesign, ScenarioDevice,
     ScenarioImpactRecord, ScenarioObjective, ScenarioResults, ScenarioScene, ScenarioSkill, ScenarioTechnical,
@@ -515,6 +516,10 @@ def build_card(db: Session, s: Scenario, cu: CurrentUser) -> dict:
         },
         "completeness": completeness.compute(db, s),
         "lifecycle": lifecycle.card_block(db, s, cu),
+        # 2.1.0: the documentation path marks "evaluation" done once an evaluation is approved
+        "evaluation_done": bool(db.scalar(select(func.count()).select_from(ScenarioEvaluation).where(
+            ScenarioEvaluation.scenario_id == s.id, ScenarioEvaluation.status == "approved",
+            ScenarioEvaluation.archived_at.is_(None)))),
     }
 
 

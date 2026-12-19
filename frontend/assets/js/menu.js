@@ -7,8 +7,8 @@ export const MENU = [
   { id: "calendar", label: t("تقويمي"), icon: "calendar-days", perms: ["dashboard.view"], phase: 5 },
   { id: "scenarios", label: t("سجل السيناريوهات"), icon: "library", perms: ["scenarios.view_all", "scenarios.view_assigned"], phase: 2 },
   { id: "scenario-new", label: t("إضافة سيناريو"), icon: "file-plus-2", perms: ["scenarios.create"], phase: 2 },
-  { id: "assignments", label: t("التكليفات والمهام"), icon: "list-checks", perms: ["assignments.manage", "assignments.view_own"], phase: 3 },
-  { id: "review", label: t("مراجعة واعتماد البيانات"), icon: "badge-check", perms: ["workflow.review", "workflow.approve"], phase: 3 },
+  { id: "assignments", label: t("التكليفات والمهام"), icon: "list-checks", perms: ["assignments.manage", "assignments.view_own"], phase: 3, team: true },
+  { id: "review", label: t("مراجعة واعتماد البيانات"), icon: "badge-check", perms: ["workflow.review", "workflow.approve"], phase: 3, team: true },
   { id: "evaluation", label: t("تقييم الوضع الراهن"), icon: "gauge", perms: ["evaluations.manage", "scenarios.view_all"], phase: 4 },
   { id: "improvements", label: t("طلبات التعديل والتحسين"), icon: "git-pull-request", perms: ["improvements.manage", "changes.manage", "scenarios.view_all"], phase: 4 },
   { id: "kpis", label: t("مؤشرات الأداء"), icon: "target", perms: ["kpis.view"], phase: 5 },
@@ -20,6 +20,7 @@ export const MENU = [
   { id: "audit", label: t("سجل التدقيق الإلكتروني"), icon: "shield-check", perms: ["audit.view"], phase: 1 },
 ];
 
+// 2.1.0 (personal use): team-only screens stay reachable by link but are not listed in the side menu.
 MENU.forEach((m) => { m.defaultLabel = m.label; });
 
 // Administrator-defined menu names (Settings > menu names); empty means the default name.

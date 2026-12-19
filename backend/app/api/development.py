@@ -72,6 +72,14 @@ def close_meeting(scenario_id: UUID, meeting_id: UUID, data: MeetingClose, reque
     return _out(db, s, cu, change_req_id)
 
 
+@router.post("/meetings/{meeting_id}/reopen", summary="إعادة فتح اجتماع مغلق للتصحيح (2.1.0)")
+def reopen_meeting(scenario_id: UUID, meeting_id: UUID, data: ArchiveIn, request: Request,
+                   change_req_id: UUID | None = CR, cu: CurrentUser = Depends(require_permission(*MEETING)), db: Session = Depends(get_db)):
+    s = _get(db, cu, scenario_id)
+    svc.reopen_meeting(db, s, meeting_id, data.version, cu, client_ip(request))
+    return _out(db, s, cu, change_req_id)
+
+
 @router.post("/meetings/{meeting_id}/archive", summary="حذف (أرشفة) اجتماع مفتوح")
 def archive_meeting(scenario_id: UUID, meeting_id: UUID, data: ArchiveIn, request: Request,
                     change_req_id: UUID | None = CR, cu: CurrentUser = Depends(require_permission(*MEETING)), db: Session = Depends(get_db)):
@@ -117,6 +125,14 @@ def test_phase(scenario_id: UUID, phase_id: UUID, data: PhaseTestIn, request: Re
                change_req_id: UUID | None = CR, cu: CurrentUser = Depends(require_permission("phases.test")), db: Session = Depends(get_db)):
     s = _get(db, cu, scenario_id)
     svc.test_phase(db, s, phase_id, data, cu, client_ip(request))
+    return _out(db, s, cu, change_req_id)
+
+
+@router.post("/plan/phases/{phase_id}/test/clear", summary="مسح نتيجة اختبار المرحلة (2.1.0)")
+def clear_phase_test(scenario_id: UUID, phase_id: UUID, data: ArchiveIn, request: Request,
+                     change_req_id: UUID | None = CR, cu: CurrentUser = Depends(require_permission("phases.test")), db: Session = Depends(get_db)):
+    s = _get(db, cu, scenario_id)
+    svc.clear_phase_test(db, s, phase_id, data.version, cu, client_ip(request))
     return _out(db, s, cu, change_req_id)
 
 

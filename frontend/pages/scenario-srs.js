@@ -4,7 +4,7 @@ import { t as tr } from "../assets/js/i18n.js";
 // storyboard editor (scenes with image, interactions, decision points, feedback).
 // The server enforces every rule (immutability, permissions, SoD, image types); buttons only follow its flags.
 import { api, download, upload, validationMessage } from "../assets/js/api.js";
-import { closeModal, emptyState, esc, fmtDate, fmtDateTime, guardModalForm, icons, openModal, setBusy, toast } from "../assets/js/ui.js";
+import { closeModal, confirmDialog, emptyState, esc, fmtDate, fmtDateTime, guardModalForm, icons, openModal, setBusy, toast } from "../assets/js/ui.js";
 import { numbered, sectionLabel, SOURCE } from "./srs-common.js";
 import { mapBadge } from "./eval-common.js";
 
@@ -65,8 +65,9 @@ function draw() {
           <td class="text-nowrap">
             ${v.status === "draft" && c.edit ? `<button type="button" class="btn btn-sm btn-link" data-edit="${i}">${tr("تحرير")}</button>` : `<button type="button" class="btn btn-sm btn-link" data-view="${i}">${tr("عرض")}</button>`}
             ${v.status === "draft" && c.approve ? `<button type="button" class="btn btn-sm btn-gold" data-approve="${i}">${tr("اعتماد")}</button>` : ""}
+            ${v.status === "approved" && c.approve ? `<button type="button" class="btn btn-sm btn-link text-danger" data-unapprove="${i}">${tr("إلغاء الاعتماد")}</button>` : ""}
             ${c.export ? `<button type="button" class="btn btn-sm btn-outline-primary" data-docx="${i}" title="${tr("تصدير Word")}"><i data-lucide="file-text"></i> Word</button>
-            <a class="btn btn-sm btn-outline-primary" href="#/srs-print?id=${encodeURIComponent(R.scenarioId)}&srs=${encodeURIComponent(v.id)}" target="_blank" rel="noopener" title="${tr("طباعة / PDF")}"><i data-lucide="printer"></i> PDF</a>` : ""}
+            <a class="btn btn-sm btn-outline-primary" href="#/srs-print?id=${encodeURIComponent(R.scenarioId)}&srs=${encodeURIComponent(v.id)}" title="${tr("طباعة / PDF")}"><i data-lucide="printer"></i> PDF</a>` : ""}
           </td></tr>`).join("")}</tbody></table></div>` : emptyState(tr("لم تنشأ وثيقة المتطلبات بعد."), "file-text")}
     </div>
     ${storyboardHtml(d)}`;
@@ -76,6 +77,11 @@ function draw() {
   box.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () => editModal(d.versions[+b.dataset.edit])));
   box.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => viewModal(d.versions[+b.dataset.view])));
   box.querySelectorAll("[data-approve]").forEach((b) => b.addEventListener("click", () => approveModal(d.versions[+b.dataset.approve])));
+  box.querySelectorAll("[data-unapprove]").forEach((b) => b.addEventListener("click", async () => {
+    const v = d.versions[+b.dataset.unapprove];
+    if (!(await confirmDialog({ title: tr("إلغاء الاعتماد"), message: tr("يعود هذا الإصدار مسودة قابلة للتعديل، ويسجل ذلك في سجل التدقيق."), danger: true }))) return;
+    run(b, () => api(url(`/srs/${v.id}/unapprove`), { method: "POST", body: { version: v.version } }), tr("تم إلغاء الاعتماد."));
+  }));
   box.querySelectorAll("[data-docx]").forEach((b) => b.addEventListener("click", async () => {
     const v = d.versions[+b.dataset.docx];
     setBusy(b, true);

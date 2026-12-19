@@ -218,7 +218,7 @@ export async function render(el, { params }) {
 
   el.innerHTML = `
     <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3 mh-no-print">
-      <a href="${review ? "#/scenarios" : `#/scenario?id=${sid}`}" class="small"><i data-lucide="arrow-right"></i> ${review ? tr("العودة إلى السجل") : tr("العودة إلى البطاقة")}</a>
+      <a href="#/scenario?id=${sid}" class="small"><i data-lucide="arrow-right"></i> ${tr("العودة إلى البطاقة")}</a>
       <div class="d-flex gap-2">
         ${review ? `<a class="btn btn-outline-primary" href="#/scenario?id=${sid}"><i data-lucide="pencil"></i> ${tr("فتح البطاقة للتعديل")}</a>` : ""}
         <button type="button" class="btn btn-outline-primary" id="ds-word"><i data-lucide="file-down"></i> ${tr("تصدير Word")}</button>

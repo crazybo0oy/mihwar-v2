@@ -62,8 +62,6 @@ export async function render(el, { ctx, params }) {
         <select class="form-select" name="origin" aria-label="${t("نوع التسجيل")}"><option value="">${t("نوع التسجيل: الكل")}</option>
           ${Object.entries(ORIGINS).map(([k, l]) => `<option value="${k}" ${state.origin === k ? "selected" : ""}>${l}</option>`).join("")}</select>
         ${select("priority_id", t("أولوية الطلب"), opts.priority, state.priority_id)}
-        <select class="form-select" name="self_approved" aria-label="${t("الاعتماد الذاتي")}"><option value="">${t("الاعتماد الذاتي: الكل")}</option>
-          <option value="true" ${state.self_approved === "true" ? "selected" : ""}>${t("الاعتمادات الذاتية فقط")}</option></select>
         <select class="form-select" name="data_status" aria-label="${t("حالة توثيق البطاقة")}"><option value="">${t("حالة توثيق البطاقة: الكل")}</option>
           ${Object.entries(DATA_STATUS).map(([k, [l]]) => `<option value="${k}" ${state.data_status === k ? "selected" : ""}>${l}</option>`).join("")}</select>
         <select class="form-select" name="year" aria-label="${t("سنة التطوير")}"><option value="">${t("السنة: الكل")}</option>
@@ -127,7 +125,7 @@ async function load() {
       <td>${esc(s.operational_status || "—")}</td>
       <td>${esc(s.technology || "—")}</td>
       <td>${esc(s.beneficiary || "—")}</td>
-      <td>${stageBadge(s.lifecycle_stage)}${s.self_approved ? ` <span class="mh-badge warn">${t("اعتماد ذاتي")}</span>` : ""}</td>
+      <td>${stageBadge(s.lifecycle_stage)}</td>
       <td>${esc(s.priority || "—")}</td>
       <td>${statusBadge(s.data_status)}</td>
       <td class="small text-nowrap">${fmtDateTime(s.updated_at)}</td>

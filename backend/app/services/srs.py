@@ -344,6 +344,33 @@ def _content_hash(sections: list[SrsSection], scenes: list[SrsScene]) -> str:
     return hashlib.sha256(json.dumps(blob, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
 
 
+def unapprove(db: Session, s: Scenario, sid, version: int, cu: CurrentUser, ip) -> None:
+    """2.1.0: revoke the approval of the current SRS version: it becomes a draft again (logged) and the version it
+    had superseded becomes the approved one again. Not when a newer draft already exists."""
+    _need(cu, "srs.approve")
+    d = get_doc(db, s, sid)
+    _live(db, s, _cr(db, s, d.change_req_id))
+    if d.status != "approved":
+        raise Conflict("هذا الإصدار غير معتمد.", code="srs_not_approved")
+    _check_version(d.version, version)
+    others = list(db.scalars(select(SrsDocument).where(SrsDocument.scenario_id == s.id, SrsDocument.id != d.id,
+                                                       SrsDocument.archived_at.is_(None),
+                                                       _ctx(SrsDocument.change_req_id, d.change_req_id))))
+    if any(o.status == "draft" for o in others):
+        raise Conflict("توجد مسودة أحدث لهذه الوثيقة. احذفها أولا ثم ألغ الاعتماد.", code="srs_newer_draft")
+    for sc in snapshot_scenes(db, d):
+        db.delete(sc)
+    prev = max((o for o in others if o.status == "superseded"), key=lambda o: o.version_no, default=None)
+    if prev is not None:
+        prev.status, prev.updated_by = "approved", cu.id
+    d.status, d.approved_at, d.approved_by, d.updated_by = "draft", None, None, cu.id
+    d.approval_mtg_id = d.minutes_att_id = d.minutes_sha256 = d.content_sha256 = None
+    d.self_approved, d.self_appr_reason = False, None
+    audit.record(db, "srs_unapprove", user=cu.user, ip=ip, entity_type="srs_document", entity_id=d.id,
+                 entity_label=_label(s), changes={"version_no": d.version_no})
+    db.commit()
+
+
 def approve(db: Session, s: Scenario, sid, data, cu: CurrentUser, ip) -> None:
     _need(cu, "srs.approve")
     d = get_doc(db, s, sid)

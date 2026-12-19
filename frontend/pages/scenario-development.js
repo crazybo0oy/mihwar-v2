@@ -103,7 +103,7 @@ function draw() {
           <td class="text-nowrap">${mine && m.status === "open" ? `<button type="button" class="btn btn-sm btn-link" data-mtg-edit="${i}">${tr("تعديل")}</button>
             <button type="button" class="btn btn-sm btn-gold" data-mtg-close="${i}">${tr("إغلاق")}</button>
             <button type="button" class="btn btn-sm btn-link text-danger" data-mtg-del="${i}">${tr("حذف")}</button>` : ""}
-            ${mine && m.status === "closed" && !m.replaced_by ? `<button type="button" class="btn btn-sm btn-link" data-mtg-fix="${i}">${tr("تصحيح")}</button>` : ""}</td></tr>`;
+            ${mine && m.status === "closed" && !m.replaced_by ? `<button type="button" class="btn btn-sm btn-link" data-mtg-reopen="${i}">${tr("إعادة فتح الاجتماع")}</button>` : ""}</td></tr>`;
         }).join("")}</tbody></table></div>` : emptyState(tr("لم تسجل اجتماعات."), "users")}
     </div>
     <div id="dv-srs"></div>
@@ -132,7 +132,8 @@ function draw() {
           <td class="small">${attLink(p.attachment_id, p.attachment_name)}</td>
           <td class="text-nowrap">${p.can_test ? `<button type="button" class="btn btn-sm btn-gold" data-ph-test="${i}">${tr("تسجيل الاختبار")}</button>` : ""}
             ${c.manage ? `<button type="button" class="btn btn-sm btn-link" data-ph-edit="${i}">${tr("تعديل")}</button>
-            ${p.test_result ? "" : `<button type="button" class="btn btn-sm btn-link text-danger" data-ph-del="${i}">${tr("حذف")}</button>`}` : ""}</td></tr>`).join("")}</tbody></table></div>`
+            ${p.test_result ? "" : `<button type="button" class="btn btn-sm btn-link text-danger" data-ph-del="${i}">${tr("حذف")}</button>`}` : ""}
+            ${p.test_result && p.can_test ? `<button type="button" class="btn btn-sm btn-link text-danger" data-ph-clear="${i}">${tr("مسح النتيجة")}</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`
         : emptyState(tr("لم تضف مراحل. الخطة مراحل فقط دون مهام تفصيلية."), "list-checks")}
     </div>
     ${isChange ? "" : `<div class="mh-card p-3 mb-3">
@@ -147,6 +148,14 @@ function draw() {
   on("#dv-ph-add", () => phaseModal(null));
   pane.querySelectorAll("[data-mtg-edit]").forEach((b) => b.addEventListener("click", () => meetingModal(d.meetings[+b.dataset.mtgEdit])));
   pane.querySelectorAll("[data-mtg-fix]").forEach((b) => b.addEventListener("click", () => meetingModal(null, d.meetings[+b.dataset.mtgFix])));
+  pane.querySelectorAll("[data-mtg-reopen]").forEach((b) => b.addEventListener("click", () => {
+    const m = d.meetings[+b.dataset.mtgReopen];
+    run(b, () => api(url(`/meetings/${m.id}/reopen`), { method: "POST", body: { version: m.version } }), tr("أعيد فتح الاجتماع."));
+  }));
+  pane.querySelectorAll("[data-ph-clear]").forEach((b) => b.addEventListener("click", () => {
+    const p = d.phases[+b.dataset.phClear];
+    run(b, () => api(url(`/plan/phases/${p.id}/test/clear`), { method: "POST", body: { version: p.version } }), tr("تم مسح نتيجة الاختبار."));
+  }));
   pane.querySelectorAll("[data-mtg-close]").forEach((b) => b.addEventListener("click", () => closeMeetingModal(d.meetings[+b.dataset.mtgClose])));
   pane.querySelectorAll("[data-mtg-del]").forEach((b) => b.addEventListener("click", () => {
     const m = d.meetings[+b.dataset.mtgDel];

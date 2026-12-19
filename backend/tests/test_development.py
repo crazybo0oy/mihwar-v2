@@ -359,3 +359,28 @@ def test_migration_0008_backfills_versions_and_downgrades(admin):
     finally:
         command.upgrade(cfg, "head")
         eng.dispose()
+
+
+def test_personal_use_reversals(admin):
+    """2.1.0: reopen a closed meeting, clear a phase test, step back from service (cancels the handover)."""
+    sid = approved_request(admin)
+    d = meeting(admin, sid, "developers")
+    m = mid_of(d, "developers")
+    d = close(admin, sid, m)
+    m = next(x for x in d["meetings"] if x["id"] == m["id"])
+    r = admin.post(f"/api/scenarios/{sid}/meetings/{m['id']}/reopen", json={"version": m["version"]})
+    assert r.status_code == 200, r.text
+    assert next(x for x in r.json()["meetings"] if x["id"] == m["id"])["status"] == "open"
+    ph = add_phase(admin, sid, "مرحلة")["phases"][0]
+    act(admin, sid, "advance")  # approved_for_execution -> in_development
+    ph = dev(admin, sid)["phases"][0]
+    ph = test_phase(admin, sid, ph)["phases"][0]
+    assert ph["test_result"] == "pass"
+    r = admin.post(f"/api/scenarios/{sid}/plan/phases/{ph['id']}/test/clear", json={"version": ph["version"]})
+    assert r.status_code == 200 and r.json()["phases"][0]["test_result"] is None
+    d = handover(admin, sid)
+    assert d["stage"] == "in_service"
+    act(admin, sid, "back")
+    assert dev(admin, sid)["handover"] is None
+    d = handover(admin, sid)  # can be handed over again
+    assert d["stage"] == "in_service"

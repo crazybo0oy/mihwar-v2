@@ -206,6 +206,23 @@ def update_meeting(db: Session, s: Scenario, mid, data, cu: CurrentUser, ip) -> 
     db.commit()
 
 
+def reopen_meeting(db: Session, s: Scenario, mid, version: int, cu: CurrentUser, ip) -> None:
+    """2.1.0: reopen a closed meeting to correct it (logged). Not while an approved SRS rests on it."""
+    m = _meeting(db, s, mid)
+    _meeting_perm(cu, m.meeting_type)
+    _live(db, s, MEETING_STAGES, _cr(db, s, m.change_req_id), "meeting:" + m.meeting_type)
+    if m.status != "closed":
+        raise Conflict("الاجتماع مفتوح أصلا.", code="meeting_open")
+    _check_version(m.version, version)
+    from app.models.srs import SrsDocument
+    if db.scalar(select(SrsDocument.id).where(SrsDocument.approval_mtg_id == m.id, SrsDocument.status == "approved")):
+        raise Conflict("اعتمدت وثيقة المتطلبات على هذا الاجتماع. ألغ اعتمادها أولا.", code="meeting_in_use")
+    m.status, m.closed_by, m.closed_at, m.updated_by = "open", None, None, cu.id
+    audit.record(db, "meeting_reopen", user=cu.user, ip=ip, entity_type="scenario_meeting", entity_id=m.id,
+                 entity_label=_label(s), changes={"meeting_type": m.meeting_type})
+    db.commit()
+
+
 def close_meeting(db: Session, s: Scenario, mid, data, cu: CurrentUser, ip) -> None:
     m = _meeting(db, s, mid)
     _meeting_perm(cu, m.meeting_type)
@@ -420,6 +437,22 @@ def test_phase(db: Session, s: Scenario, pid, data, cu: CurrentUser, ip) -> None
                  entity_label=_label(s), changes={"phase": ph.name, **audit.diff(before, _snap(ph, fields))})
     from app.services.reminders import on_phase_test
     on_phase_test(db, s, ph, cu)
+    db.commit()
+
+
+def clear_phase_test(db: Session, s: Scenario, pid, version: int, cu: CurrentUser, ip) -> None:
+    """2.1.0: undo a phase test result (logged)."""
+    _need(cu, "phases.test")
+    ph = _phase_live(db, s, pid, ("in_development", "acceptance"), "test")
+    _check_version(ph.version, version)
+    if not ph.test_result:
+        raise Conflict("لا توجد نتيجة اختبار لهذه المرحلة.", code="no_test")
+    before = {"test_result": ph.test_result, "test_date": str(ph.test_date or "")}
+    ph.test_result = ph.test_date = ph.test_notes = ph.tested_by = ph.tested_at = None
+    ph.entity_joined = None
+    ph.updated_by = cu.id
+    audit.record(db, "phase_test_clear", user=cu.user, ip=ip, entity_type="plan_phase", entity_id=ph.id,
+                 entity_label=_label(s), changes={"phase": ph.name, **before})
     db.commit()
 
 
