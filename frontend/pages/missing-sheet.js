@@ -6,27 +6,31 @@ import { api, download } from "../assets/js/api.js";
 import { esc, fmtDate, icons, setBusy, toast } from "../assets/js/ui.js";
 
 const LINE = "<span class=\"mh-ms-line\"></span>";
-const BOX = `<span class="mh-ms-box">☐ ${tr("نعم")}</span><span class="mh-ms-box">☐ ${tr("لا")}</span>`;
+// The printed sheet is always bilingual (Arabic with English below), for staff who do not read Arabic.
+const bi = (ar, en) => `${esc(ar)}${en ? `<small class="mh-ms-en">${esc(en)}</small>` : ""}`;
+const BOX = `<span class="mh-ms-box">☐ نعم / Yes</span><span class="mh-ms-box">☐ لا / No</span>`;
 
 // Two fields per row, so several scenarios fit on one printed page.
 const pairs = (a) => a.reduce((o, x, i) => { if (i % 2) o[o.length - 1][1] = x; else o.push([x, null]); return o; }, []);
 
 function sheetHtml(d) {
   return `<article class="mh-ms" dir="rtl">
-    <header class="mh-ms-head"><div><h1>${tr("ورقة النواقص")}</h1>
-      <div class="small">${tr("تاريخ الإصدار")}: <b>${esc(fmtDate(d.as_of))}</b> · ${tr("عدد السيناريوهات")}: <b>${d.sheets.length}</b></div></div>
-      <table class="mh-ms-who"><tr><th>${tr("اسم الموظف المكلف بالجمع")}</th><td>${LINE}</td></tr>
-        <tr><th>${tr("تاريخ التسليم المطلوب")}</th><td>${LINE}</td></tr></table></header>
+    <header class="mh-ms-head"><div><h1>${bi("ورقة النواقص", "Missing Items Sheet")}</h1>
+      <div class="small">تاريخ الإصدار: <b><bdi>${esc(fmtDate(d.as_of))}</bdi></b> · عدد السيناريوهات: <b>${d.sheets.length}</b></div>
+      <div class="small mh-ms-en">Issue date: <bdi>${esc(fmtDate(d.as_of))}</bdi> · Scenarios: ${d.sheets.length}</div></div>
+      <table class="mh-ms-who"><tr><th>${bi("اسم الموظف المكلف بالجمع", "Staff member collecting the data")}</th><td>${LINE}</td></tr>
+        <tr><th>${bi("تاريخ التسليم المطلوب", "Due date")}</th><td>${LINE}</td></tr></table></header>
     ${d.sheets.map((s, i) => `<section class="mh-ms-sc">
       <div class="mh-ms-title"><span class="n">${i + 1}</span><div><b>${esc(s.ref)}</b> – ${esc(s.name)}
-        <div class="small">${tr("الجهة الطالبة")}: ${esc(s.requesting || tr("غير محدد"))} · ${tr("اكتمال البيانات الحالي")}: ${s.pct === null ? "—" : `${s.pct}%`}</div></div></div>
-      ${s.sections.length ? s.sections.map((g) => `<table class="mh-ms-t"><thead><tr><th colspan="4">${tr("البيانات الناقصة")} – ${esc(g.label)}</th></tr></thead>
-        <tbody>${pairs(g.fields).map((r) => `<tr>${r.map((f) => f ? `<td>${esc(f.label)}</td><td>${f.bool ? BOX : LINE}</td>` : "<td></td><td></td>").join("")}</tr>`).join("")}</tbody></table>`).join("")
-        : `<p class="small text-muted">${tr("لا توجد بيانات ناقصة.")}</p>`}
-      <table class="mh-ms-t docs"><thead><tr><th colspan="4">${tr("الوثائق الناقصة")}</th></tr></thead>
-        <tbody>${s.docs.length ? pairs(s.docs).map((r) => `<tr>${r.map((x) => x ? `<td>${esc(x)}</td><td><span class="mh-ms-box">☐ ${tr("تم التسليم")}</span></td>` : "<td></td><td></td>").join("")}</tr>`).join("")
-          : `<tr><td colspan="4">${tr("لا توجد وثائق ناقصة.")}</td></tr>`}</tbody></table>
-      <div class="mh-ms-sign"><span>${tr("ملاحظات")}: ${LINE}</span><span>${tr("التوقيع والتاريخ")}: ${LINE}</span></div>
+        <div class="small">الجهة الطالبة: ${esc(s.requesting || "غير محدد")} · اكتمال البيانات: <bdi>${s.pct === null ? "—" : `${s.pct}%`}</bdi></div>
+        <div class="small mh-ms-en">Requesting entity · Completeness</div></div></div>
+      ${s.sections.length ? s.sections.map((g) => `<table class="mh-ms-t"><thead><tr><th colspan="4">البيانات الناقصة – ${esc(g.label)} <span class="mh-ms-en-h">Missing data – ${esc(g.en || "")}</span></th></tr></thead>
+        <tbody>${pairs(g.fields).map((r) => `<tr>${r.map((f) => f ? `<td>${bi(f.label, f.en)}</td><td>${f.bool ? BOX : LINE}</td>` : "<td></td><td></td>").join("")}</tr>`).join("")}</tbody></table>`).join("")
+        : `<p class="small text-muted">لا توجد بيانات ناقصة. / No missing data.</p>`}
+      <table class="mh-ms-t docs"><thead><tr><th colspan="4">الوثائق الناقصة <span class="mh-ms-en-h">Missing documents</span></th></tr></thead>
+        <tbody>${s.docs.length ? pairs(s.docs.map((x, k) => [x, (s.docs_en || [])[k]])).map((r) => `<tr>${r.map((x) => x ? `<td>${bi(x[0], x[1])}</td><td><span class="mh-ms-box">☐ تم التسليم / Delivered</span></td>` : "<td></td><td></td>").join("")}</tr>`).join("")
+          : `<tr><td colspan="4">لا توجد وثائق ناقصة. / No missing documents.</td></tr>`}</tbody></table>
+      <div class="mh-ms-sign"><span>${bi("ملاحظات", "Notes")}: ${LINE}</span><span>${bi("التوقيع والتاريخ", "Signature and date")}: ${LINE}</span></div>
     </section>`).join("")}
   </article>`;
 }

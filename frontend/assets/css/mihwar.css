@@ -649,6 +649,9 @@ button.mh-stat.is-active { box-shadow: 0 0 0 2px var(--mh-gold); }
 .mh-ms-t.docs th { background: #faf3e3; }
 .mh-ms-line { display: inline-block; min-width: 90px; width: 95%; border-bottom: 1px dotted #888; height: 1em; }
 .mh-ms-box { margin-inline-end: 1.2rem; white-space: nowrap; }
+.mh-ms-en { display: block; color: #777b80; font-size: .85em; font-weight: 400; direction: ltr; text-align: right; unicode-bidi: isolate; }
+.mh-ms-en-h { font-weight: 400; color: #555; margin-inline-start: .6rem; direction: ltr; unicode-bidi: isolate; }
+.mh-ms-sign .mh-ms-en { display: inline-block; margin-inline-start: .3rem; }
 .mh-ms-sign { display: flex; gap: 1.5rem; font-size: .8rem; margin-top: .3rem; }
 .mh-ms-sign span { flex: 1; }
 @media print { .mh-ms { padding: 0; } .mh-ms-pick { max-height: none; } .mh-ms-t { font-size: .72rem; } .mh-ms-t td { padding: .2rem .4rem; } }

@@ -17,7 +17,7 @@ from app.services import access, analytics, completeness
 
 TITLE = "ورقة النواقص"
 LINE = "................................................"
-BOX = "☐ نعم      ☐ لا"
+BOX = "☐ نعم / Yes      ☐ لا / No"
 BOOLS = {"supports_arabic", "has_run_schedule", "has_assessment", "has_pre_test", "has_post_test"}
 
 # document checklist: (label, attachment type codes that satisfy it, system document model or None)
@@ -31,6 +31,63 @@ DOCS = [
     ("وثيقة الملكية الفكرية", ("intellectual_property",), None),
     ("الصور", ("image",), None),
 ]
+
+# English labels: the sheet is bilingual (Arabic with English below) for non-Arabic-speaking staff.
+EN = {
+    # sections
+    "البيانات الأساسية": "Basic data", "البيانات الإدارية": "Administrative data", "البيانات التدريبية": "Training data",
+    "التصميم والمحتوى": "Design and content", "البيانات الفنية": "Technical data", "الاستخدام والتشغيل": "Usage and operation",
+    "النتائج والأثر": "Results and impact", "المرفقات": "Attachments", "مراجعة جودة البيانات": "Data quality review",
+    # basic
+    "اسم السيناريو بالعربية": "Scenario name (Arabic)", "اسم السيناريو بالإنجليزية": "Scenario name (English)",
+    "وصف السيناريو": "Scenario description", "التصنيف الرئيسي": "Main category", "نوع التدريب": "Training type",
+    "نوع المحاكاة": "Simulation type", "الحالة التشغيلية": "Operational status", "تاريخ الإنشاء": "Creation date",
+    "تاريخ بدء التطوير": "Development start date", "تاريخ الانتهاء من التطوير": "Development end date",
+    "تاريخ أول تشغيل": "First run date", "الكلمات المفتاحية": "Keywords", "الصورة التعريفية": "Cover image",
+    # administrative
+    "الجهة الطالبة": "Requesting entity", "القطاع": "Sector", "الإدارة": "Department", "القسم": "Section",
+    "مالك السيناريو": "Scenario owner", "المسؤول عن السيناريو": "Person responsible", "الجهة المطورة": "Developer",
+    "نوع التطوير": "Development type", "التكلفة التقديرية": "Estimated cost", "حالة الملكية الفكرية": "Intellectual property status",
+    # training
+    "الحاجة التدريبية": "Training need", "المشكلة التي يعالجها": "Problem addressed", "الأداء المطلوب": "Required performance",
+    "الفئة المستهدفة": "Target group", "الأهداف التدريبية": "Training objectives", "المهارات المستهدفة": "Target skills",
+    "الدورات المرتبطة": "Related courses", "مدة التدريب": "Training duration (hours)",
+    "عدد المتدربين في الجلسة": "Trainees per session", "طريقة التنفيذ": "Delivery method", "دليل المدرب": "Trainer guide",
+    "دليل المتدرب": "Trainee guide", "المرجع المعتمد": "Approved reference", "إجراء العمل القياسي": "Standard operating procedure",
+    # design
+    "وثيقة التصميم التعليمي": "Instructional design document", "وثيقة تحليل الاحتياج": "Needs analysis document",
+    "قابلية قياس الأهداف": "Measurable objectives", "اللوحة القصصية": "Storyboard", "عدد المشاهد": "Number of scenes",
+    "مستوى التفاعل": "Interactivity level", "التغذية الراجعة": "Feedback", "نظام النقاط": "Scoring system",
+    "معايير النجاح": "Success criteria",
+    # technical
+    "التقنية": "Technology", "محرك التطوير": "Development engine", "إصدار السيناريو": "Scenario version",
+    "أنظمة التشغيل المدعومة": "Supported operating systems", "الأجهزة المستخدمة": "Devices used",
+    "عدد الأجهزة المتاحة": "Available devices", "العمل دون اتصال": "Works offline", "دعم العربية": "Arabic support",
+    "توفر الملفات المصدرية": "Source files available", "مكان حفظ الملفات المصدرية": "Source files location",
+    "التوثيق الفني": "Technical documentation", "دليل التشغيل": "Operation manual", "حالة الترخيص": "License status",
+    "حالة الدعم الفني": "Technical support status", "حالة النسخ الاحتياطي": "Backup status",
+    # usage
+    "سجلات الاستخدام": "Usage records", "أماكن التشغيل": "Run locations", "جدول التشغيل": "Run schedule",
+    # results
+    "وجود تقييم للمتدربين": "Trainee assessment exists", "نوع أداة التقييم": "Assessment tool type",
+    "الاختبار القبلي": "Pre-test", "الاختبار البعدي": "Post-test", "نسبة النجاح": "Pass rate",
+    "رضا المتدربين": "Trainee satisfaction", "مصدر البيانات": "Data source", "تاريخ القياس": "Measurement date",
+    "سجلات المخرجات والنتائج والأثر": "Outputs, results and impact records",
+    # documents
+    "وثيقة المتطلبات (SRS)": "Requirements document (SRS)", "وثيقة تحليل الاحتياج التدريبي": "Training needs analysis (TNA)",
+    "المخطط القصصي (Storyboard)": "Storyboard", "الوثائق الفنية": "Technical documents", "أدلة التشغيل": "Operation manuals",
+    "وثيقة الملكية الفكرية": "Intellectual property document", "الصور": "Images",
+}
+
+
+def en(label: str) -> str:
+    return EN.get(label, "")
+
+
+def bi(ar: str, english: str | None = None) -> str:
+    """Arabic text with its English below it (one Word cell / paragraph)."""
+    e = english if english is not None else en(ar)
+    return f"{ar}\n{e}" if e else ar
 
 
 def _is_bool(field: str) -> bool:
@@ -77,11 +134,12 @@ def build(db: Session, cu: CurrentUser, ids: list) -> dict:
         c = completeness.compute(db, s)
         groups: dict = {}
         for m in c["missing"]:
-            groups.setdefault(m["section"], []).append({"label": m["label"], "bool": _is_bool(m["field"])})
+            groups.setdefault(m["section"], []).append({"label": m["label"], "en": en(m["label"]), "bool": _is_bool(m["field"])})
         sheets.append({"id": str(s.id), "ref": s.reference_no, "name": s.name_ar, "requesting": req.get(s.id),
                        "pct": c["overall_pct"],
-                       "sections": [{"label": c["sections"][k]["label"], "fields": v} for k, v in groups.items()],
-                       "docs": docs[s.id]})
+                       "sections": [{"label": c["sections"][k]["label"], "en": en(c["sections"][k]["label"]), "fields": v}
+                                    for k, v in groups.items()],
+                       "docs": docs[s.id], "docs_en": [en(x) for x in docs[s.id]]})
     return {"as_of": analytics.today().isoformat(), "sheets": sheets}
 
 
@@ -99,26 +157,30 @@ def word(db: Session, d: dict) -> bytes:
         sp = doc.sections[0]._sectPr
         if sp.find(DX.qn("w:bidi")) is None:
             sp.append(DX.OxmlElement("w:bidi"))
-        X._heading(doc, TITLE, 1, True)
-        X._para(doc, f"تاريخ الإصدار: {'/'.join(reversed(d['as_of'].split('-')))}  ·  عدد السيناريوهات: {len(d['sheets'])}",
-                rtl=True, size=10, color=X.GREY)
-        DX._blocks(doc, [{"t": "kv", "rows": [["اسم الموظف المكلف بالجمع", LINE], ["تاريخ التسليم المطلوب", LINE]]}])
+        X._heading(doc, bi(TITLE, "Missing Items Sheet"), 1, True)
+        X._para(doc, f"تاريخ الإصدار / Issue date: {'/'.join(reversed(d['as_of'].split('-')))}  ·  "
+                     f"عدد السيناريوهات / Scenarios: {len(d['sheets'])}", rtl=True, size=10, color=X.GREY)
+        DX._blocks(doc, [{"t": "kv", "rows": [[bi("اسم الموظف المكلف بالجمع", "Staff member collecting the data"), LINE],
+                                              [bi("تاريخ التسليم المطلوب", "Due date"), LINE]]}])
         for n, sh in enumerate(d["sheets"]):
             if n:
                 X._page_break(doc)  # each scenario on its own page (owner's request)
             X._heading(doc, f"{sh['ref']} – {X.clean(sh['name'])}", 2, True)
-            DX._blocks(doc, [{"t": "kv", "rows": [["الجهة الطالبة", sh["requesting"] or "غير محدد"],
-                                                  ["اكتمال البيانات الحالي", f"{sh['pct']}%" if sh["pct"] is not None else "—"]]}])
+            DX._blocks(doc, [{"t": "kv", "rows": [[bi("الجهة الطالبة"), sh["requesting"] or "غير محدد / Not set"],
+                                                  [bi("اكتمال البيانات الحالي", "Current data completeness"),
+                                                   f"{sh['pct']}%" if sh["pct"] is not None else "—"]]}])
             for sec in sh["sections"]:
-                DX._blocks(doc, [{"t": "sec", "text": f"البيانات الناقصة – {sec['label']}"},
-                                 {"t": "grid", "heads": ["الحقل", "الإجابة"],
-                                  "rows": [[f["label"], BOX if f["bool"] else LINE] for f in sec["fields"]], "text": ""}])
+                DX._blocks(doc, [{"t": "sec", "text": f"البيانات الناقصة – {sec['label']}  /  Missing data – {sec['en']}"},
+                                 {"t": "grid", "heads": [bi("الحقل", "Field"), bi("الإجابة", "Answer")],
+                                  "rows": [[bi(f["label"], f["en"]), BOX if f["bool"] else LINE] for f in sec["fields"]],
+                                  "text": ""}])
             if not sh["sections"]:
-                DX._blocks(doc, [{"t": "note", "text": "لا توجد بيانات ناقصة."}])
-            DX._blocks(doc, [{"t": "sec", "text": "الوثائق الناقصة"},
-                             {"t": "grid", "heads": ["الوثيقة", "تم التسليم"], "rows": [[x, "☐"] for x in sh["docs"]],
-                              "text": "لا توجد وثائق ناقصة."},
-                             {"t": "kv", "rows": [["ملاحظات", LINE], ["التوقيع والتاريخ", LINE]]}])
+                DX._blocks(doc, [{"t": "note", "text": "لا توجد بيانات ناقصة. / No missing data."}])
+            DX._blocks(doc, [{"t": "sec", "text": "الوثائق الناقصة  /  Missing documents"},
+                             {"t": "grid", "heads": [bi("الوثيقة", "Document"), bi("تم التسليم", "Delivered")],
+                              "rows": [[bi(x, e), "☐"] for x, e in zip(sh["docs"], sh["docs_en"])],
+                              "text": "لا توجد وثائق ناقصة. / No missing documents."},
+                             {"t": "kv", "rows": [[bi("ملاحظات", "Notes"), LINE], [bi("التوقيع والتاريخ", "Signature and date"), LINE]]}])
         out = io.BytesIO()
         doc.save(out)
         return out.getvalue()
