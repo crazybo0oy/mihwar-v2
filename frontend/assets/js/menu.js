@@ -19,6 +19,8 @@ export const MENU = [
   { id: "reference", label: t("إدارة البيانات المرجعية"), icon: "database", perms: ["reference.manage"], phase: 2 },
   { id: "settings", label: t("إعدادات النظام"), icon: "settings", perms: ["settings.manage", "demo.manage", "data.import", "data.export"], phase: 5 },
   { id: "audit", label: t("سجل التدقيق الإلكتروني"), icon: "shield-check", perms: ["audit.view"], phase: 1 },
+  // 2.1.0: system guide (every process explained; updated with every system update)
+  { id: "guide", label: t("دليل النظام"), icon: "book-open", perms: ["dashboard.view", "scenarios.view_all", "scenarios.view_assigned"], phase: 5 },
 ];
 
 // 2.1.0 (personal use): team-only screens stay reachable by link but are not listed in the side menu.

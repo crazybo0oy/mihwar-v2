@@ -2902,4 +2902,13 @@ export default {
  "وثائق SRS": "SRS documents",
  "وثائق الاحتياج التدريبي": "TNA documents",
  "سجلات التدقيق": "Audit records",
+ "ابحث في الدليل، مثل: نسخة، SRS، النواقص": "Search the guide, e.g. backup, SRS, missing",
+ "الجديد في كل تحديث": "What's new in each update",
+ "دليل النظام": "System guide",
+ "دليل نظام محور": "MIHWAR system guide",
+ "سجل التحديثات": "Update log",
+ "شرح كل عملية في محور: مكانها، وخطواتها، وملاحظاتها.": "Every MIHWAR process: where it is, its steps and notes (content in Arabic).",
+ "طباعة هذا القسم": "Print this section",
+ "لا توجد نتائج.": "No results.",
+ "مرجع العمليات وخطوات العمل": "Processes and work steps reference",
 };

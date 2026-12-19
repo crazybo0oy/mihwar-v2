@@ -529,6 +529,22 @@
 | `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
 | `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
 
+## `scenario_files` – سجل ملفات السيناريو (2.1.0): مكان حفظ كل نوع ملف، بدون رفع الملفات
+
+| العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |
+|---|---|---|---|---|---|
+| `scenario_id` | UUID | نعم |  | scenarios.id |  |
+| `file_type_id` | UUID | لا |  | reference_data.id | نوع الملف (القائمة scenario_file_type) |
+| `storage_type` | VARCHAR(30) | لا |  |  | server / external_disk / git / cloud / vendor / other |
+| `location` | VARCHAR(1000) | لا |  |  | المسار أو الرابط |
+| `file_version` | VARCHAR(50) | لا |  |  | الإصدار |
+| `holder` | VARCHAR(200) | لا |  |  | من يحتفظ بالملف |
+| `last_backup_date` | DATE | لا |  |  | تاريخ آخر نسخة احتياطية |
+| `notes` | VARCHAR(500) | لا |  |  |  |
+| `sort_order` | INTEGER | نعم |  |  |  |
+| `created_at` | TIMESTAMP WITH TIME ZONE | نعم |  |  | تاريخ الإنشاء (UTC) |
+| `id` | UUID | نعم | PK |  | المعرف الفريد UUID |
+
 ## `scenario_evaluations` – تقييمات الوضع الراهن: مسودة أو معتمد، والنتيجة والتغطية المجمدتان عند الاعتماد، وموعد المراجعة
 
 | العمود | النوع | إلزامي | مفتاح | العلاقة | الوصف |

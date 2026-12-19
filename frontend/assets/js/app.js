@@ -28,10 +28,12 @@ import * as dossierPrint from "../../pages/dossier-print.js";
 import * as tnaPrint from "../../pages/tna-print.js";
 import * as scenarioReport from "../../pages/scenario-report.js";
 import * as missingSheet from "../../pages/missing-sheet.js";
+import * as guide from "../../pages/guide.js";
+import { HELP } from "../../pages/guide-content.js";
 import * as calendar from "../../pages/calendar.js";
 
 const PAGES = { dashboard, users, audit, profile, scenarios, "scenario-new": scenarioNew, scenario, documents, reference, assignments, review,
-  evaluation, improvements, kpis, reports, performance, settings, "srs-print": srsPrint, "stage-print": stagePrint, dossier: dossierPrint, "tna-print": tnaPrint, "scenario-report": scenarioReport, "missing-sheet": missingSheet, calendar };
+  evaluation, improvements, kpis, reports, performance, settings, "srs-print": srsPrint, "stage-print": stagePrint, dossier: dossierPrint, "tna-print": tnaPrint, "scenario-report": scenarioReport, "missing-sheet": missingSheet, guide, calendar };
 // Routes reachable by link but not listed in the menu.
 const HIDDEN_ROUTES = { scenario: { id: "scenario", perms: ["scenarios.view_all", "scenarios.view_assigned"], phase: 2, menu: "scenarios" },
   "srs-print": { id: "srs-print", perms: ["documents.view"], phase: 2, menu: "scenarios" },
@@ -127,6 +129,9 @@ async function route() {
   document.body.classList.remove("mh-nav-open");
   const hidden = HIDDEN_ROUTES[id];
   renderMenu(hidden ? hidden.menu : id);
+  // 2.1.0: the "?" button opens this screen's section of the system guide
+  const help = document.getElementById("mh-help");
+  if (help) help.href = `#/guide${HELP[id] ? `?s=${HELP[id]}` : ""}`;
   if (currentPage && currentPage.destroy) currentPage.destroy();
   // Each navigation renders into a fresh container, so a slow page that finishes after the user has
   // already moved on writes into a detached element instead of overwriting the new page.

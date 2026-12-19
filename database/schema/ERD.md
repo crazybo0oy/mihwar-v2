@@ -371,6 +371,19 @@ erDiagram
         TIMESTAMP_WITH_TIME_ZONE created_at
         UUID id PK
     }
+    scenario_files {
+        UUID scenario_id FK
+        UUID file_type_id FK
+        VARCHAR storage_type
+        VARCHAR location
+        VARCHAR file_version
+        VARCHAR holder
+        DATE last_backup_date
+        VARCHAR notes
+        INTEGER sort_order
+        TIMESTAMP_WITH_TIME_ZONE created_at
+        UUID id PK
+    }
     scenario_evaluations {
         VARCHAR evaluation_no
         UUID scenario_id FK
@@ -731,6 +744,8 @@ erDiagram
     scenarios ||--o{ scenario_design_details : "scenario_id"
     scenarios ||--o{ scenario_devices : "scenario_id"
     reference_data ||--o{ scenario_devices : "device_id"
+    scenarios ||--o{ scenario_files : "scenario_id"
+    reference_data ||--o{ scenario_files : "file_type_id"
     scenarios ||--o{ scenario_evaluations : "scenario_id"
     evaluation_criteria_sets ||--o{ scenario_evaluations : "set_no"
     users ||--o{ scenario_evaluations : "approved_by"
