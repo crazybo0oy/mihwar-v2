@@ -2748,4 +2748,8 @@ export default {
  "لا توجد قياسات محفوظة لهذا المؤشر بعد.": "No saved measurements for this indicator yet.",
  "محتسب في البسط": "Counted in numerator",
  "هذا المؤشر يحتسب من الطلبات أو المراحل أو التكليفات، لا من قائمة سيناريوهات.": "This indicator is computed from requests, phases or assignments, not from a list of scenarios.",
+ "افتح السيناريوهات في السجل": "Open these scenarios in the register",
+ "العودة إلى لوحة المعلومات": "Back to dashboard",
+ "عرض كل السجل": "Show the whole register",
+ "من لوحة المعلومات:": "From the dashboard:",
 };

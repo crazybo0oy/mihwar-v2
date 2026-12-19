@@ -118,3 +118,53 @@ def staff_progress(db: Session, rows: list[dict], assignee_id=None) -> list[dict
         d["value"] = d["completed"]
         d["pct"] = pct(d["completed"], d["completed"] + d["open"])
     return out
+
+
+# ---------------------------------------------------------------- 2.1.0: drill-down from a dashboard figure
+CARD_TEST = {
+    "total": lambda r: True,
+    "active": lambda r: r["status_code"] in analytics.ACTIVE,
+    "inactive": lambda r: r["status_code"] in analytics.INACTIVE,
+    "in_development": lambda r: r["status_code"] in analytics.IN_DEV,
+    "needs_update": lambda r: r["status_code"] == "needs_update",
+    "complete": lambda r: r.get("completeness") == 100,
+    "incomplete": lambda r: r.get("completeness") != 100,
+    "approved": lambda r: r["data_status"] == "approved",
+    "inventory_pct": lambda r: r["data_status"] == "approved",
+    "pending_review": lambda r: r["data_status"] == "pending_review",
+    "source_files": lambda r: r["has_source_files"] is True,
+    "course_linked": lambda r: bool(r["courses"]),
+}
+CHART_FIELD = {"by_category": "category", "by_status": "status", "by_beneficiary": "beneficiary",
+               "by_technology": "technology", "by_priority": "dev_priority"}
+
+
+def _label_of(r, field):
+    v = r.get(field)
+    return str(v) if v not in (None, "") else UNSET
+
+
+def drill_ids(db: Session, cu: CurrentUser, filters: dict, kind: str, key: str, label: str | None) -> tuple[set, str]:
+    """The scenario ids behind one dashboard card or one chart slice, and a title for the register banner.
+    Uses the same dataset and the same tests as compute(), so the register shows exactly the counted rows."""
+    rows = analytics.dataset(db, cu, filters)
+    title = dict((k, t) for k, t, _ in CARDS).get(key) if kind == "card" else dict((c[0], c[1]) for c in CHARTS).get(key)
+    if kind == "card" and key in CARD_TEST:
+        test = CARD_TEST[key]
+    elif kind == "chart" and key in CHART_FIELD:
+        test = lambda r: _label_of(r, CHART_FIELD[key]) == label  # noqa: E731
+    elif kind == "chart" and key == "by_year":
+        test = lambda r: str(r["dev_year"]) == label  # noqa: E731
+    elif kind == "chart" and key == "completeness":
+        test = lambda r: _bucket(r.get("completeness")) == label  # noqa: E731
+    elif kind == "chart" and key == "objectives_linked":
+        yes = label == "مرتبطة بأهداف"
+        test = lambda r: (bool(r["objectives"]) or r["has_measurable_objectives"] is True) == yes  # noqa: E731
+    elif kind == "chart" and key == "assessment_tools":
+        want = {"تتوفر أداة تقييم": True, "لا تتوفر": False}.get(label)
+        test = lambda r: r["has_assessment"] is want  # noqa: E731
+    else:
+        return set(), ""
+    if kind == "chart" and label:
+        title = f"{title}: {label}"
+    return {r["id"] for r in rows if test(r)}, title or ""

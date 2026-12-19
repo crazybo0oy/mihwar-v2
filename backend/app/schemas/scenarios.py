@@ -401,6 +401,7 @@ class ScenarioPage(BaseModel):
     total: int
     page: int
     page_size: int
+    dash_title: str | None = None
 
     @field_validator("items", mode="before")
     @classmethod

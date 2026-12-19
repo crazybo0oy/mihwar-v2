@@ -29,7 +29,14 @@ function select(name, label, items, value) {
 }
 
 export async function render(el, { ctx, params }) {
-  if (params.get("q") !== null) state.q = params.get("q");
+  // 2.1.0: every filter can come from the link (dashboard figures open the register already filtered)
+  const DASH = ["dash", "dash_label", "dash_filters"];
+  if ([...params.keys()].length) {
+    Object.keys(state).forEach((k) => { if (!["sort", "page_size", "status"].includes(k)) state[k] = ""; });
+    DASH.forEach((k) => delete state[k]);
+    state.page = 1;
+  }
+  for (const [k, v] of params) if (k in state || DASH.includes(k)) state[k] = v;
   const opts = await fetchOptions(["operational_status", "scenario_category", "technology", "dev_engine", "entity", "priority"]);
   const canArchive = ctx.has("scenarios.archive");
   canReview = ctx.has("documents.view");
@@ -38,6 +45,7 @@ export async function render(el, { ctx, params }) {
   el.innerHTML = `
     <div class="mh-page-head"><div><h1>${t("سجل السيناريوهات")}</h1><p>${t("السجل المركزي لجميع السيناريوهات الافتراضية في المركز.")}</p></div>
       ${ctx.has("scenarios.create") ? `<a class="btn btn-gold" href="#/scenario-new"><i data-lucide="file-plus-2"></i> ${t("إضافة سيناريو")}</a>` : ""}</div>
+    <div id="s-dash"></div>
     <div class="mh-card">
       <div class="mh-card-head"><form class="mh-toolbar w-100" id="s-filters" role="search">
         <input class="form-control mh-search" type="search" name="q" value="${esc(state.q)}" placeholder="${t("بحث بالاسم أو الرقم المرجعي أو الكلمات المفتاحية")}" aria-label="${t("بحث")}">
@@ -81,6 +89,13 @@ export async function render(el, { ctx, params }) {
   form.querySelector('[name="q"]').addEventListener("input", debounce(apply, 400));
   form.addEventListener("submit", (e) => { e.preventDefault(); apply(); });
   form.addEventListener("reset", () => setTimeout(apply, 0));
+  el.querySelector("#s-dash").addEventListener("click", (e) => {
+    if (!e.target.closest("[data-dash-clear]")) return;
+    ["dash", "dash_label", "dash_filters"].forEach((k) => delete state[k]);
+    state.page = 1;
+    history.replaceState(null, "", "#/scenarios");
+    load();
+  });
   await load();
 }
 
@@ -95,6 +110,14 @@ async function load() {
   if (!rows) return;
   const data = await api("/scenarios", { query: state });
   if (!rows.isConnected) return; // user navigated away while loading
+  const banner = document.getElementById("s-dash");
+  if (banner) {
+    banner.innerHTML = state.dash ? `<div class="alert alert-info d-flex flex-wrap gap-2 align-items-center justify-content-between py-2">
+      <span><i data-lucide="layout-dashboard"></i> ${t("من لوحة المعلومات:")} <strong>${esc(t(data.dash_title || ""))}</strong> – ${data.total} ${t("سيناريو")}</span>
+      <span class="d-flex gap-2"><a class="btn btn-sm btn-outline-secondary" href="#/dashboard"><i data-lucide="arrow-right"></i> ${t("العودة إلى لوحة المعلومات")}</a>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-dash-clear>${t("عرض كل السجل")}</button></span></div>` : "";
+    icons(banner);
+  }
   rows.innerHTML = data.items.length ? data.items.map((s) => `
     <tr class="mh-row-link ${s.archived_at ? "mh-archived" : ""}" data-id="${esc(s.id)}" tabindex="0">
       <td dir="ltr" class="text-end text-nowrap fw-semibold"><a href="#/scenario?id=${esc(s.id)}">${esc(s.reference_no)}</a>${canReview ? `<a class="mh-review-link" href="#/dossier?id=${esc(s.id)}&mode=review" title="${t("مراجعة كاملة")}" aria-label="${t("مراجعة كاملة")} ${esc(s.reference_no)}"><i data-lucide="eye"></i></a>` : ""}</td>

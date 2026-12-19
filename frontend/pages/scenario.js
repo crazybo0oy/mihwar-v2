@@ -66,7 +66,9 @@ async function loadExtra() {
 function renderTabs() {
   const ul = S.el.querySelector("#c-tabs");
   const now = nowTabs(S.card);
-  const shown = TABS.filter((t) => t.id !== "development" || S.card.lifecycle.dev_tab);
+  // 2.1.0: an imported (existing) scenario has no design request, so its "request & study" tab is hidden
+  const shown = TABS.filter((t) => (t.id !== "development" || S.card.lifecycle.dev_tab)
+    && (t.id !== "request" || S.card.lifecycle.origin === "request"));
   const ordered = GROUPS.map(([g, label]) => {
     const items = shown.filter((t) => groupOf(S.card, t.id) === g);
     if (g === "now") items.sort((a, b) => now.indexOf(a.id) - now.indexOf(b.id));

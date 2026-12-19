@@ -47,6 +47,15 @@ def test_dashboard_real_counts_filters_and_no_fake_values(admin):
     assert len(d["layout"]["cards"]) == 12 and len(d["layout"]["charts"]) == 10
     status_chart = {x["label"]: x["value"] for x in d["charts"]["by_status"]}
     assert status_chart["غير محدد"] == 1
+    # 2.1.0: each figure opens the register with exactly its scenarios
+    r = admin.get("/api/scenarios", params={"dash": "card:active"}).json()
+    assert r["total"] == 1 and r["items"][0]["id"] == a["id"] and r["dash_title"]
+    r = admin.get("/api/scenarios", params={"dash": "chart:by_status", "dash_label": "غير محدد"}).json()
+    assert r["total"] == 1 and r["items"][0]["name_ar"] == "سيناريو بلا حالة"
+    r = admin.get("/api/scenarios", params={"dash": "card:total", "dash_filters": f"status_id={st['active']}&x=1"}).json()
+    assert r["total"] == 1
+    assert admin.get("/api/scenarios", params={"dash": "card:nope"}).json()["total"] == 0
+    assert admin.get("/api/scenarios", params={"dash": "bad"}).status_code == 422
     # filter by status updates every figure
     f = admin.get("/api/dashboard", params={"status_id": st["active"]}).json()
     assert f["cards"]["total"]["value"] == 1 and f["cards"]["inactive"]["value"] == 0

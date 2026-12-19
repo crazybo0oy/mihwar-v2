@@ -531,7 +531,7 @@ def list_scenarios(db: Session, cu: CurrentUser, *, q=None, operational_status_i
                    technology_id=None, engine_id=None, beneficiary_entity_id=None, data_status=None,
                    year=None, status="current", sort="-updated_at", page=1, page_size=20,
                    lifecycle_stage=None, stage_group=None, origin=None, priority_id=None,
-                   requesting_entity_id=None, self_approved=None):
+                   requesting_entity_id=None, self_approved=None, only_ids=None):
     from app.models.lifecycle import ScenarioRequest
     St, Cat, Tech, Ben, Pri, Req = (aliased(ReferenceData) for _ in range(6))
     A, T, RQ = ScenarioAdministrative, ScenarioTechnical, ScenarioRequest
@@ -571,6 +571,8 @@ def list_scenarios(db: Session, cu: CurrentUser, *, q=None, operational_status_i
         qy = qy.where(Scenario.lifecycle_stage == "in_service")
     if self_approved:
         qy = qy.where(RQ.self_approved.is_(True))
+    if only_ids is not None:  # 2.1.0: drill-down from a dashboard figure
+        qy = qy.where(Scenario.id.in_(list(only_ids) or [None]))
     if year:
         qy = qy.where(func.extract("year", func.coalesce(Scenario.dev_end_date, Scenario.created_on)) == year)
     if status == "archived":
