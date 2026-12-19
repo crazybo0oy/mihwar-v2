@@ -101,10 +101,17 @@ def restart(request: Request, cu: CurrentUser = Depends(require_permission("sett
                  ip=client_ip(request))
     db.commit()
     script = str(_RESTART_SCRIPT).replace("'", "''")
-    # Started through Start-Process so its parent is not the server: stop.ps1 ends the server's process
-    # tree and must not end this script with it. -EncodedCommand avoids any quoting problems in the path.
-    command = (f"Start-Process powershell -WindowStyle Hidden -ArgumentList "
-               f"@('-NoProfile','-ExecutionPolicy','Bypass','-File',('\"' + '{script}' + '\"'))")
+    # Run as a one-off scheduled task: the server may itself run inside a Windows job (the MIHWAR2 autostart
+    # task), and ending the server ends every process of that job, even ones started with Start-Process.
+    # A task started by the Task Scheduler is outside that job. Start-Process stays as the fallback.
+    # -EncodedCommand avoids any quoting problems in the path.
+    command = (
+        f"$s = '{script}'; "
+        "$tr = 'powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"' + $s + '\"'; "
+        "schtasks.exe /Create /F /TN 'MIHWAR2-Restart' /SC ONCE /ST 23:59 /TR $tr | Out-Null; "
+        "if ($LASTEXITCODE -eq 0) { schtasks.exe /Run /TN 'MIHWAR2-Restart' | Out-Null } "
+        "if ($LASTEXITCODE -ne 0) { Start-Process powershell -WindowStyle Hidden -ArgumentList "
+        "@('-NoProfile','-ExecutionPolicy','Bypass','-File',('\"' + $s + '\"')) }")
     encoded = base64.b64encode(command.encode("utf-16-le")).decode("ascii")
     subprocess.Popen(  # noqa: S603,S607
         ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded],
