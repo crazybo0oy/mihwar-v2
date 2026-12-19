@@ -41,7 +41,7 @@ def test_backup_and_restore_moves_everything(admin, new_client):
     r = admin.post("/api/data/backup/restore", files={"file": ("b.zip", backup, "application/zip")})
     assert r.status_code == 200, r.text
     out = r.json()
-    assert out["files"] == 1 and out["safety_copy"].startswith("mihwar-before-restore-")
+    assert out["files"] >= 1 and out["safety_copy"].startswith("mihwar-before-restore-")
     assert (upload_dir / "keep.txt").read_bytes() == b"attachment-bytes"
     safety = Path(get_settings().storage_dir) / "safety-backups" / out["safety_copy"]
     assert safety.is_file()

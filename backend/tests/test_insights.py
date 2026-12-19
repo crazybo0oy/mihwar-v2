@@ -78,6 +78,12 @@ def test_kpis_computed_with_numerator_denominator_and_period_records(admin):
     assert k["technical_docs"]["value"] == 0 and k["assessment_tools"]["value"] is None
     assert k["course_linked"]["denominator"] == 3
     assert k["approved_share"]["value"] == 0
+    # 2.1.0: each KPI opens its own page with the scenarios behind its figures
+    b = admin.get(f"/api/kpis/{k['active_share']['id']}/scenarios").json()
+    assert b["kind"] == "share"
+    rows = {r["id"]: r for r in b["rows"]}
+    assert rows[a["id"]]["in_base"] and rows[a["id"]]["counted"]
+    assert sum(r["in_base"] for r in b["rows"]) == 2 and sum(r["counted"] for r in b["rows"]) == 1
     # nothing measured yet -> None, not 0
     assert k["card_duration"]["value"] is None
     assert k["assignment_completion"]["value"] is None and k["assignment_completion"]["denominator"] == 0

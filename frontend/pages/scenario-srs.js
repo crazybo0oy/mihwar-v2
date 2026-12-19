@@ -57,7 +57,7 @@ function draw() {
       ${d.versions.length ? `<div class="table-responsive"><table class="table mh-table mb-0" aria-label="${tr("إصدارات وثيقة المتطلبات")}">
         <thead><tr><th>${tr("الإصدار")}</th><th>${tr("الحالة")}</th><th>${tr("ملخص التغيير")}</th><th>${tr("أنشأه / آخر تعديل")}</th><th>${tr("الاعتماد")}</th><th></th></tr></thead>
         <tbody>${d.versions.map((v, i) => `<tr>
-          <td class="fw-semibold">${v.version_no}</td>
+          <td class="fw-semibold">${v.version_no} <span class="mh-badge role">${v.language === "en" ? "EN" : tr("عربي")}</span></td>
           <td>${mapBadge(STATUS, v.status)}${v.self_approved ? ` <span class="mh-badge warn" title="${esc(v.self_approval_reason || "")}">${tr("اعتماد ذاتي")}</span>` : ""}</td>
           <td class="small">${esc(v.change_summary || "—")}</td>
           <td class="small">${esc(v.created_by_name || "—")}<div class="text-muted">${esc(v.last_edit_by_name || "")} · ${fmtDateTime(v.updated_at)}</div></td>
@@ -72,7 +72,7 @@ function draw() {
     ${storyboardHtml(d)}`;
   icons(box);
   const on = (sel, fn) => { const b = box.querySelector(sel); if (b) b.addEventListener("click", fn); };
-  on("#srs-new", (e) => run(e.currentTarget, () => api(url("/srs"), { method: "POST", body: {} }), tr("أنشئت مسودة جديدة لوثيقة المتطلبات.")));
+  on("#srs-new", () => newModal(d));
   box.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () => editModal(d.versions[+b.dataset.edit])));
   box.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => viewModal(d.versions[+b.dataset.view])));
   box.querySelectorAll("[data-approve]").forEach((b) => b.addEventListener("click", () => approveModal(d.versions[+b.dataset.approve])));
@@ -86,6 +86,27 @@ function draw() {
 }
 
 // ------------------------------------------------------------------ versions
+// 2.1.0: each version has its own language; Arabic is the default, English stays available.
+function newModal(d) {
+  const last = d.versions[0];
+  const lang = last ? last.language : "ar";
+  const content = openModal({
+    title: tr("إنشاء مسودة الوثيقة"),
+    body: `<fieldset><legend class="form-label fs-6">${tr("لغة الوثيقة")}</legend>
+        <div class="form-check"><input class="form-check-input" type="radio" name="srs-lang" id="srs-lang-ar" value="ar" ${lang !== "en" ? "checked" : ""}>
+          <label class="form-check-label" for="srs-lang-ar">${tr("عربي (الصفحة من اليمين)")}</label></div>
+        <div class="form-check"><input class="form-check-input" type="radio" name="srs-lang" id="srs-lang-en" value="en" ${lang === "en" ? "checked" : ""}>
+          <label class="form-check-label" for="srs-lang-en">${tr("إنجليزي (للموردين والمبرمجين، مع الخطوات وصفحة الاعتماد بالعربية)")}</label></div></fieldset>
+      <div class="small text-muted mt-2">${tr("تتغير عناوين الأقسام والنصوص الثابتة واتجاه الصفحة حسب اللغة. الإصدارات المعتمدة السابقة لا تتغير.")}</div>`,
+    footer: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${tr("إلغاء")}</button>
+      <button type="button" class="btn btn-primary" id="srs-new-go"><i data-lucide="file-plus"></i> ${tr("إنشاء")}</button>`,
+  });
+  content.querySelector("#srs-new-go").addEventListener("click", (e) => {
+    const language = content.querySelector('input[name="srs-lang"]:checked').value;
+    run(e.currentTarget, () => api(url("/srs"), { method: "POST", body: { language } }), tr("أنشئت مسودة جديدة لوثيقة المتطلبات."));
+  });
+}
+
 async function editModal(v) {
   let doc;
   try { doc = await api(url(`/srs/${v.id}`)); } catch (err) { toast(validationMessage(err), "error"); return; }

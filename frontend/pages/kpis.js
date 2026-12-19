@@ -21,7 +21,7 @@ function card(k, ctx) {
     <div class="col-md-6 col-xxl-4">
       <article class="mh-card h-100 mh-kpi" data-kpi="${esc(k.code)}">
         <div class="mh-card-head">
-          <h2 class="h6 mb-0">${esc(tn(k))}</h2>
+          <h2 class="h6 mb-0"><a class="mh-kpi-link" href="#/kpis?id=${esc(k.id)}">${esc(tn(k))}</a></h2>
           <span class="mh-badge">${esc(k.kpi_type_label)}</span>
         </div>
         <div class="mh-card-body">
@@ -150,8 +150,10 @@ function recordModal(el, ctx) {
   });
 }
 
-export async function render(el, { ctx }) {
+export async function render(el, { ctx, params }) {
   data = await api("/kpis");
+  const one = params && params.get("id");
+  if (one) return renderOne(el, ctx, one);
   const measured = data.items.filter((k) => k.value !== null).length;
   el.innerHTML = `
     <div class="mh-page-head">
@@ -164,8 +166,53 @@ export async function render(el, { ctx }) {
     ${data.scope === "assigned" ? `<div class="alert alert-light border small">${t("تحتسب المؤشرات على السيناريوهات المكلف بها فقط وفق صلاحياتك.")}</div>` : ""}
     <div class="row g-3" id="kpi-grid">${data.items.map((k) => card(k, ctx)).join("")}</div>`;
   icons(el);
+  // 2.1.0: a click anywhere on a KPI card (except its buttons) opens the KPI's own page
+  el.querySelectorAll("article.mh-kpi").forEach((a) => {
+    a.classList.add("mh-clickable");
+    a.addEventListener("click", (e) => {
+      if (e.target.closest("button, a")) return;
+      const k = data.items.find((x) => x.code === a.dataset.kpi);
+      if (k) location.hash = `#/kpis?id=${k.id}`;
+    });
+  });
   el.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () => editModal(data.items.find((k) => k.id === b.dataset.edit), el, ctx)));
   el.querySelectorAll("[data-history]").forEach((b) => b.addEventListener("click", () => historyModal(data.items.find((k) => k.id === b.dataset.history))));
   const rec = el.querySelector("#kpi-record");
   if (rec) rec.addEventListener("click", () => recordModal(el, ctx));
+}
+
+// ------------------------------------------------------------------ 2.1.0: the KPI's own page
+async function renderOne(el, ctx, id) {
+  const k = data.items.find((x) => x.id === id);
+  if (!k) { location.hash = "#/kpis"; return; }
+  const [h, b] = await Promise.all([api(`/kpis/${k.id}/history`), api(`/kpis/${k.id}/scenarios`)]);
+  const inBase = b.rows.filter((r) => r.in_base);
+  const counted = inBase.filter((r) => r.counted);
+  const head = { share: [t("محتسب في البسط")], completeness: [t("الحقول المستوفاة")], days: [t("عدد الأيام")] }[b.kind];
+  const rowHtml = (r) => `<tr class="${r.in_base ? "" : "text-muted"}">
+      <td dir="ltr" class="text-end small">${esc(r.reference_no || "")}</td>
+      <td><a href="#/scenario?id=${esc(r.id)}">${esc(r.name_ar || "")}</a></td>
+      <td>${b.kind === "share" ? (r.in_base ? (r.counted ? `<span class="mh-badge ok">${t("نعم")}</span>` : `<span class="mh-badge danger">${t("لا")}</span>`)
+          : `<span class="small">${t("خارج المقام (لم يجب عن السؤال)")}</span>`)
+        : b.kind === "completeness" ? `${esc(r.detail)}${r.pct === null ? "" : ` (${fmtNumber(r.pct)}${t("٪")})`}` : esc(r.detail)}</td></tr>`;
+  el.innerHTML = `
+    <nav class="small text-muted mb-1"><a href="#/kpis">${t("مؤشرات الأداء")}</a> › <strong class="text-body">${esc(tn(k))}</strong></nav>
+    <div class="mh-page-head"><div><h1>${esc(tn(k))}</h1><p>${esc(k.formula)}</p></div>
+      <a class="btn btn-outline-secondary btn-sm" href="#/kpis"><i data-lucide="arrow-right"></i> ${t("كل المؤشرات")}</a></div>
+    <div class="row g-3">${card(k, ctx).replace('class="col-md-6 col-xxl-4"', 'class="col-12"')}</div>
+    ${head ? `<div class="mh-card mt-3"><div class="mh-card-head"><h2>${t("السيناريوهات المحتسبة")}</h2>
+        <span class="small text-muted">${b.kind === "share" ? `${counted.length} ${t("من")} ${inBase.length}` : `${inBase.length} ${t("سيناريو")}`}</span></div>
+      <div class="mh-card-body">${b.rows.length ? `<div class="table-responsive"><table class="table mh-table table-sm mb-0">
+        <thead><tr><th>${t("الرقم المرجعي")}</th><th>${t("السيناريو")}</th><th>${esc(head[0])}</th></tr></thead>
+        <tbody>${b.rows.map(rowHtml).join("")}</tbody></table></div>` : `<p class="text-muted mb-0">${t("لا توجد سيناريوهات محتسبة.")}</p>`}</div></div>`
+      : `<div class="alert alert-light border small mt-3">${t("هذا المؤشر يحتسب من الطلبات أو المراحل أو التكليفات، لا من قائمة سيناريوهات.")}</div>`}
+    <div class="mh-card mt-3"><div class="mh-card-head"><h2>${t("سجل القياسات")}</h2></div><div class="mh-card-body">
+      ${h.items.length ? `<div class="table-responsive"><table class="table table-sm align-middle mb-0">
+        <thead><tr><th>${t("الفترة")}</th><th>${t("البسط")}</th><th>${t("المقام")}</th><th>${t("النتيجة")}</th><th>${t("المستهدف")}</th><th>${t("التحقيق")}</th></tr></thead>
+        <tbody>${h.items.map((r) => `<tr><td>${esc(r.period_start)} – ${esc(r.period_end)}</td><td>${fmtNumber(r.numerator)}</td><td>${fmtNumber(r.denominator)}</td>
+          <td>${val(r.value, k)}</td><td>${r.target === null ? "—" : fmtNumber(r.target)}</td><td>${r.achievement_pct === null ? "—" : fmtNumber(r.achievement_pct) + t("٪")}</td></tr>`).join("")}</tbody></table></div>`
+        : `<p class="text-muted mb-0">${t("لا توجد قياسات محفوظة لهذا المؤشر بعد.")}</p>`}</div></div>`;
+  icons(el);
+  el.querySelectorAll("[data-edit]").forEach((x) => x.addEventListener("click", () => editModal(k, el, ctx)));
+  el.querySelectorAll("[data-history]").forEach((x) => x.remove());
 }

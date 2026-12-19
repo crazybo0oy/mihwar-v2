@@ -89,7 +89,7 @@ async function sodTab(body) {
 async function srsTab(body) {
   const d = await api("/settings/srs-document");
   const L = { srs_org_name: tr("اسم الجهة"), srs_center_name: tr("اسم المركز"), srs_dept_name: tr("اسم القسم"),
-    srs_doc_title: tr("عنوان الوثيقة"), srs_language: tr("لغة متن الوثيقة"), srs_approval_text: tr("نص صفحة الاعتماد"),
+    srs_doc_title: tr("عنوان الوثيقة"), srs_language: tr("اللغة الافتراضية للوثائق الجديدة"), srs_approval_text: tr("نص صفحة الاعتماد"),
     srs_signatories: tr("جهات التوقيع") };
   const text = (k, help = "") => `<div class="col-md-6"><label class="form-label" for="srs-${k}">${L[k]}</label>
       <input type="text" class="form-control" id="srs-${k}" data-k="${k}" maxlength="200" value="${esc(d[k] || "")}">${help ? `<div class="form-text">${help}</div>` : ""}</div>`;
@@ -100,9 +100,9 @@ async function srsTab(body) {
         ${text("srs_doc_title", tr("يضاف اسم السيناريو بعده تلقائيا."))}
         <div class="col-md-6"><label class="form-label" for="srs-srs_language">${L.srs_language}</label>
           <select class="form-select" id="srs-srs_language" data-k="srs_language">
-            <option value="en" ${d.srs_language === "en" ? "selected" : ""}>English</option>
-            <option value="ar" ${d.srs_language === "ar" ? "selected" : ""}>العربية</option></select>
-          <div class="form-text">${tr("قسم متطلبات السيناريو بالعربية وصفحة الاعتماد بالعربية دائما.")}</div></div>
+            <option value="ar" ${d.srs_language !== "en" ? "selected" : ""}>العربية</option>
+            <option value="en" ${d.srs_language === "en" ? "selected" : ""}>English</option></select>
+          <div class="form-text">${tr("تختار اللغة عند إنشاء كل وثيقة، وهذه هي المختارة مسبقًا. قسم الخطوات وصفحة الاعتماد بالعربية دائما.")}</div></div>
         <div class="col-12"><label class="form-label" for="srs-srs_approval_text">${L.srs_approval_text}</label>
           <textarea class="form-control" id="srs-srs_approval_text" data-k="srs_approval_text" rows="4" dir="auto" maxlength="2000">${esc(d.srs_approval_text || "")}</textarea>
           <div class="form-text">${tr("يمكن استخدام: {scenario} اسم السيناريو، {entity} الجهة الطالبة، {dept} القسم، {center} المركز، {org} الجهة.")}</div></div>

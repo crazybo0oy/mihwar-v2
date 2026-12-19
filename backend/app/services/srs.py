@@ -245,7 +245,7 @@ def prefill(db: Session, s: Scenario, code: str, lang: str = "ar") -> str | None
 
 # ------------------------------------------------------------------ versions
 def _new_version(db: Session, s: Scenario, cu: CurrentUser, ip, summary: str | None, auto: bool,
-                 cr=None) -> SrsDocument:
+                 cr=None, language: str | None = None) -> SrsDocument:
     docs = _docs(db, s, cr.id if cr else None)
     if any(d.status == "draft" for d in docs):
         raise Conflict("توجد مسودة مفتوحة لوثيقة المتطلبات. عدلها بدلا من إنشاء إصدار جديد.", code="draft_exists")
@@ -253,13 +253,13 @@ def _new_version(db: Session, s: Scenario, cu: CurrentUser, ip, summary: str | N
     if prev is None and cr is not None:  # a change request's first SRS starts from the current approved one
         prev = approved_doc(db, s)
     no = (db.scalar(select(func.max(SrsDocument.version_no)).where(SrsDocument.scenario_id == s.id)) or 0) + 1
-    d = SrsDocument(scenario_id=s.id, version_no=no, status="draft", based_on_id=prev.id if prev else None,
+    lang = language or (prev.language if prev is not None else None) or doc_settings(db)["srs_language"]
+    d = SrsDocument(scenario_id=s.id, version_no=no, status="draft", based_on_id=prev.id if prev else None, language=lang,
                     change_req_id=cr.id if cr else None, change_summary=summary, last_edit_by=cu.id, created_by=cu.id, updated_by=cu.id)
     db.add(d)
     db.flush()
     have: set[str] = set()
     order = 0
-    lang = doc_settings(db)["srs_language"]
     if prev is not None:
         for sec in sections_of(db, prev):
             db.add(SrsSection(srs_id=d.id, section_code=sec.section_code, title=sec.title, title_en=sec.title_en,
@@ -287,7 +287,7 @@ def create_version(db: Session, s: Scenario, data, cu: CurrentUser, ip, cr_id=No
     _need(cu, "srs.edit")
     cr = _cr(db, s, cr_id)
     _live(db, s, cr)
-    d = _new_version(db, s, cu, ip, data.change_summary, auto=False, cr=cr)
+    d = _new_version(db, s, cu, ip, data.change_summary, auto=False, cr=cr, language=data.language)
     db.commit()
     return d
 
@@ -536,7 +536,8 @@ def _doc_out(d: SrsDocument, names: dict) -> dict:
             "approval_mtg_id": str(d.approval_mtg_id) if d.approval_mtg_id else None,
             "minutes_att_id": str(d.minutes_att_id) if d.minutes_att_id else None,
             "minutes_sha256": d.minutes_sha256, "content_sha256": d.content_sha256,
-            "self_approved": d.self_approved, "self_approval_reason": d.self_appr_reason, "sod_mode": d.sod_mode}
+            "self_approved": d.self_approved, "self_approval_reason": d.self_appr_reason, "sod_mode": d.sod_mode,
+            "language": d.language or "en"}
 
 
 def payload(db: Session, s: Scenario, cu: CurrentUser, cr_id=None) -> dict:
@@ -598,7 +599,7 @@ def detail(db: Session, s: Scenario, d: SrsDocument) -> dict:
                       "sort_order": x.sort_order, "chapter": chapter_of(x.section_code),
                       "source": SOURCE.get(x.section_code, "user")} for x in sections_of(db, d)],
         "scenes": [_scene_out(sc, att) for sc in scenes], "scenes_frozen": frozen,
-        "history": _history(db, s, d), "card": _card_info(db, s), "template": _template_info(db, s),
+        "history": _history(db, s, d), "card": _card_info(db, s), "template": _template_info(db, s, d),
     }
 
 
@@ -621,13 +622,14 @@ def _card_info(db: Session, s: Scenario) -> dict:
             "headset": (t.headset_type if t else None) or ("، ".join(_devices(db, s)) or None)}
 
 
-def _template_info(db: Session, s: Scenario) -> dict:
+def _template_info(db: Session, s: Scenario, d=None) -> dict:
     from app.services.customization import print_config
     from app.services.srs_template import approval_text, signatories
     cfg = doc_settings(db)
     pc = print_config(db)
     entity = _card_info(db, s)["requesting_entity"]
-    return {"language": cfg["srs_language"], "org_name": cfg["srs_org_name"], "center_name": cfg["srs_center_name"],
+    lang = (getattr(d, "language", None) or "en") if d is not None else cfg["srs_language"]
+    return {"language": lang, "org_name": cfg["srs_org_name"], "center_name": cfg["srs_center_name"],
             "dept_name": cfg["srs_dept_name"], "doc_title": f"{cfg['srs_doc_title']} {s.name_ar}",
             "approval_text": approval_text(cfg, s.name_ar, entity), "signatories": signatories(cfg),
             "print": {k: pc[k] for k in ("colors", "org_position", "show_center", "footer_text")}}

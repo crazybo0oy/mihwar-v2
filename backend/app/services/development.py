@@ -33,6 +33,7 @@ from app.models.organization import Department, ReferenceData
 from app.models.scenario import Attachment, Scenario, ScenarioTechnical
 from app.security.deps import CurrentUser
 from app.services import audit
+from app.services.notifications import notify
 from app.services.lifecycle import _lock, _set_stage, record_history
 
 DEV_STAGES = ("approved_for_execution", "in_development", "acceptance")
@@ -338,6 +339,15 @@ def _phase_values(db: Session, s: Scenario, data) -> dict:
     return vals
 
 
+def _notify_responsible(db: Session, s: Scenario, ph: ScenarioPlanPhase, cu: CurrentUser) -> None:
+    """2.1.0: the person put in charge of a development phase gets an in-app alert (not when it is yourself)."""
+    if ph.responsible_id and ph.responsible_id != cu.id:
+        due = f" – التسليم المخطط {ph.planned_end.isoformat()}" if ph.planned_end else ""
+        notify(db, ph.responsible_id, "phase_assigned", "كُلّفت بمرحلة تطوير: " + s.name_ar[:150],
+               f"{s.reference_no} – {ph.name}{due}", link=f"#/scenario?id={s.id}&tab=development",
+               entity_type="plan_phase", entity_id=ph.id)
+
+
 def add_phase(db: Session, s: Scenario, data, cu: CurrentUser, ip, cr_id=None) -> ScenarioPlanPhase:
     _need(cu, "development.manage")
     cr = _cr(db, s, cr_id)
@@ -353,6 +363,7 @@ def add_phase(db: Session, s: Scenario, data, cu: CurrentUser, ip, cr_id=None) -
     db.flush()
     audit.record(db, "phase_create", user=cu.user, ip=ip, entity_type="plan_phase", entity_id=ph.id,
                  entity_label=_label(s), changes={k: v for k, v in _snap(ph, PHASE_FIELDS).items() if v is not None})
+    _notify_responsible(db, s, ph, cu)
     db.commit()
     return ph
 
@@ -363,6 +374,7 @@ def update_phase(db: Session, s: Scenario, pid, data, cu: CurrentUser, ip) -> No
     _check_version(ph.version, data.version)
     vals = _phase_values(db, s, data)
     before = _snap(ph, PHASE_FIELDS + ("sort_order",))
+    old_responsible = ph.responsible_id
     for k, v in vals.items():
         setattr(ph, k, v)
     if data.sort_order is not None:
@@ -373,6 +385,8 @@ def update_phase(db: Session, s: Scenario, pid, data, cu: CurrentUser, ip) -> No
     if changes:
         audit.record(db, "phase_update", user=cu.user, ip=ip, entity_type="plan_phase", entity_id=ph.id,
                      entity_label=_label(s), changes=changes)
+    if ph.responsible_id != old_responsible:
+        _notify_responsible(db, s, ph, cu)
     db.commit()
 
 

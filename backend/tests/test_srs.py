@@ -104,8 +104,9 @@ def test_versions_prefill_approval_and_immutability(admin):
     assert r.status_code == 200, r.text
     d = srs(admin, sid)
     assert d["available"] and d["can"]["create"] and d["versions"] == []
-    created = new_version(admin, sid)
+    created = new_version(admin, sid, language="en")  # 2.1.0: English stays available per document
     v1 = version(admin, sid, created["created_id"])
+    assert v1["language"] == "en" and v1["template"]["language"] == "en"
     codes = [x["section_code"] for x in v1["sections"]]
     assert codes[:3] == ["purpose", "learning_objectives", "scope"] and len(codes) == 19
     assert codes[-1] == "requirements_ar" and not {"introduction", "definitions", "technical"} & set(codes)
@@ -262,7 +263,7 @@ def test_word_export_is_valid_rtl_docx_with_status_and_images(admin):
     sid = approved_request(admin)
     p = img(admin, sid)
     storyboard(admin, sid, [{"title": "المشهد الأول", "feedback": "رسالة <b>عريضة</b> & رمز", "image_att_id": p["id"]}])
-    v = version(admin, sid, new_version(admin, sid)["created_id"])
+    v = version(admin, sid, new_version(admin, sid, language="en")["created_id"])
     v = save(admin, sid, v, {"functional": "متطلب 1\nمتطلب 2 \x07 مع رمز تحكم"})
     r = admin.get(f"/api/scenarios/{sid}/srs/{v['id']}/export", params={"format": "docx"})
     assert r.status_code == 200, r.text
@@ -387,7 +388,7 @@ def test_webp_metadata_chunks_are_removed():
 # ------------------------------------------------------------------ 2.1.0: document texts, print palette, migration 0012
 def test_srs_document_settings_and_print_palette(admin, client, make_user):
     d = admin.get("/api/settings/srs-document").json()
-    assert d["srs_language"] == "en" and "قسم التصميم" in d["srs_dept_name"]
+    assert d["srs_language"] == "ar" and "قسم التصميم" in d["srs_dept_name"]  # 2.1.0: Arabic by default
     r = admin.put("/api/settings/srs-document", json={"srs_org_name": "جهة الاختبار", "srs_signatories": "أ\nب\nج\nد",
                                                       "srs_approval_text": "يعتمد {scenario} لصالح {entity} {x}"})
     assert r.status_code == 200, r.text
@@ -493,3 +494,13 @@ def test_complete_scenario_file_word_export_with_plan_gantt_and_srs(admin, make_
     # documents.view is required
     nodoc = make_user("nodoc1", ["programmer"])
     assert nodoc.post(f"/api/scenarios/{sid}/dossier/export", json={"parts": []}).status_code in (403, 404)
+
+
+def test_arabic_is_the_default_language_and_kept_by_later_versions(admin):
+    sid = approved_request(admin)
+    v1 = version(admin, sid, new_version(admin, sid)["created_id"])
+    assert v1["language"] == "ar" and v1["template"]["language"] == "ar"
+    assert "الجهة الطالبة" in next(x for x in v1["sections"] if x["section_code"] == "stakeholders")["body"]
+    r = admin.get(f"/api/scenarios/{sid}/srs/{v1['id']}/export", params={"format": "docx"})
+    assert r.status_code == 200
+    assert new_version(admin, sid, expect=422, language="fr")

@@ -84,6 +84,13 @@ def kpi_history(kpi_id: UUID, cu: CurrentUser = Depends(require_permission("kpis
     return {"kpi_id": str(k.id), "name_ar": k.name_ar, "items": kpis.history(db, k)}
 
 
+@router.get("/kpis/{kpi_id}/scenarios", summary="السيناريوهات المحتسبة في المؤشر (2.1.0)")
+def kpi_scenarios(kpi_id: UUID, cu: CurrentUser = Depends(require_permission("kpis.view")),
+                  db: Session = Depends(get_db)):
+    k = kpis.get_kpi(db, kpi_id)
+    return kpis.breakdown(db, cu, k)
+
+
 @router.put("/kpis/{kpi_id}", summary="تعديل بيانات تعريف المؤشر (لا يغير النتيجة المحسوبة)")
 def kpi_update(kpi_id: UUID, data: KpiDefinitionIn, request: Request,
                cu: CurrentUser = Depends(require_permission("kpis.manage")), db: Session = Depends(get_db)):

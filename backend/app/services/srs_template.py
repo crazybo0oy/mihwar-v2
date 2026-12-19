@@ -34,7 +34,7 @@ DOC_SETTINGS: dict[str, tuple[str, str]] = {
         "{dept} في {center} بـ{org}.", "نص صفحة الاعتماد"),
     "srs_signatories": ("توقيع الجهة الطالبة للخدمة\nتوقيع رئيس قسم التصميم\nتوقيع مدير مركز التدريب الافتراضي",
                         "جهات التوقيع (سطر لكل جهة، حتى 4)"),
-    "srs_language": ("en", "لغة متن الوثيقة: en (إنجليزي مع الأجزاء العربية) أو ar (عربي كامل)"),
+    "srs_language": ("ar", "اللغة الافتراضية للوثائق الجديدة: ar (عربي كامل) أو en (إنجليزي مع الأجزاء العربية)"),
 }
 LANGUAGES = ("en", "ar")
 PLACEHOLDERS = ("{scenario}", "{entity}", "{dept}", "{center}", "{org}")
@@ -44,7 +44,7 @@ def doc_settings(db: Session) -> dict:
     rows = {r.key: r.value for r in db.scalars(select(SystemSetting).where(SystemSetting.key.in_(DOC_SETTINGS)))}
     out = {k: (rows.get(k) if rows.get(k) not in (None, "") else d) for k, (d, _) in DOC_SETTINGS.items()}
     if out["srs_language"] not in LANGUAGES:
-        out["srs_language"] = "en"
+        out["srs_language"] = "ar"
     return out
 
 

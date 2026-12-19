@@ -9,6 +9,7 @@ from app.schemas.scenarios import SceneIn, Versioned, _In, _limit
 
 class SrsCreate(_In):
     change_summary: str | None = _limit(5000)
+    language: Literal["ar", "en"] | None = None  # 2.1.0: None = the previous version's language, else the setting
 
 
 class SrsSectionIn(_In):

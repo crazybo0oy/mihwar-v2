@@ -225,6 +225,9 @@ def test_responsible_programmer_cannot_test_own_phase(admin, make_user):
     d = add_phase(admin, sid, "مرحلة رئيس القسم", responsible_id=head.user["id"])
     ph = d["phases"][0]
     assert ph["responsible_name"]
+    # 2.1.0: the person put in charge of a phase gets an in-app alert
+    notes = head.get("/api/notifications").json()["items"]
+    assert any(n["type_code"] == "phase_assigned" and "مرحلة رئيس القسم" in (n["body"] or "") for n in notes)
     # 2.1.0 (personal use): the person responsible for a phase may record its test result
     assert next(p for p in dev(head, sid)["phases"])["can_test"] is True
     test_phase(head, sid, ph)
