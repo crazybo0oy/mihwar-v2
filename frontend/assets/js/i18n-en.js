@@ -2829,4 +2829,7 @@ export default {
  "نوع التدريب (تدريبي / تعليمي ...)": "Training type (training / educational ...)",
  "من الإجمالي": "of total",
  "الرقم = عدد السيناريوهات في البند، والنسبة = حصته من الإجمالي، وليست نسبة إنجاز.": "Number = scenarios in the item; percentage = its share of the total, not a completion rate.",
+ "نوع التقنية الافتراضية": "Virtual technology type",
+ "نوع التدريب (تدريبي / تعليمي)": "Training type (training / educational)",
+ "توزيع السيناريوهات حسب الجهة الطالبة": "Scenarios by requesting entity",
 };

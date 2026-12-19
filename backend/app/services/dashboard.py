@@ -28,7 +28,7 @@ CARDS = [
 CHARTS = [
     ("by_category", "توزيع السيناريوهات حسب التصنيف", "bar", ("bar", "doughnut", "pie", "line")),
     ("by_status", "توزيع السيناريوهات حسب الحالة التشغيلية", "doughnut", ("bar", "doughnut", "pie")),
-    ("by_beneficiary", "توزيع السيناريوهات حسب الجهة المستفيدة", "bar", ("bar", "doughnut", "pie")),
+    ("by_beneficiary", "توزيع السيناريوهات حسب الجهة الطالبة", "bar", ("bar", "doughnut", "pie")),
     ("by_technology", "توزيع السيناريوهات حسب تقنية التطوير", "bar", ("bar", "doughnut", "pie")),
     ("by_year", "توزيع السيناريوهات حسب سنة التطوير", "line", ("bar", "line")),
     ("by_priority", "توزيع السيناريوهات حسب أولوية التحسين", "bar", ("bar", "doughnut", "pie")),

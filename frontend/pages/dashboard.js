@@ -55,7 +55,7 @@ function filterBar(o) {
             <label class="form-label small mb-1" for="df-date_to">${t("إلى")}</label>
             <input type="date" class="form-control form-control-sm" id="df-date_to" name="date_to" value="${esc(state.date_to || "")}">
           </div>
-          ${sel("beneficiary_id", t("الجهة المستفيدة"), o.beneficiaries)}
+          ${sel("beneficiary_id", t("الجهة الطالبة"), o.beneficiaries)}
           ${sel("category_id", t("نوع السيناريو"), o.categories)}
           ${sel("status_id", t("حالة السيناريو"), o.statuses)}
           ${sel("technology_id", t("تقنية التطوير"), o.technologies)}

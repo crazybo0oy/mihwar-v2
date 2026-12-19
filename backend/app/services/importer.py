@@ -45,6 +45,7 @@ COLUMNS = [
     ("main_category_id", "التصنيف الرئيسي", "ref", "scenario_category"),
     ("sub_category_id", "التصنيف الفرعي", "ref", "scenario_subcategory"),
     ("training_type_id", "نوع التدريب", "ref", "training_type"),
+    ("virtual_type_id", "نوع التقنية الافتراضية", "ref", "virtual_type"),
     ("simulation_type_id", "نوع المحاكاة", "ref", "simulation_type"),
     ("operational_status_id", "الحالة التشغيلية", "ref", "operational_status"),
     ("created_on", "تاريخ إنشاء السيناريو", "date", None),
@@ -93,7 +94,7 @@ COLUMNS = [
     ("objectives", "الأهداف التدريبية (هدف في كل سطر)", "lines", 2000),
     ("skills", "المهارات المستهدفة (مهارة في كل سطر)", "lines", 250),
 ]
-BASIC = {"name_ar", "name_en", "description", "main_category_id", "sub_category_id", "training_type_id",
+BASIC = {"name_ar", "name_en", "description", "main_category_id", "sub_category_id", "training_type_id", "virtual_type_id",
          "simulation_type_id", "operational_status_id", "created_on", "first_run_date", "keywords"}
 ADMIN = {"requesting_entity_id", "beneficiary_entity_id", "owner_name", "development_type", "developer_entity",
          "estimated_cost", "actual_cost"}
@@ -332,7 +333,7 @@ def validate_row(ctx: _Ctx, values: dict) -> tuple[dict, list[str], list[str]]:
         sub_item = next((r for r in ctx.refs.get("scenario_subcategory", {}).values() if str(r.id) == sub), None)
         if sub_item and sub_item.parent_id and main and str(sub_item.parent_id) != main:
             errors.append("التصنيف الفرعي لا يتبع التصنيف الرئيسي المختار.")
-    missing = [LABEL[k] for k in ("main_category_id", "operational_status_id", "beneficiary_entity_id", "technology_id")
+    missing = [LABEL[k] for k in ("main_category_id", "operational_status_id", "requesting_entity_id", "technology_id")
                if not clean.get(k) and not (values.get(k) or "").strip()]
     if missing:
         warnings.append("حقول مهمة فارغة (يمكن استكمالها بعد الاستيراد): " + "، ".join(missing))

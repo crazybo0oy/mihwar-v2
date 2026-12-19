@@ -476,7 +476,7 @@ const ST = { valid: ["ok", tr("صالح")], error: ["danger", tr("خطأ")], dup
 
 function batchView(box, b, reload) {
   const closed = b.status !== "preview";
-  const keyCols = ["reference_no", "name_ar", "main_category_id", "operational_status_id", "beneficiary_entity_id", "technology_id"];
+  const keyCols = ["reference_no", "name_ar", "main_category_id", "operational_status_id", "requesting_entity_id", "technology_id"];
   const cols = b.columns.filter((c) => keyCols.includes(c.key));
   box.innerHTML = `
     <div class="mh-card mt-3" id="imp-batch"><div class="mh-card-head"><h2>${tr("معاينة:")} ${esc(b.file_name)}</h2>

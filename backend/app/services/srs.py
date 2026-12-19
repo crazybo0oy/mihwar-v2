@@ -200,7 +200,6 @@ def prefill(db: Session, s: Scenario, code: str, lang: str = "ar") -> str | None
         adm = db.get(ScenarioAdministrative, s.id)
         tr = db.get(ScenarioTraining, s.id)
         rows = [(L("Client Department", "الجهة الطالبة"), _ref_name(db, adm.requesting_entity_id) if adm else None),
-                (L("Beneficiary", "الجهة المستفيدة"), _ref_name(db, adm.beneficiary_entity_id) if adm else None),
                 (L("Target Group", "الفئة المستهدفة"), _ref_name(db, tr.target_group_id) if tr else None),
                 (L("Target Job Level", "المستوى الوظيفي المستهدف"), tr.target_job_level if tr else None)]
         if code == "stakeholders" and adm is not None:

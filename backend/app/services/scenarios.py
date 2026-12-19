@@ -81,6 +81,7 @@ REF_FIELDS = {
     "main_category_id": "scenario_category",
     "sub_category_id": "scenario_subcategory",
     "training_type_id": "training_type",
+    "virtual_type_id": "virtual_type",
     "simulation_type_id": "simulation_type",
     "operational_status_id": "operational_status",
     "priority_id": "priority",

@@ -39,6 +39,7 @@ class BasicFields(_In):
     main_category_id: UUID | None = None
     sub_category_id: UUID | None = None
     training_type_id: UUID | None = None
+    virtual_type_id: UUID | None = None
     simulation_type_id: UUID | None = None
     operational_status_id: UUID | None = None
     priority_id: UUID | None = None

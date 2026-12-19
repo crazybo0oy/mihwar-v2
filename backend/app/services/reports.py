@@ -59,7 +59,7 @@ TITLES = {c: t for c, t, *_ in CATALOG}
 
 FILTER_LABELS = {
     "date_from": "من تاريخ", "date_to": "إلى تاريخ", "category_id": "التصنيف", "status_id": "الحالة التشغيلية",
-    "data_status": "حالة جمع البيانات", "beneficiary_id": "الجهة المستفيدة", "technology_id": "تقنية التطوير",
+    "data_status": "حالة جمع البيانات", "beneficiary_id": "الجهة الطالبة", "technology_id": "تقنية التطوير",
     "priority_id": "أولوية التطوير", "assignee_id": "الموظف المسؤول", "scenario_id": "السيناريو",
     "stage": "المرحلة", "requesting_id": "الجهة الطالبة", "request_priority_id": "أولوية الطلب",
 }
@@ -119,7 +119,7 @@ def _comprehensive(ctx):
          "completeness": lambda r: _p(r["completeness"]), "eval": lambda r: _p(r["eval_score"]),
          "recommendation": lambda r: _rec(r)}
     cols = _cols(*BASE, ("category", "التصنيف"), ("training_type", "نوع التدريب"), ("status", "الحالة التشغيلية"),
-                 ("data_status", "حالة جمع البيانات"), ("beneficiary", "الجهة المستفيدة"), ("technology", "التقنية"),
+                 ("data_status", "حالة جمع البيانات"), ("beneficiary", "الجهة الطالبة"), ("technology", "التقنية"),
                  ("dev_year", "سنة التطوير"), ("courses", "الدورات المرتبطة"), ("completeness", "اكتمال البيانات"),
                  ("eval", "نتيجة التقييم"), ("recommendation", "التوصية"))
     rows = ctx["rows"]
@@ -132,7 +132,7 @@ CARD_FIELDS = [
     ("reference_no", "الرقم المرجعي"), ("name_ar", "اسم السيناريو بالعربية"), ("name_en", "اسم السيناريو بالإنجليزية"),
     ("category", "التصنيف الرئيسي"), ("sub_category", "التصنيف الفرعي"), ("training_type", "نوع التدريب"),
     ("status", "الحالة التشغيلية"), ("data_status_label", "حالة جمع البيانات"), ("dev_year", "سنة التطوير"),
-    ("first_run_date", "تاريخ التشغيل الأول"), ("requesting", "الجهة الطالبة"), ("beneficiary", "الجهة المستفيدة"),
+    ("first_run_date", "تاريخ التشغيل الأول"), ("requesting", "الجهة الطالبة"),
     ("owner_name", "مالك السيناريو"), ("development_type", "نوع التطوير"), ("developer_entity", "الجهة المطورة"),
     ("estimated_cost", "التكلفة التقديرية"), ("actual_cost", "التكلفة الفعلية"), ("target_group", "الفئة المستهدفة"),
     ("duration_hours", "مدة التدريب (ساعة)"), ("courses", "الدورات المرتبطة"), ("objectives", "الأهداف التدريبية"),
@@ -208,7 +208,7 @@ def _status_report(codes):
              "technology": lambda r: _v(r["technology"]), "sessions": lambda r: _v(r["sessions_total"]),
              "trainees": lambda r: _v(r["trainees_total"]), "last_used": lambda r: _v(r["last_used"]),
              "completeness": lambda r: _p(r["completeness"])}
-        cols = _cols(*BASE, ("status", "الحالة التشغيلية"), ("beneficiary", "الجهة المستفيدة"), ("technology", "التقنية"),
+        cols = _cols(*BASE, ("status", "الحالة التشغيلية"), ("beneficiary", "الجهة الطالبة"), ("technology", "التقنية"),
                      ("sessions", "الجلسات"), ("trainees", "المتدربون"), ("last_used", "آخر استخدام"),
                      ("completeness", "الاكتمال"))
         return cols, _scenario_rows(rows, f), [("العدد", len(rows)), ("من إجمالي", len(ctx["rows"])),

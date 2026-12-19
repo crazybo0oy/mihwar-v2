@@ -62,6 +62,7 @@ export const BASIC = [
     { name: "main_category_id", label: t("التصنيف الرئيسي"), type: "ref", ref: "scenario_category" },
     { name: "sub_category_id", label: t("التصنيف الفرعي"), type: "ref", ref: "scenario_subcategory" },
     { name: "training_type_id", label: t("نوع التدريب"), type: "ref", ref: "training_type" },
+    { name: "virtual_type_id", label: t("نوع التقنية الافتراضية"), type: "ref", ref: "virtual_type" },
     { name: "simulation_type_id", label: t("نوع المحاكاة"), type: "ref", ref: "simulation_type" },
     { name: "operational_status_id", label: t("الحالة التشغيلية"), type: "ref", ref: "operational_status" },
     { name: "priority_id", label: t("أولوية الطلب"), type: "ref", ref: "priority" },
@@ -81,7 +82,6 @@ export const BASIC = [
 export const ADMIN = [
   { title: t("الجهات"), fields: [
     { name: "requesting_entity_id", label: t("الجهة الطالبة"), type: "ref", ref: "entity" },
-    { name: "beneficiary_entity_id", label: t("الجهة المستفيدة"), type: "ref", ref: "entity" },
     { name: "sector_id", label: t("القطاع"), type: "dept", level: "sector" },
     { name: "department_id", label: t("الإدارة"), type: "dept", level: "department" },
     { name: "section_id", label: t("القسم"), type: "dept", level: "section" },

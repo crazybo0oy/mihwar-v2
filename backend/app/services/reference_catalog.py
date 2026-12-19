@@ -12,6 +12,7 @@ CATEGORIES: dict[str, tuple[str, str | None]] = {
     "scenario_category": ("تصنيفات السيناريوهات الرئيسية", None),
     "scenario_subcategory": ("التصنيفات الفرعية", "scenario_category"),
     "training_type": ("أنواع التدريب", None),
+    "virtual_type": ("أنواع التقنية الافتراضية", None),  # 2.1.0
     "simulation_type": ("أنواع المحاكاة", None),
     "target_group": ("الفئات المستهدفة", None),
     "course": ("الدورات التدريبية", None),
@@ -104,11 +105,13 @@ SYSTEM_OPTIONS: dict[str, list[tuple[str, str, str | None]]] = {
         ("role_play", "لعب أدوار افتراضي", "Virtual role-play"),
         ("other", "أخرى", "Other"),
     ],
+    # 2.1.0 (owner's choice 2026-12-19): only training or educational
     "training_type": [
-        ("basic", "تدريب أساسي", "Basic training"),
-        ("specialized", "تدريب تخصصي", "Specialized training"),
-        ("refresher", "تدريب تنشيطي", "Refresher training"),
-        ("leadership", "تدريب قيادي", "Leadership training"),
-        ("other", "أخرى", "Other"),
+        ("training", "تدريبي", "Training"),
+        ("educational", "تعليمي", "Educational"),
+    ],
+    "virtual_type": [
+        ("virtual_reality", "واقع افتراضي", "Virtual reality"),
+        ("virtual_scenario", "سيناريو افتراضي", "Virtual scenario"),
     ],
 }

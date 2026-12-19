@@ -46,11 +46,11 @@ function sections(d) {
       [tr("المراحل المنجزة في موعدها"), num(s.on_time_pct, "%")], [tr("البطاقات المعتمدة البيانات"), num(s.approved_data)],
     ]) + `<p class="small text-muted mt-2">${tr("إجمالي السجل كاملًا:")} ${fmtNumber(s.registry_total)}</p>`),
     sec(tr("إجمالي السيناريوهات"), `<h4 class="mh-pf-h">${tr("حسب نوع السجل")}</h4>${bars(d.origin)}<h4 class="mh-pf-h">${tr("حسب المرحلة الحالية")}</h4>${bars(d.stages)}`),
-    sec(tr("التصنيف"), `<h4 class="mh-pf-h">${tr("نوع التدريب (تدريبي / تعليمي ...)")}</h4>${bars(d.training_type)}
+    sec(tr("التصنيف"), `<h4 class="mh-pf-h">${tr("نوع التدريب (تدريبي / تعليمي)")}</h4>${bars(d.training_type)}
+      <h4 class="mh-pf-h">${tr("نوع التقنية الافتراضية")}</h4>${bars(d.virtual_type)}
       <h4 class="mh-pf-h">${tr("التصنيف الرئيسي")}</h4>${bars(d.category)}<h4 class="mh-pf-h">${tr("التصنيف الفرعي")}</h4>${bars(d.sub_category)}
       <h4 class="mh-pf-h">${tr("نوع المحاكاة")}</h4>${bars(d.simulation)}<h4 class="mh-pf-h">${tr("الفئة المستهدفة")}</h4>${bars(d.target_group)}`),
-    sec(tr("الجهات"), `<h4 class="mh-pf-h">${tr("الجهة الطالبة")}</h4>${bars(d.requesting)}<h4 class="mh-pf-h">${tr("الجهة المستفيدة")}</h4>${bars(d.beneficiary)}
-      <h4 class="mh-pf-h">${tr("نوع التطوير")}</h4>${bars(d.development_type)}`),
+    sec(tr("الجهات"), `<h4 class="mh-pf-h">${tr("الجهة الطالبة")}</h4>${bars(d.requesting)}      <h4 class="mh-pf-h">${tr("نوع التطوير")}</h4>${bars(d.development_type)}`),
     sec(tr("التقنيات المستخدمة"), `<h4 class="mh-pf-h">${tr("التقنية")}</h4>${bars(d.technology)}<h4 class="mh-pf-h">${tr("محرك التطوير")}</h4>${bars(d.engine)}
       <h4 class="mh-pf-h">${tr("النظارة / الجهاز")}</h4>${bars(d.headset)}`),
     sec(tr("أداء الإدارة في التطوير"), cards([

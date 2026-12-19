@@ -53,7 +53,6 @@ export async function render(el, { ctx, params }) {
         ${select("main_category_id", t("التصنيف"), opts.scenario_category, state.main_category_id)}
         ${select("technology_id", t("التقنية"), opts.technology, state.technology_id)}
         ${select("engine_id", t("المحرك"), opts.dev_engine, state.engine_id)}
-        ${select("beneficiary_entity_id", t("الجهة المستفيدة"), opts.entity, state.beneficiary_entity_id)}
         ${select("requesting_entity_id", t("الجهة الطالبة"), opts.entity, state.requesting_entity_id)}
         <select class="form-select" name="stage_group" aria-label="${t("المجموعة")}"><option value="">${t("المجموعة: الكل")}</option>
           ${GROUPS.map(([k, l]) => `<option value="${k}" ${state.stage_group === k ? "selected" : ""}>${l}</option>`).join("")}</select>
@@ -74,7 +73,7 @@ export async function render(el, { ctx, params }) {
         <button class="btn btn-outline-secondary" type="reset">${t("مسح")}</button>
       </form></div>
       <div class="table-responsive"><table class="table mh-table" aria-label="${t("سجل السيناريوهات")}">
-        <thead><tr><th>${t("الرقم المرجعي")}</th><th>${t("اسم السيناريو")}</th><th>${t("التصنيف")}</th><th>${t("الحالة التشغيلية")}</th><th>${t("التقنية")}</th><th>${t("الجهة المستفيدة")}</th><th>${t("المرحلة")}</th><th>${t("الأولوية")}</th><th>${t("حالة توثيق البطاقة")}</th><th>${t("آخر تحديث")}</th></tr></thead>
+        <thead><tr><th>${t("الرقم المرجعي")}</th><th>${t("اسم السيناريو")}</th><th>${t("التصنيف")}</th><th>${t("الحالة التشغيلية")}</th><th>${t("التقنية")}</th><th>${t("الجهة الطالبة")}</th><th>${t("المرحلة")}</th><th>${t("الأولوية")}</th><th>${t("حالة توثيق البطاقة")}</th><th>${t("آخر تحديث")}</th></tr></thead>
         <tbody id="s-rows"></tbody></table></div>
       <div id="s-pager"></div>
     </div>`;
