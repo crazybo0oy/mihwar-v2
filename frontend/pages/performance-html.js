@@ -97,7 +97,7 @@ export async function executiveHtml(d, period, charts) {
 :root{--navy:#08336D;--mid:#174A85;--gold:#C5A45D;--mgold:#A39462;--ivory:#F5F3EC;--grey:#777B80;--claret:#A51C30}
 *{box-sizing:border-box}body{margin:0;background:var(--ivory) url("data:image/svg+xml;utf8,${PATTERN}");font-family:"DIN Next Arabic","IBM Plex Sans Arabic",Cairo,Tahoma,sans-serif;color:#33383d}
 .page{max-width:1280px;margin:0 auto;padding:0 0 18px}
-header{position:relative;color:#fff;background:linear-gradient(135deg,var(--navy) 0%,var(--mid) 100%);padding:30px 44px 46px;clip-path:polygon(0 0,100% 0,100% 100%,0 86%)}
+header{position:relative;color:#fff;background:linear-gradient(135deg,var(--navy) 0%,var(--mid) 100%);padding:30px 44px 34px;border-bottom:3px solid var(--gold)}
 header:before,footer:before{content:"";position:absolute;inset-inline:0;height:22px;background:url("data:image/svg+xml;utf8,${ORNAMENT}") repeat-x center/22px;opacity:.55}
 header:before{top:0}
 .tag{display:inline-block;color:var(--gold);font-weight:700;font-size:13px;letter-spacing:.5px;margin-top:8px}
@@ -132,7 +132,7 @@ footer:before{top:4px}
 .dlg .grp{margin:14px 0 6px;color:var(--navy);font-weight:700;display:flex;gap:8px;align-items:center}.dlg .grp b{color:var(--gold)}
 @media print{.tools,.dlg{display:none!important}}
 @media(max-width:1000px){.kpis{grid-template-columns:repeat(4,1fr)}.grid,.lists{grid-template-columns:1fr 1fr}.perf{grid-template-columns:1fr 1fr}}
-@media(max-width:640px){header{padding:24px 20px 36px}h1{font-size:24px}main{padding:0 14px}.kpis{grid-template-columns:1fr 1fr}.grid,.lists,.perf{grid-template-columns:1fr!important}footer{flex-direction:column;gap:6px}}
+@media(max-width:640px){header{padding:24px 20px 26px}h1{font-size:24px}main{padding:0 14px}.kpis{grid-template-columns:1fr 1fr}.grid,.lists,.perf{grid-template-columns:1fr!important}footer{flex-direction:column;gap:6px}}
 @media print{@page{size:A4 landscape;margin:8mm}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style></head><body><div class="page" spellcheck="false">
 <header><div class="tag">الملخص التنفيذي</div><h1>تقرير قسم التصميم <span>في التطوير</span></h1>
