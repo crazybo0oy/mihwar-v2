@@ -655,3 +655,5 @@ button.mh-stat.is-active { box-shadow: 0 0 0 2px var(--mh-gold); }
 .mh-ms-sign { display: flex; gap: 1.5rem; font-size: .8rem; margin-top: .3rem; }
 .mh-ms-sign span { flex: 1; }
 @media print { .mh-ms { padding: 0; } .mh-ms-pick { max-height: none; } .mh-ms-t { font-size: .72rem; } .mh-ms-t td { padding: .2rem .4rem; } }
+.mh-ds-table th { color: #08336d; font-weight: 600; width: 28%; white-space: nowrap; }
+.mh-ds-table td.fw-bold { color: #08336d; }

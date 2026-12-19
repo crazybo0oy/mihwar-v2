@@ -12,18 +12,20 @@ wrong file can be undone by restoring that copy.
 """
 import json
 import os
+import platform
 import shutil
 import tempfile
 import zipfile
 from datetime import datetime
 from pathlib import Path
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
+from app.core.config import APP_VERSION, get_settings
 from app.core.errors import AppError
 from app.models.base import Base
+from app.models.system import AuditLog
 from app.security.deps import CurrentUser
 from app.services import audit, data_export, data_load
 
@@ -45,6 +47,61 @@ def _revision(db: Session) -> str | None:
         return None
 
 
+# 2.1.0 "حالة البيانات" (owner's request 2026-12-19): readings to tell which PC holds the newer data before a
+# backup is moved from one PC to another.
+COUNTED = [("scenarios", "السيناريوهات"), ("srs_documents", "وثائق SRS"), ("tna_documents", "وثائق الاحتياج التدريبي"),
+           ("attachments", "المرفقات"), ("scenario_meetings", "الاجتماعات"), ("users", "المستخدمون"),
+           ("audit_logs", "سجلات التدقيق")]
+_NOT_ENTRY = {"login", "logout", "login_failed", "login_blocked", "restart", "export", "unlock"}
+
+
+def _dir_size(path: Path) -> int:
+    total = 0
+    if path.is_dir():
+        for p in path.rglob("*"):
+            if p.is_file() and not p.is_symlink():
+                try:
+                    total += p.stat().st_size
+                except OSError:
+                    pass
+    return total
+
+
+def status(db: Session) -> dict:
+    """Last data entry, record counts, sizes, last backup, PC name and version of this installation."""
+    last = db.scalars(select(AuditLog).where(AuditLog.succeeded.is_(True), AuditLog.action.notin_(_NOT_ENTRY),
+                                             ~AuditLog.action.like("%export"))
+                      .order_by(AuditLog.occurred_at.desc()).limit(1)).first()
+    backup = db.scalars(select(AuditLog).where(AuditLog.entity_type == "full_backup", AuditLog.action == "export",
+                                               AuditLog.succeeded.is_(True))
+                        .order_by(AuditLog.occurred_at.desc()).limit(1)).first()
+    counts = []
+    for table, label in COUNTED:
+        try:
+            n = db.scalar(text(f'SELECT count(*) FROM "{table}"'))  # table names are constants above
+        except Exception:  # noqa: BLE001
+            db.rollback()
+            n = None
+        counts.append({"table": table, "label": label, "count": n})
+    try:
+        db_bytes = db.scalar(text("SELECT pg_database_size(current_database())"))
+    except Exception:  # noqa: BLE001
+        db.rollback()
+        db_bytes = None
+    root = _storage()
+    return {
+        "device": platform.node() or None,
+        "app_version": APP_VERSION,
+        "schema_revision": _revision(db),
+        "last_entry": {"at": last.occurred_at.isoformat(), "user": last.username, "action": last.action,
+                       "what": last.entity_label} if last else None,
+        "last_backup_at": backup.occurred_at.isoformat() if backup else None,
+        "counts": counts,
+        "db_bytes": db_bytes,
+        "files_bytes": sum(_dir_size(root / d) for d in FILE_DIRS),
+    }
+
+
 def write_backup(db: Session, target) -> dict:
     """Write the full backup ZIP to a path or binary file object; returns the manifest."""
     root = _storage()
@@ -59,6 +116,9 @@ def write_backup(db: Session, target) -> dict:
                 if p.is_file() and not p.is_symlink():
                     z.write(p, "files/" + p.relative_to(root).as_posix())
                     files += 1
+        summary = status(db)
+        summary["generated_at_utc"] = manifest.get("generated_at_utc")
+        z.writestr("summary.json", json.dumps(summary, ensure_ascii=False, indent=1).encode("utf-8"))
         z.writestr("README.txt", (
             "نسخة احتياطية كاملة من نظام محور: كل البيانات والمرفقات والشعار.\n"
             "لاستعادتها في جهاز آخر: ثبّت محور بنفس الإصدار، ثم الإعدادات ← النسخ الاحتياطي ← استيراد نسخة.\n"
@@ -135,6 +195,46 @@ def _save_safety_copy(db: Session) -> str:
     for p in old:
         p.unlink(missing_ok=True)
     return path.name
+
+
+def _newer(a: str | None, b: str | None) -> str:
+    if not a and not b:
+        return "unknown"
+    if not a:
+        return "backup"
+    if not b:
+        return "current"
+    a_t, b_t = datetime.fromisoformat(a), datetime.fromisoformat(b)
+    return "same" if a_t == b_t else ("current" if a_t > b_t else "backup")
+
+
+def inspect(db: Session, upload_path: str) -> dict:
+    """Compare a backup file with this PC before importing it (nothing is changed)."""
+    try:
+        z = zipfile.ZipFile(upload_path)
+    except zipfile.BadZipFile:
+        raise AppError("الملف ليس نسخة احتياطية من محور.", code="backup_invalid")
+    with z:
+        try:
+            manifest = json.loads(z.read("manifest.json"))
+        except (KeyError, ValueError):
+            raise AppError("الملف ليس نسخة احتياطية من محور.", code="backup_invalid")
+        if manifest.get("system") != "MIHWAR" or manifest.get("kind") != "backup":
+            raise AppError("الملف ليس نسخة احتياطية كاملة من محور.", code="backup_invalid")
+        try:
+            summary = json.loads(z.read("summary.json"))
+        except (KeyError, ValueError):  # backups made before 2.1.0 "حالة البيانات": counts from the manifest
+            summary = {"last_entry": None, "device": None, "db_bytes": None, "files_bytes": None}
+        tables = manifest.get("tables", {})
+        summary["counts"] = [{"table": t, "label": lbl, "count": (tables.get(t) or {}).get("rows")} for t, lbl in COUNTED]
+        summary["generated_at_utc"] = manifest.get("generated_at_utc")
+        summary["schema_revision"] = manifest.get("schema_revision")
+        summary["app_version"] = manifest.get("app_version")
+        summary["file_bytes_zip"] = os.path.getsize(upload_path)
+    current = status(db)
+    same_schema = summary.get("schema_revision") == current["schema_revision"]
+    return {"backup": summary, "current": current, "compatible": same_schema,
+            "newer": _newer((current["last_entry"] or {}).get("at"), (summary.get("last_entry") or {}).get("at"))}
 
 
 def restore(db: Session, upload_path: str, cu: CurrentUser, ip: str | None) -> dict:

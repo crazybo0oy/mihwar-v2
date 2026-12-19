@@ -220,6 +220,38 @@ def backup_download(request: Request, cu: CurrentUser = Depends(_admin), db: Ses
                                  "Cache-Control": "private, no-store"})
 
 
+@router.get("/data/status", summary="حالة البيانات في هذا الجهاز: آخر إدخال والأعداد والحجم – مدير النظام")
+def data_status(cu: CurrentUser = Depends(_admin), db: Session = Depends(get_db)):
+    return full_backup.status(db)
+
+
+async def _save_upload(file: UploadFile) -> str:
+    fd, path = tempfile.mkstemp(prefix="mihwar-restore-", suffix=".zip")
+    try:
+        size = 0
+        with os.fdopen(fd, "wb") as out:
+            while chunk := await file.read(1024 * 1024):
+                size += len(chunk)
+                if size > full_backup.MAX_BYTES:
+                    raise AppError("الملف أكبر من الحد المسموح (2 جيجابايت).", code="backup_too_large")
+                out.write(chunk)
+    except Exception:
+        os.unlink(path)
+        raise
+    return path
+
+
+@router.post("/data/backup/inspect", summary="مقارنة نسخة احتياطية ببيانات هذا الجهاز قبل استيرادها – مدير النظام")
+async def backup_inspect(file: UploadFile = File(...), cu: CurrentUser = Depends(_admin), db: Session = Depends(get_db)):
+    if not cu.has("data.import"):
+        raise Forbidden("ليست لديك صلاحية لتنفيذ هذا الإجراء.")
+    path = await _save_upload(file)
+    try:
+        return full_backup.inspect(db, path)
+    finally:
+        os.unlink(path)
+
+
 @router.post("/data/backup/restore", summary="استيراد نسخة احتياطية كاملة تستبدل كل البيانات – مدير النظام")
 async def backup_restore(request: Request, file: UploadFile = File(...), cu: CurrentUser = Depends(_admin),
                          db: Session = Depends(get_db)):

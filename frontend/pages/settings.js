@@ -649,8 +649,31 @@ async function exportTab(body) {
 }
 
 // ------------------------------------------------------------------ 2.1.0: full backup / restore (administrator)
+// 2.1.0 "حالة البيانات": readings that tell which PC holds the newer data before a backup is moved.
+const fmtBytes = (n) => (n === null || n === undefined ? "—" : n >= 1073741824 ? `${(n / 1073741824).toFixed(2)} GB`
+  : n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+const entryText = (e) => (e ? `${fmtDateTime(e.at)}${e.user ? ` · ${e.user}` : ""}${e.what ? ` · ${e.what}` : ""}` : tr("غير متوفر"));
+
+function statusRows(cols) {
+  const row = (label, f, strong) => `<tr><th>${esc(label)}</th>${cols.map((c) => `<td${strong ? ' class="fw-bold"' : ""}>${esc(f(c) ?? "—")}</td>`).join("")}</tr>`;
+  const first = cols[0];
+  return [
+    row(tr("آخر إدخال"), (c) => entryText(c.last_entry), true),
+    row(tr("اسم الجهاز"), (c) => c.device || tr("غير متوفر")),
+    row(tr("آخر نسخة احتياطية"), (c) => (c.last_backup_at ? fmtDateTime(c.last_backup_at) : tr("لم تُؤخذ نسخة"))),
+    ...first.counts.map((x, i) => row(tr(x.label), (c) => (c.counts[i].count === null || c.counts[i].count === undefined ? "—" : fmtNumber(c.counts[i].count)))),
+    row(tr("حجم قاعدة البيانات"), (c) => fmtBytes(c.db_bytes)),
+    row(tr("حجم الملفات المرفقة"), (c) => fmtBytes(c.files_bytes)),
+    row(tr("إصدار قاعدة البيانات"), (c) => c.schema_revision || "—"),
+  ].join("");
+}
+
 async function backupTab(body) {
-  body.innerHTML = `<div class="mh-card mb-3"><div class="mh-card-head"><h2>${tr("تحديث النظام")}</h2></div><div class="mh-card-body" id="up-box">
+  body.innerHTML = `<div class="mh-card mb-3"><div class="mh-card-head"><h2>${tr("حالة البيانات في هذا الجهاز")}</h2></div><div class="mh-card-body">
+      <p class="small text-muted">${tr("قارن «آخر إدخال» بين أجهزتك: الجهاز الذي آخر إدخال فيه أحدث هو الذي تأخذ منه النسخة وتستوردها في الجهاز الآخر.")}</p>
+      <div id="ds-box" class="table-responsive"><div class="text-muted small">${tr("جار التحميل...")}</div></div>
+    </div></div>
+    <div class="mh-card mb-3"><div class="mh-card-head"><h2>${tr("تحديث النظام")}</h2></div><div class="mh-card-body" id="up-box">
       <p>${tr("بعد نسخ تحسينات جديدة إلى مجلد محور، اضغط هنا: يعيد النظام تشغيل نفسه ويطبّق التحديثات، ثم تُفتح الصفحة من جديد خلال دقيقة تقريبًا.")}</p>
       <button type="button" class="btn btn-primary" id="up-go" disabled><i data-lucide="refresh-cw"></i> ${tr("تحديث النظام")}</button>
       <div class="small text-muted mt-2 mh-hidden" id="up-na">${tr("هذا الزر يعمل فقط عند تشغيل محور على Windows دون Docker.")}</div>
@@ -703,11 +726,39 @@ async function backupTab(body) {
   const file = body.querySelector("#bk-file");
   const btn = body.querySelector("#bk-up");
   file.addEventListener("change", () => { btn.disabled = !file.files.length; });
+  api("/data/status").then((st) => {
+    body.querySelector("#ds-box").innerHTML = `<table class="table table-sm mh-ds-table mb-0"><tbody>${statusRows([st])}</tbody></table>`;
+  }).catch((err) => { body.querySelector("#ds-box").innerHTML = `<div class="text-danger small">${esc(err.message)}</div>`; });
+  // Before importing: compare the backup with this PC (last entry, counts, sizes) and warn when this PC is newer.
+  const compare = (f) => new Promise((resolve) => {
+    const fd = new FormData();
+    fd.append("file", f);
+    upload("/data/backup/inspect", fd).then((d) => {
+      const msg = {
+        current: ["danger", tr("بيانات هذا الجهاز أحدث من النسخة. الاستيراد سيحذف ما أُدخل هنا بعد تاريخ النسخة.")],
+        backup: ["success", tr("النسخة أحدث من بيانات هذا الجهاز. الاستيراد مناسب.")],
+        same: ["info", tr("آخر إدخال في النسخة وفي هذا الجهاز متطابق.")],
+        unknown: ["secondary", tr("لا يمكن معرفة أيهما أحدث (النسخة من إصدار سابق لا يحفظ آخر إدخال). قارن الأعداد قبل الاستيراد.")],
+      }[d.newer] || ["secondary", ""];
+      const blocked = !d.compatible;
+      const content = openModal({ title: tr("مقارنة النسخة بهذا الجهاز"), size: "lg",
+        body: `<div class="alert alert-${blocked ? "danger" : msg[0]}">${esc(blocked ? tr("النسخة من إصدار مختلف لقاعدة البيانات. حدّث الجهازين لنفس الإصدار ثم أعد المحاولة.") : msg[1])}</div>
+          <div class="table-responsive"><table class="table table-sm mh-ds-table"><thead><tr><th></th><th>${tr("هذا الجهاز")}</th><th>${tr("النسخة")} <span class="small text-muted">(${esc(fmtDateTime(d.backup.generated_at_utc))})</span></th></tr></thead>
+          <tbody>${statusRows([d.current, d.backup])}</tbody></table></div>
+          <p class="small text-muted mb-0">${tr("الاستيراد يستبدل كل البيانات في هذا الجهاز ببيانات النسخة، ويحفظ قبلها نسخة أمان تلقائية.")}</p>`,
+        footer: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${tr("إلغاء")}</button>
+          ${blocked ? "" : `<button type="button" class="btn btn-danger" id="ds-go"><i data-lucide="upload"></i> ${tr("استيراد واستبدال")}</button>`}` });
+      let chosen = false;
+      content.querySelector("#ds-go")?.addEventListener("click", () => { chosen = true; closeModal(); });
+      document.getElementById("mh-modal").addEventListener("hidden.bs.modal", () => resolve(chosen), { once: true });
+    }).catch((err) => { toast(err.message, "error"); resolve(false); });
+  });
   btn.addEventListener("click", async () => {
     const f = file.files[0];
     if (!f) return;
-    const ok = await confirmDialog({ title: tr("استيراد النسخة"), danger: true, confirmText: tr("استيراد واستبدال"),
-      message: tr("سيتم استبدال كل البيانات الحالية ببيانات الملف") + ` "${f.name}". ` + tr("هل تريد المتابعة؟") });
+    setBusy(btn, true, tr("جار فحص النسخة..."));
+    const ok = await compare(f);
+    setBusy(btn, false);
     if (!ok) return;
     setBusy(btn, true, tr("جار الاستيراد..."));
     const fd = new FormData();

@@ -81,6 +81,35 @@ def test_restore_rejects_wrong_files_and_changes_nothing(admin):
     assert _names(admin) == ["يبقى كما هو"]
 
 
+def test_data_status_and_inspect_compare_before_import(admin, make_user):
+    """2.1.0: readings to know which PC has the newer data; the import comparison changes nothing."""
+    _scenario(admin, "سيناريو قبل النسخة")
+    st = admin.get("/api/data/status").json()
+    assert st["last_entry"]["at"] and st["db_bytes"] and st["schema_revision"]
+    assert next(c for c in st["counts"] if c["table"] == "scenarios")["count"] >= 1
+    backup = admin.get("/api/data/backup").content
+    with zipfile.ZipFile(io.BytesIO(backup)) as z:
+        assert json.loads(z.read("summary.json"))["last_entry"]["at"] == st["last_entry"]["at"]
+    assert admin.get("/api/data/status").json()["last_backup_at"]
+    r = admin.post("/api/data/backup/inspect", files={"file": ("b.zip", backup, "application/zip")})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["compatible"] and d["newer"] == "same"
+    # a new entry after the backup makes this PC the newer one
+    _scenario(admin, "سيناريو بعد النسخة")
+    d = admin.post("/api/data/backup/inspect", files={"file": ("b.zip", backup, "application/zip")}).json()
+    assert d["newer"] == "current"
+    before = next(c for c in d["backup"]["counts"] if c["table"] == "scenarios")["count"]
+    now = next(c for c in d["current"]["counts"] if c["table"] == "scenarios")["count"]
+    assert now == before + 1
+    assert "سيناريو بعد النسخة" in _names(admin)  # inspecting changed nothing
+    bad = admin.post("/api/data/backup/inspect", files={"file": ("x.zip", b"nope", "application/zip")})
+    assert bad.status_code in (400, 422)
+    head = make_user("statushead", ["section_head"])
+    assert head.get("/api/data/status").status_code == 403
+    assert head.post("/api/data/backup/inspect", files={"file": ("b.zip", backup, "application/zip")}).status_code == 403
+
+
 def test_backup_is_administrator_only(make_user):
     head = make_user("head-bk", ["section_head"])
     assert head.get("/api/data/backup").status_code == 403
