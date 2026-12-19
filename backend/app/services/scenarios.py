@@ -16,6 +16,7 @@ from app.services.counters import lock_counter
 from app.models.base import utcnow
 from app.models.identity import User
 from app.models.organization import Department, ReferenceData
+from app.models.evaluation import ScenarioEvaluation
 from app.models.scenario import (
     Attachment, ReferenceCounter, Scenario, ScenarioAdministrative, ScenarioCourse, ScenarioDesign, ScenarioDevice,
     ScenarioImpactRecord, ScenarioObjective, ScenarioResults, ScenarioScene, ScenarioSkill, ScenarioTechnical,
@@ -23,6 +24,7 @@ from app.models.scenario import (
 )
 from app.models.system import SystemSetting
 from app.security.deps import CurrentUser
+from app.security.catalog import ADMIN_ROLE
 from app.services import access, audit, completeness, lifecycle, workflow
 
 # --------------------------------------------------------------------------------------------
@@ -79,6 +81,7 @@ REF_FIELDS = {
     "main_category_id": "scenario_category",
     "sub_category_id": "scenario_subcategory",
     "training_type_id": "training_type",
+    "virtual_type_id": "virtual_type",
     "simulation_type_id": "simulation_type",
     "operational_status_id": "operational_status",
     "priority_id": "priority",
@@ -500,6 +503,7 @@ def build_card(db: Session, s: Scenario, cu: CurrentUser) -> dict:
         "permissions": {
             **{sec: access.can_edit_section(cu, s, sec) for sec in access.SECTION_PERMS},
             "archive": cu.has("scenarios.archive") and access.can_view(cu, s),
+            "delete": cu.has("scenarios.archive") and ADMIN_ROLE in cu.role_codes,
             "upload": cu.has("documents.upload") and s.archived_at is None and s.data_status != "approved",
             "view_documents": cu.has("documents.view"),
         },
@@ -513,6 +517,10 @@ def build_card(db: Session, s: Scenario, cu: CurrentUser) -> dict:
         },
         "completeness": completeness.compute(db, s),
         "lifecycle": lifecycle.card_block(db, s, cu),
+        # 2.1.0: the documentation path marks "evaluation" done once an evaluation is approved
+        "evaluation_done": bool(db.scalar(select(func.count()).select_from(ScenarioEvaluation).where(
+            ScenarioEvaluation.scenario_id == s.id, ScenarioEvaluation.status == "approved",
+            ScenarioEvaluation.archived_at.is_(None)))),
     }
 
 
@@ -529,7 +537,7 @@ def list_scenarios(db: Session, cu: CurrentUser, *, q=None, operational_status_i
                    technology_id=None, engine_id=None, beneficiary_entity_id=None, data_status=None,
                    year=None, status="current", sort="-updated_at", page=1, page_size=20,
                    lifecycle_stage=None, stage_group=None, origin=None, priority_id=None,
-                   requesting_entity_id=None, self_approved=None):
+                   requesting_entity_id=None, self_approved=None, only_ids=None):
     from app.models.lifecycle import ScenarioRequest
     St, Cat, Tech, Ben, Pri, Req = (aliased(ReferenceData) for _ in range(6))
     A, T, RQ = ScenarioAdministrative, ScenarioTechnical, ScenarioRequest
@@ -569,6 +577,8 @@ def list_scenarios(db: Session, cu: CurrentUser, *, q=None, operational_status_i
         qy = qy.where(Scenario.lifecycle_stage == "in_service")
     if self_approved:
         qy = qy.where(RQ.self_approved.is_(True))
+    if only_ids is not None:  # 2.1.0: drill-down from a dashboard figure
+        qy = qy.where(Scenario.id.in_(list(only_ids) or [None]))
     if year:
         qy = qy.where(func.extract("year", func.coalesce(Scenario.dev_end_date, Scenario.created_on)) == year)
     if status == "archived":

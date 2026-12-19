@@ -104,13 +104,19 @@ def test_versions_prefill_approval_and_immutability(admin):
     assert r.status_code == 200, r.text
     d = srs(admin, sid)
     assert d["available"] and d["can"]["create"] and d["versions"] == []
-    created = new_version(admin, sid)
+    created = new_version(admin, sid, language="en")  # 2.1.0: English stays available per document
     v1 = version(admin, sid, created["created_id"])
+    assert v1["language"] == "en" and v1["template"]["language"] == "en"
     codes = [x["section_code"] for x in v1["sections"]]
-    assert codes[:3] == ["introduction", "scope", "definitions"] and len(codes) == 12
-    obj = next(x for x in v1["sections"] if x["section_code"] == "objectives")
+    assert codes[:3] == ["purpose", "learning_objectives", "scope"] and len(codes) == 19
+    assert codes[-1] == "requirements_ar" and not {"introduction", "definitions", "technical"} & set(codes)
+    obj = next(x for x in v1["sections"] if x["section_code"] == "learning_objectives")
     assert "1. أن يطبق المتدرب" in obj["body"] and "2. أن يتخذ" in obj["body"]
-    assert "الجهة الطالبة" in next(x for x in v1["sections"] if x["section_code"] == "stakeholders")["body"]
+    assert "Client Department" in next(x for x in v1["sections"] if x["section_code"] == "stakeholders")["body"]
+    sec = {x["section_code"]: x for x in v1["sections"]}
+    assert sec["users_methodology"]["body"].count("Scrum") >= 1 and sec["users_methodology"]["source"] == "fixed"
+    assert sec["functional"]["body"].startswith("- Loading Level") and sec["scope"]["body"] is None
+    assert [sec[c]["chapter"] for c in ("purpose", "scenario_steps", "acceptance")] == [1, 2, 3]
     assert new_version(admin, sid, expect=409)["error"]["code"] == "draft_exists"
     v1 = save(admin, sid, v1, {"functional": "يسجل النظام قرار المتدرب", "scope": "نطاق محدد"})
     assert save(admin, sid, {**v1, "version": 1}, {"scope": "x"}, expect=409)["error"]["code"] == "version_conflict"
@@ -150,12 +156,17 @@ def test_versions_prefill_approval_and_immutability(admin):
     assert {"srs_create", "srs_update", "srs_approve"} <= set(acts)
 
 
-def test_inventory_and_request_stage_cards_have_no_srs(admin):
+def test_inventory_card_can_have_srs(admin):
+    # 2.1.0: existing (imported) scenarios document their SRS too.
     inv = admin.post("/api/scenarios", json={"origin": "inventory", "name_ar": "سيناريو قائم"}).json()["id"]
     d = srs(admin, inv)
-    assert not d["available"] and not d["can"]["create"]
-    assert new_version(admin, inv, expect=409)["error"]["code"] == "not_a_request"
-    img(admin, inv, expect=403)
+    assert d["available"] and d["can"]["create"]
+    v = version(admin, inv, new_version(admin, inv)["created_id"])
+    save(admin, inv, v, {"scope": "نطاق السيناريو القائم"})
+    d = srs(admin, inv)
+    assert [x["status"] for x in d["versions"]] == ["draft"] and d["can"]["export"] and not d["can"]["create"]
+    r = admin.get(f"/api/scenarios/{inv}/srs/{v["id"]}/export")
+    assert r.status_code == 200
 
 
 # ------------------------------------------------------------------ separation of duties
@@ -252,18 +263,23 @@ def test_word_export_is_valid_rtl_docx_with_status_and_images(admin):
     sid = approved_request(admin)
     p = img(admin, sid)
     storyboard(admin, sid, [{"title": "المشهد الأول", "feedback": "رسالة <b>عريضة</b> & رمز", "image_att_id": p["id"]}])
-    v = version(admin, sid, new_version(admin, sid)["created_id"])
+    v = version(admin, sid, new_version(admin, sid, language="en")["created_id"])
     v = save(admin, sid, v, {"functional": "متطلب 1\nمتطلب 2 \x07 مع رمز تحكم"})
     r = admin.get(f"/api/scenarios/{sid}/srs/{v['id']}/export", params={"format": "docx"})
     assert r.status_code == 200, r.text
     assert "-v1-draft.docx" in r.headers["content-disposition"]
     doc = Document(io.BytesIO(r.content))
     texts = "\n".join(p.text for p in doc.paragraphs)
-    assert "المتطلبات الوظيفية" in texts and "متطلب 2" in texts and "\x07" not in texts
+    assert "3.2  Functional Requirements" in texts and "متطلب 2" in texts and "\x07" not in texts
+    assert "1.1  Purpose" in texts and "3.7  متطلبات السيناريو بالعربية" in texts and "صفحة الاعتماد" in texts
+    assert "Revision History" in texts and "توقيع رئيس قسم التصميم" in "\n".join(
+        c.text for t in doc.tables for r in t.rows for c in r.cells)
     assert "المشهد 1: المشهد الأول" in texts and "رسالة <b>عريضة</b> & رمز" in texts
     assert "مسودة" in doc.sections[0].header.paragraphs[-1].text
     assert len(doc.inline_shapes) == 1
-    assert doc.paragraphs[0]._p.pPr.find("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}bidi") is not None
+    ar = next(p for p in doc.paragraphs if p.text.startswith("3.7"))
+    assert ar._p.pPr.find("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}bidi") is not None
+    assert not doc.inline_shapes[0]._inline.graphic is None
     set_sod(admin, "off")
     approve(admin, sid, v, req_meeting(admin, sid))
     r = admin.get(f"/api/scenarios/{sid}/srs/{v['id']}/export")
@@ -367,3 +383,138 @@ def test_webp_metadata_chunks_are_removed():
     out = strip_webp(data)
     assert b"GPS-SECRET" not in out and b"XMP " not in out and b"VP8L" in out
     assert struct.unpack("<I", out[4:8])[0] == len(out) - 8 and out[20] & 0x0C == 0
+
+
+# ------------------------------------------------------------------ 2.1.0: document texts, print palette, migration 0012
+def test_srs_document_settings_and_print_palette(admin, client, make_user):
+    d = admin.get("/api/settings/srs-document").json()
+    assert d["srs_language"] == "ar" and "قسم التصميم" in d["srs_dept_name"]  # 2.1.0: Arabic by default
+    r = admin.put("/api/settings/srs-document", json={"srs_org_name": "جهة الاختبار", "srs_signatories": "أ\nب\nج\nد",
+                                                      "srs_approval_text": "يعتمد {scenario} لصالح {entity} {x}"})
+    assert r.status_code == 200, r.text
+    assert r.json()["srs_org_name"] == "جهة الاختبار"
+    assert admin.put("/api/settings/srs-document", json={"srs_signatories": "1\n2\n3\n4\n5"}).status_code == 422
+    assert admin.put("/api/settings/srs-document", json={"srs_language": "fr"}).status_code == 422
+    viewer = make_user("srsviewer", ["viewer"])
+    assert viewer.get("/api/settings/srs-document").status_code == 403
+    assert viewer.put("/api/settings/srs-document", json={"srs_org_name": "x"}).status_code == 403
+    # print palette: defaults = approved colours, public (used by every printout), validated, saved with the UI config
+    pub = client.get("/api/ui-config").json()["print"]
+    assert pub["colors"] == {"navy": "#083858", "gold": "#C69B24", "red": "#981B32", "sky": "#D4E4F4"}
+    assert pub["org_position"] == "below" and pub["org_name"] == "جهة الاختبار" and "جهة الاختبار" in pub["footer_text"]
+    g = admin.get("/api/settings/ui").json()
+    cfg = {**g["config"], "print": {"colors": {"navy": "#112233"}, "org_position": "above", "show_center": False, "footer_text": "تذييل"}}
+    assert admin.put("/api/settings/ui", json={"config": cfg, "version": g["version"]}).status_code == 200
+    pub = client.get("/api/ui-config").json()["print"]
+    assert pub["colors"]["navy"] == "#112233" and pub["colors"]["gold"] == "#C69B24"
+    assert pub["org_position"] == "above" and pub["center_name"] == "" and pub["footer_text"] == "تذييل"
+    g = admin.get("/api/settings/ui").json()
+    for bad in ({"colors": {"navy": "red"}}, {"org_position": "left"}):
+        assert admin.put("/api/settings/ui", json={"config": {**g["config"], "print": bad}, "version": g["version"]}).status_code == 422
+    # the Word export follows the palette, the header position and the footer
+    sid = approved_request(admin)
+    v = new_version(admin, sid)
+    r = admin.get(f"/api/scenarios/{sid}/srs/{v['created_id']}/export")
+    assert r.status_code == 200, r.text
+    doc = Document(io.BytesIO(r.content))
+    xml = doc.element.xml + "".join(t._tbl.xml for t in doc.tables)
+    assert "112233" in xml and "083858" not in xml
+    assert "تذييل" in "\n".join(p.text for p in doc.sections[0].footer.paragraphs)
+    cover = doc.tables[0].rows[0].cells[1].paragraphs
+    assert cover[0].text == "جهة الاختبار"  # org name above the title
+    det = version(admin, sid, v["created_id"])
+    assert det["template"]["print"]["org_position"] == "above" and det["template"]["signatories"] == ["أ", "ب", "ج", "د"]
+    assert det["template"]["approval_text"].startswith("يعتمد ") and "{x}" in det["template"]["approval_text"]
+
+
+def test_migration_0012_up_and_down(admin):
+    cfg = Config(os.path.join(BACKEND_DIR, "alembic.ini"))
+    cfg.set_main_option("script_location", os.path.join(BACKEND_DIR, "migrations"))
+    eng = get_engine()
+    eng.dispose()
+    q = text("SELECT code, is_active FROM reference_data WHERE category = 'srs_section'")
+    try:
+        command.downgrade(cfg, "0011")
+        with eng.connect() as conn:
+            rows = dict(conn.execute(q).all())
+        # a fresh database is seeded with the 2.1.0 list only: the downgrade hides the new-only sections
+        assert rows["learning_objectives"] is False and rows["requirements_ar"] is False and rows["functional"] is True
+        command.upgrade(cfg, "head")
+        with eng.connect() as conn:
+            rows = dict(conn.execute(q).all())
+        assert rows["learning_objectives"] is True and rows["requirements_ar"] is True and rows["functional"] is True
+        assert rows.get("introduction") in (None, False)
+    finally:
+        command.upgrade(cfg, "head")
+        eng.dispose()
+
+
+def test_complete_scenario_file_word_export_with_plan_gantt_and_srs(admin, make_user):
+    """2.1.0: one Word file = approved cover, parts sent by the print view, the SRS with its own cover."""
+    sid = approved_request(admin)
+    v = version(admin, sid, new_version(admin, sid)["created_id"])
+    save(admin, sid, v, {"functional": "متطلب الملف الكامل"})
+    parts = [
+        {"kicker": "خطة العمل", "title": "خطة العمل والجدول الزمني", "blocks": [
+            {"t": "sec", "text": "جدول المهام ومواعيد التسليم"},
+            {"t": "grid", "heads": ["المهمة", "التسليم المخطط", "الحالة"], "rows": [["التصميم", "2026-02-10", "منجزة"]]},
+            {"t": "gantt", "rows": [["التصميم", "2026-01-05", "2026-02-10", "done"], ["البرمجة", "2026-02-11", "2026-04-30", "late"],
+                                    ["بلا تواريخ", "", "", "planned"]]},
+        ]},
+        {"title": "البيانات الأساسية", "blocks": [
+            {"t": "kv", "rows": [["اسم السيناريو", "سيناريو <script>x</script> & رمز \x07"], ["فارغ", None]]},
+            {"t": "box", "text": "سطر 1\nسطر 2"},
+            {"t": "dec", "heads": ["اعتماد", "رفض"], "on": [True, False]},
+            {"t": "sigs", "heads": ["رئيس قسم التصميم"]},
+            {"t": "note", "text": "ملاحظة"},
+        ]},
+    ]
+    r = admin.post(f"/api/scenarios/{sid}/dossier/export", json={"parts": parts, "srs_id": v["id"]})
+    assert r.status_code == 200, r.text
+    assert "Complete-File.docx" in r.headers["content-disposition"]
+    doc = Document(io.BytesIO(r.content))
+    texts = "\n".join(p.text for p in doc.paragraphs)
+    cells = "\n".join(c.text for t in doc.tables for row in t.rows for c in row.cells)
+    assert "1. خطة العمل والجدول الزمني" in texts and "2. البيانات الأساسية" in texts
+    assert "ملف السيناريو الكامل" in cells                       # dossier cover
+    assert "وثيقة متطلبات البرمجيات · SRS" in cells               # the SRS keeps its own cover
+    assert "3. وثيقة المتطلبات – الإصدار 1" in texts and "متطلب الملف الكامل" in texts
+    assert "سيناريو <script>x</script> & رمز " in cells and "\x07" not in cells
+    assert "يناير 26" in cells and "أبريل 26" in cells             # gantt month columns
+    assert "☑ اعتماد" in cells and "رئيس قسم التصميم" in cells
+    assert "ملف السيناريو الكامل" in doc.sections[0].header.paragraphs[-1].text
+    # validation: unknown block type and oversize lists are refused; another scenario's SRS is not found
+    assert admin.post(f"/api/scenarios/{sid}/dossier/export", json={"parts": [{"title": "x", "blocks": [{"t": "html"}]}]}).status_code == 422
+    assert admin.post(f"/api/scenarios/{sid}/dossier/export", json={"parts": [{"title": "x"}] * 41}).status_code == 422
+    other = approved_request(admin)
+    assert admin.post(f"/api/scenarios/{other}/dossier/export", json={"parts": [], "srs_id": v["id"]}).status_code == 404
+    assert admin.post(f"/api/scenarios/{sid}/dossier/print-log", json={}).status_code == 200
+    notes = [x["note"] for x in admin.get("/api/audit-logs", params={"entity_type": "scenario"}).json()["items"] if x["action"] == "export"]
+    assert any("Word" in n for n in notes) and any("طباعة" in n for n in notes)
+    # documents.view is required
+    nodoc = make_user("nodoc1", ["programmer"])
+    assert nodoc.post(f"/api/scenarios/{sid}/dossier/export", json={"parts": []}).status_code in (403, 404)
+
+
+def test_arabic_is_the_default_language_and_kept_by_later_versions(admin):
+    sid = approved_request(admin)
+    v1 = version(admin, sid, new_version(admin, sid)["created_id"])
+    assert v1["language"] == "ar" and v1["template"]["language"] == "ar"
+    assert "الجهة الطالبة" in next(x for x in v1["sections"] if x["section_code"] == "stakeholders")["body"]
+    r = admin.get(f"/api/scenarios/{sid}/srs/{v1['id']}/export", params={"format": "docx"})
+    assert r.status_code == 200
+    assert new_version(admin, sid, expect=422, language="fr")
+
+
+def test_unapprove_returns_to_draft(admin):
+    """2.1.0: revoke the approval of an SRS version; not while a newer draft exists."""
+    sid = approved_request(admin)
+    v = version(admin, sid, new_version(admin, sid)["created_id"])
+    save(admin, sid, v, {"scope": "نطاق"})
+    v = version(admin, sid, v["id"])
+    approve(admin, sid, v, None)
+    v = next(x for x in srs(admin, sid)["versions"] if x["id"] == v["id"])
+    assert v["status"] == "approved"
+    r = admin.post(f"/api/scenarios/{sid}/srs/{v['id']}/unapprove", json={"version": v["version"]})
+    assert r.status_code == 200, r.text
+    assert next(x for x in r.json()["versions"] if x["id"] == v["id"])["status"] == "draft"

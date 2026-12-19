@@ -4,7 +4,8 @@ import { t as tr } from "../assets/js/i18n.js";
 // storyboard editor (scenes with image, interactions, decision points, feedback).
 // The server enforces every rule (immutability, permissions, SoD, image types); buttons only follow its flags.
 import { api, download, upload, validationMessage } from "../assets/js/api.js";
-import { closeModal, emptyState, esc, fmtDate, fmtDateTime, guardModalForm, icons, openModal, setBusy, toast } from "../assets/js/ui.js";
+import { closeModal, confirmDialog, emptyState, esc, fmtDate, fmtDateTime, guardModalForm, icons, openModal, setBusy, toast } from "../assets/js/ui.js";
+import { numbered, sectionLabel, SOURCE } from "./srs-common.js";
 import { mapBadge } from "./eval-common.js";
 
 const STATUS = { draft: [tr("مسودة"), "warn"], approved: [tr("معتمدة"), "ok"], superseded: [tr("مستبدلة"), "off"] };
@@ -52,11 +53,11 @@ function draw() {
         <h2 class="h6 mb-0">${tr("وثيقة المتطلبات (SRS) – الإصدارات (")}${d.versions.length})</h2>
         ${c.create ? `<button type="button" class="btn btn-sm btn-primary" id="srs-new"><i data-lucide="file-plus"></i> ${approvedExists ? tr("تعديل الوثيقة (إصدار جديد)") : tr("إنشاء مسودة الوثيقة")}</button>` : ""}
       </div>
-      <div class="small text-muted mb-2">${tr("الإصدار المعتمد مقفل ولا يعدل حتى من مدير النظام، وأي تعديل بعده ينشئ مسودة جديدة. يعتمد الإصدار باجتماع اعتماد متطلبات مغلق بمحضر موقع. قفل الوثيقة مستقل عن حالة توثيق البطاقة.")}</div>
+      <div class="small text-muted mb-2">${tr("الإصدار المعتمد مقفل ولا يعدل حتى من مدير النظام، وأي تعديل بعده ينشئ مسودة جديدة. يمكن ربط الاعتماد باجتماع اعتماد المتطلبات (اختياري). قفل الوثيقة مستقل عن حالة توثيق البطاقة.")}</div>
       ${d.versions.length ? `<div class="table-responsive"><table class="table mh-table mb-0" aria-label="${tr("إصدارات وثيقة المتطلبات")}">
         <thead><tr><th>${tr("الإصدار")}</th><th>${tr("الحالة")}</th><th>${tr("ملخص التغيير")}</th><th>${tr("أنشأه / آخر تعديل")}</th><th>${tr("الاعتماد")}</th><th></th></tr></thead>
         <tbody>${d.versions.map((v, i) => `<tr>
-          <td class="fw-semibold">${v.version_no}</td>
+          <td class="fw-semibold">${v.version_no} <span class="mh-badge role">${v.language === "en" ? "EN" : tr("عربي")}</span></td>
           <td>${mapBadge(STATUS, v.status)}${v.self_approved ? ` <span class="mh-badge warn" title="${esc(v.self_approval_reason || "")}">${tr("اعتماد ذاتي")}</span>` : ""}</td>
           <td class="small">${esc(v.change_summary || "—")}</td>
           <td class="small">${esc(v.created_by_name || "—")}<div class="text-muted">${esc(v.last_edit_by_name || "")} · ${fmtDateTime(v.updated_at)}</div></td>
@@ -64,17 +65,23 @@ function draw() {
           <td class="text-nowrap">
             ${v.status === "draft" && c.edit ? `<button type="button" class="btn btn-sm btn-link" data-edit="${i}">${tr("تحرير")}</button>` : `<button type="button" class="btn btn-sm btn-link" data-view="${i}">${tr("عرض")}</button>`}
             ${v.status === "draft" && c.approve ? `<button type="button" class="btn btn-sm btn-gold" data-approve="${i}">${tr("اعتماد")}</button>` : ""}
+            ${v.status === "approved" && c.approve ? `<button type="button" class="btn btn-sm btn-link text-danger" data-unapprove="${i}">${tr("إلغاء الاعتماد")}</button>` : ""}
             ${c.export ? `<button type="button" class="btn btn-sm btn-outline-primary" data-docx="${i}" title="${tr("تصدير Word")}"><i data-lucide="file-text"></i> Word</button>
-            <a class="btn btn-sm btn-outline-primary" href="#/srs-print?id=${encodeURIComponent(R.scenarioId)}&srs=${encodeURIComponent(v.id)}" target="_blank" rel="noopener" title="${tr("طباعة / PDF")}"><i data-lucide="printer"></i> PDF</a>` : ""}
+            <a class="btn btn-sm btn-outline-primary" href="#/srs-print?id=${encodeURIComponent(R.scenarioId)}&srs=${encodeURIComponent(v.id)}" title="${tr("طباعة / PDF")}"><i data-lucide="printer"></i> PDF</a>` : ""}
           </td></tr>`).join("")}</tbody></table></div>` : emptyState(tr("لم تنشأ وثيقة المتطلبات بعد."), "file-text")}
     </div>
     ${storyboardHtml(d)}`;
   icons(box);
   const on = (sel, fn) => { const b = box.querySelector(sel); if (b) b.addEventListener("click", fn); };
-  on("#srs-new", (e) => run(e.currentTarget, () => api(url("/srs"), { method: "POST", body: {} }), tr("أنشئت مسودة جديدة لوثيقة المتطلبات.")));
+  on("#srs-new", () => newModal(d));
   box.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () => editModal(d.versions[+b.dataset.edit])));
   box.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => viewModal(d.versions[+b.dataset.view])));
   box.querySelectorAll("[data-approve]").forEach((b) => b.addEventListener("click", () => approveModal(d.versions[+b.dataset.approve])));
+  box.querySelectorAll("[data-unapprove]").forEach((b) => b.addEventListener("click", async () => {
+    const v = d.versions[+b.dataset.unapprove];
+    if (!(await confirmDialog({ title: tr("إلغاء الاعتماد"), message: tr("يعود هذا الإصدار مسودة قابلة للتعديل، ويسجل ذلك في سجل التدقيق."), danger: true }))) return;
+    run(b, () => api(url(`/srs/${v.id}/unapprove`), { method: "POST", body: { version: v.version } }), tr("تم إلغاء الاعتماد."));
+  }));
   box.querySelectorAll("[data-docx]").forEach((b) => b.addEventListener("click", async () => {
     const v = d.versions[+b.dataset.docx];
     setBusy(b, true);
@@ -85,6 +92,27 @@ function draw() {
 }
 
 // ------------------------------------------------------------------ versions
+// 2.1.0: each version has its own language; Arabic is the default, English stays available.
+function newModal(d) {
+  const last = d.versions[0];
+  const lang = last ? last.language : "ar";
+  const content = openModal({
+    title: tr("إنشاء مسودة الوثيقة"),
+    body: `<fieldset><legend class="form-label fs-6">${tr("لغة الوثيقة")}</legend>
+        <div class="form-check"><input class="form-check-input" type="radio" name="srs-lang" id="srs-lang-ar" value="ar" ${lang !== "en" ? "checked" : ""}>
+          <label class="form-check-label" for="srs-lang-ar">${tr("عربي (الصفحة من اليمين)")}</label></div>
+        <div class="form-check"><input class="form-check-input" type="radio" name="srs-lang" id="srs-lang-en" value="en" ${lang === "en" ? "checked" : ""}>
+          <label class="form-check-label" for="srs-lang-en">${tr("إنجليزي (للموردين والمبرمجين، مع الخطوات وصفحة الاعتماد بالعربية)")}</label></div></fieldset>
+      <div class="small text-muted mt-2">${tr("تتغير عناوين الأقسام والنصوص الثابتة واتجاه الصفحة حسب اللغة. الإصدارات المعتمدة السابقة لا تتغير.")}</div>`,
+    footer: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${tr("إلغاء")}</button>
+      <button type="button" class="btn btn-primary" id="srs-new-go"><i data-lucide="file-plus"></i> ${tr("إنشاء")}</button>`,
+  });
+  content.querySelector("#srs-new-go").addEventListener("click", (e) => {
+    const language = content.querySelector('input[name="srs-lang"]:checked').value;
+    run(e.currentTarget, () => api(url("/srs"), { method: "POST", body: { language } }), tr("أنشئت مسودة جديدة لوثيقة المتطلبات."));
+  });
+}
+
 async function editModal(v) {
   let doc;
   try { doc = await api(url(`/srs/${v.id}`)); } catch (err) { toast(validationMessage(err), "error"); return; }
@@ -93,8 +121,11 @@ async function editModal(v) {
     body: `<form id="srs-form" novalidate>
       <label class="form-label" for="srs-sum">${tr("ملخص التغيير في هذا الإصدار")}</label>
       <input class="form-control mb-3" id="srs-sum" maxlength="5000" value="${esc(doc.change_summary || "")}">
-      ${doc.sections.map((s, i) => `<div class="mb-3"><label class="form-label fw-semibold" for="srs-s${i}">${i + 1}. ${esc(tr(s.title))}</label>
-        <textarea class="form-control" id="srs-s${i}" data-code="${esc(s.section_code)}" rows="4" maxlength="100000">${esc(s.body || "")}</textarea></div>`).join("")}
+      ${numbered(doc.sections).map((c) => `<h3 class="h6 mt-4 mb-2 mh-srs-chapter">${c.chapter}. ${esc(c.title)}</h3>
+        ${c.sections.map((s) => `<div class="mb-3"><label class="form-label fw-semibold d-flex flex-wrap gap-2 align-items-center" for="srs-${esc(s.section_code)}">
+          <span>${s.no} ${esc(sectionLabel(s))}</span>${SOURCE[s.source] ? `<span class="mh-badge ${SOURCE[s.source][1]}">${SOURCE[s.source][0]}</span>` : ""}</label>
+          <textarea class="form-control" id="srs-${esc(s.section_code)}" data-code="${esc(s.section_code)}" dir="auto" rows="${s.source === "fixed" ? 3 : 4}" maxlength="100000">${esc(s.body || "")}</textarea></div>`).join("")}`).join("")}
+      <div class="small text-muted mb-1">${tr("الغلاف وسجل الإصدارات والفهرس وصفحة الاعتماد بالتوقيعات تولد تلقائيا عند التصدير.")}</div>
       <div class="small text-muted">${tr("ملحق المخطط القصصي يؤخذ من قائمة المشاهد ويجمد عند الاعتماد.")}</div>
     </form>`,
     footer: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${tr("إلغاء")}</button>
@@ -118,7 +149,8 @@ async function viewModal(v) {
     body: `<div class="alert alert-light border small"><i data-lucide="lock"></i> ${tr("إصدار معتمد مقفل. للتعديل أنشئ إصدارا جديدا.")}
         ${doc.content_sha256 ? `<div class="mt-1">${tr("بصمة المحتوى:")} <code dir="ltr">${esc(doc.content_sha256)}</code></div>` : ""}
         ${doc.minutes_sha256 ? `<div>${tr("بصمة المحضر الموقع:")} <code dir="ltr">${esc(doc.minutes_sha256)}</code> ${doc.minutes_att_id ? `<a href="/api/attachments/${esc(doc.minutes_att_id)}/download">${esc(doc.minutes_name || tr("المحضر"))}</a>` : ""}</div>` : ""}</div>
-      ${doc.sections.map((s, i) => `<h3 class="h6 mt-3">${i + 1}. ${esc(tr(s.title))}</h3><div class="mh-pre small">${esc(s.body || "—")}</div>`).join("")}
+      ${numbered(doc.sections).map((c) => `<h3 class="h6 mt-3 mh-srs-chapter">${c.chapter}. ${esc(c.title)}</h3>
+        ${c.sections.map((s) => `<h4 class="h6 mt-2">${s.no} ${esc(sectionLabel(s))}</h4><div class="mh-pre small" dir="auto">${esc(s.body || "—")}</div>`).join("")}`).join("")}
       <h3 class="h6 mt-3">${tr("ملحق: المخطط القصصي (")}${doc.scenes.length})</h3>
       ${doc.scenes.map((s, i) => `<div class="small"><strong>${i + 1}. ${esc(s.title)}</strong>${s.image_name ? ` · ${esc(s.image_name)}` : ""}</div>`).join("") || `<div class="text-muted small">${tr("لا توجد مشاهد.")}</div>`}`,
     footer: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${tr("إغلاق")}</button>`,
@@ -133,22 +165,25 @@ function approveModal(v) {
     title: `${tr("اعتماد وثيقة المتطلبات – الإصدار")} ${v.version_no}`,
     body: `<form id="sa-form" novalidate>
       <div class="alert alert-warning small">${tr("بعد الاعتماد يقفل الإصدار ويجمد المخطط القصصي، ولا يعدل حتى من مدير النظام.")}</div>
-      ${d.meetings.length ? `<label class="form-label" for="sa-mtg">${tr("اجتماع اعتماد المتطلبات (مغلق بمحضر موقع)")} <span class="text-danger">*</span></label>
-        <select class="form-select mb-3" id="sa-mtg">${d.meetings.map((m) => `<option value="${esc(m.id)}">${fmtDate(m.meeting_date)} – ${esc(m.subject || tr("اعتماد المتطلبات"))}${m.entity_rep_name ? ` – ${esc(m.entity_rep_name)}` : ""}</option>`).join("")}</select>`
-        : `<div class="alert alert-danger small">${tr("لا يوجد اجتماع اعتماد متطلبات مغلق بمحضر موقع ولم يستخدم لإصدار آخر. سجله وأغلقه من قسم الاجتماعات أولا.")}</div>`}
+      ${d.meetings.length ? `<label class="form-label" for="sa-mtg">${tr("اجتماع اعتماد المتطلبات (اختياري)")}</label>
+        <select class="form-select mb-3" id="sa-mtg"><option value="">${tr("— بدون اجتماع —")}</option>${d.meetings.map((m) => `<option value="${esc(m.id)}">${fmtDate(m.meeting_date)} – ${esc(m.subject || tr("اعتماد المتطلبات"))}${m.entity_rep_name ? ` – ${esc(m.entity_rep_name)}` : ""}</option>`).join("")}</select>`
+        : ""}
+      <label class="form-label" for="sa-rep">${tr("ممثل الجهة الطالبة الذي اعتمد الوثيقة (اختياري)")}</label>
+      <input class="form-control mb-3" id="sa-rep" maxlength="300">
       ${self && mode === "enforce" ? `<div class="alert alert-danger small">${tr("فصل المهام مفعل: لا يجوز لمن أنشأ إصدار الوثيقة أو عدله أن يعتمده.")}</div>` : ""}
       ${self && mode === "warn" ? `<label class="form-label" for="sa-reason">${tr("أنت من أنشأ هذا الإصدار أو عدله آخر مرة. سند الاعتماد الذاتي (إلزامي)")}</label>
         <textarea class="form-control" id="sa-reason" rows="2" maxlength="2000"></textarea>` : ""}
     </form>`,
     footer: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${tr("إلغاء")}</button>
-      <button type="submit" form="sa-form" class="btn btn-gold" id="sa-ok" ${d.meetings.length && !(self && mode === "enforce") ? "" : "disabled"}>${tr("اعتماد الإصدار")}</button>`,
+      <button type="submit" form="sa-form" class="btn btn-gold" id="sa-ok" ${!(self && mode === "enforce") ? "" : "disabled"}>${tr("اعتماد الإصدار")}</button>`,
   });
   content.querySelector("#sa-form").addEventListener("submit", (e) => {
     e.preventDefault();
     const reason = content.querySelector("#sa-reason");
     if (reason && reason.value.trim().length < 5) { toast(tr("اكتب سند الاعتماد الذاتي."), "error"); return; }
     run(content.querySelector("#sa-ok"), () => api(url(`/srs/${v.id}/approve`), { method: "POST", body: {
-      version: v.version, meeting_id: content.querySelector("#sa-mtg").value, self_approval_reason: reason ? reason.value.trim() : null } }),
+      version: v.version, meeting_id: content.querySelector("#sa-mtg")?.value || null,
+      entity_approver: content.querySelector("#sa-rep").value.trim() || null, self_approval_reason: reason ? reason.value.trim() : null } }),
     tr("تم اعتماد وثيقة المتطلبات وقفلها."));
   });
 }

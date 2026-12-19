@@ -142,7 +142,7 @@ def dataset(db: Session, cu: CurrentUser, f: dict | None = None, *, with_complet
             "id": str(s.id), "reference_no": s.reference_no, "name_ar": s.name_ar, "name_en": s.name_en,
             "is_demo": s.is_demo, "created_at": s.created_at, "created_on": s.created_on,
             "category": ref(s.main_category_id), "category_id": s.main_category_id,
-            "sub_category": ref(s.sub_category_id), "training_type": ref(s.training_type_id),
+            "sub_category": ref(s.sub_category_id), "training_type": ref(s.training_type_id), "virtual_type": ref(s.virtual_type_id),
             "status": ref(s.operational_status_id), "status_code": code(s.operational_status_id),
             "status_id": s.operational_status_id, "data_status": s.data_status,
             "data_status_label": DATA_STATUS_AR.get(s.data_status), "dev_year": year,

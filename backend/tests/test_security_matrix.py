@@ -63,6 +63,10 @@ def test_writes_need_the_csrf_token(admin):
         admin.csrf = token
 
 
+# POST only because the body is large (chart images); it changes nothing and needs reports.view (2.1.0)
+READ_ONLY_POSTS = {("POST", "/api/performance/export")}
+
+
 def test_viewer_cannot_change_anything(make_user):
     viewer = make_user("viewer6", ["viewer"])
     allowed = []
@@ -70,7 +74,7 @@ def test_viewer_cannot_change_anything(make_user):
     # random id they answer 404/422. They are covered with a real scenario in the next test.
     scoped = ("/api/scenarios/{scenario_id}/", "/api/attachments/{attachment_id}/")
     for method, path in ROUTES:
-        if method == "GET" or (method, path) in PUBLIC | OWN_ACCOUNT or path.startswith("/api/notifications"):
+        if method == "GET" or (method, path) in PUBLIC | OWN_ACCOUNT | READ_ONLY_POSTS or path.startswith("/api/notifications"):
             continue
         r = viewer.request(method, _fill(path), json={})
         if path.startswith(scoped) and r.status_code in (404, 422):

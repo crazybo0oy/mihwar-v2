@@ -3,6 +3,7 @@ import { api } from "../assets/js/api.js";
 import { emptyState, esc, fmtDateTime, icons, openModal, pager } from "../assets/js/ui.js";
 
 export const ACTION_LABELS = {
+  handover_cancel: t("إلغاء التسليم"), meeting_reopen: t("إعادة فتح اجتماع"), srs_unapprove: t("إلغاء اعتماد وثيقة المتطلبات"), phase_test_clear: t("مسح نتيجة اختبار مرحلة"),
   login: t("تسجيل الدخول"), login_failed: t("محاولة دخول فاشلة"), login_blocked: t("دخول محظور مؤقتا"), logout: t("تسجيل الخروج"),
   create: t("إضافة سجل"), update: t("تعديل سجل"), archive: t("أرشفة سجل"), restore: t("استعادة سجل"),
   role_change: t("تغيير أدوار مستخدم"), permission_change: t("تغيير صلاحيات دور"), password_change: t("تغيير كلمة المرور"),

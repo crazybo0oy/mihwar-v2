@@ -283,11 +283,14 @@ def allowed_actions(db: Session, cu: CurrentUser, s: Scenario) -> dict:
             can_submit = True
         elif cu.has("workflow.submit") and access.assigned_sections(cu, s) & (EDIT_SECTIONS | {"attachments"}):
             can_submit = True
+    editable = st in ("not_started", "in_progress", "returned")
     return {
         "submit": can_submit,
+        # 2.1.0 (personal use): withdraw a submission, and approve in one step straight from data entry
+        "withdraw": not arch and st == "pending_review" and (cu.has("scenarios.edit") or cu.has("workflow.submit")),
         "return": not arch and st == "pending_review" and cu.has("workflow.return"),
         "forward": not arch and st == "pending_review" and cu.has("workflow.review"),
-        "approve": not arch and st == "pending_review" and cu.has("workflow.approve"),
+        "approve": not arch and (st == "pending_review" or editable) and cu.has("workflow.approve"),
         "reopen": not arch and st == "approved" and cu.has("workflow.reopen"),
         "verify": not arch and st != "approved" and cu.has("workflow.review"),
         "comment": not arch and (cu.has("workflow.review") or cu.has("scenarios.edit") or bool(access.assigned_sections(cu, s))),
@@ -302,8 +305,7 @@ def transition(db: Session, s: Scenario, action: str, comment: str | None, versi
     acts = allowed_actions(db, cu, s)
     if not acts.get(action):
         raise Forbidden("لا يمكن تنفيذ هذا الإجراء على البطاقة في حالتها الحالية أو بصلاحياتك.")
-    if action in ("return", "reopen") and not (comment and comment.strip()):
-        raise AppError("يجب كتابة ملاحظة توضح السبب.", code="comment_required", status_code=422)
+    comment = (comment or "").strip() or None  # 2.1.0: the note is optional everywhere
     c = completeness.compute(db, s)
     pct = c["overall_pct"]
     prev = s.data_status
@@ -335,6 +337,11 @@ def transition(db: Session, s: Scenario, action: str, comment: str | None, versi
         for uid in recipients - {cu.id}:
             notify(db, uid, "workflow_return", "أعيدت البطاقة للتعديل: " + s.name_ar[:150], comment, link=link,
                    entity_type="scenario", entity_id=s.id)
+    elif action == "withdraw":
+        s.data_status = "in_progress"
+        for a in _assignees(db, s, ("submitted",)):
+            a.status, a.updated_by = "in_progress", cu.id
+        comment = comment or "سحب الإرسال"
     elif action == "forward":
         for u in users_with(db, "workflow.approve"):
             if u.id != cu.id:
@@ -359,7 +366,7 @@ def transition(db: Session, s: Scenario, action: str, comment: str | None, versi
         if ap:
             ap.revoked_at, ap.revoked_by, ap.revoke_reason = utcnow(), cu.id, comment
     s.updated_by = cu.id
-    _history(db, s, action, prev, cu, comment, pct)
+    _history(db, s, "return" if action == "withdraw" else action, prev, cu, comment, pct)
     audit.record(db, action, user=cu.user, ip=ip, entity_type="scenario", entity_id=s.id,
         entity_label=_label(s), changes={"workflow": action, "from": prev, "to": s.data_status,
                                          "comment": comment, "completeness_pct": pct})

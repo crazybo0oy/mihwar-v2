@@ -33,6 +33,7 @@ class SrsDocument(UUIDPrimaryKey, AuditMixin, Base):
     __tablename__ = "srs_documents"
     __table_args__ = (
         CheckConstraint("status IN ('draft','approved','superseded')", name=conv("ck_srs_doc_status")),
+        CheckConstraint("language IN ('ar', 'en')", name=conv("ck_srs_doc_language")),
         UniqueConstraint("scenario_id", "version_no", name=conv("uq_srs_doc_version")),
         Index("ix_srs_doc_change_req", "change_req_id"),
     )
@@ -55,6 +56,7 @@ class SrsDocument(UUIDPrimaryKey, AuditMixin, Base):
     self_approved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
     self_appr_reason: Mapped[str | None] = mapped_column(Text)
     sod_mode: Mapped[str | None] = mapped_column(String(10))
+    language: Mapped[str | None] = mapped_column(String(2))  # 2.1.0: "ar" or "en" (None = before 2.1.0: "en")
 
 
 class SrsSection(UUIDPrimaryKey, AuditMixin, Base):

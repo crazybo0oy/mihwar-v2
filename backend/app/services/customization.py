@@ -29,6 +29,11 @@ COLOR_KEYS = {"navy": "#102B46", "blue": "#153550", "gold": "#BFA16A", "red": "#
               "sidebar": "#102B46"}
 MENU_IDS = ["dashboard", "calendar", "scenarios", "scenario-new", "assignments", "review", "evaluation", "improvements", "kpis",
             "reports", "documents", "users", "reference", "settings", "audit"]
+# 2.1.0: palette and header layout of everything printed (SRS cover and document, stage prints, reports, Word
+# export). Defaults = the colours approved by the owner on 2026-12-18. Independent of the interface colours.
+PRINT_COLOR_KEYS = {"navy": "#083858", "gold": "#C69B24", "red": "#981B32", "sky": "#D4E4F4"}
+ORG_POSITIONS = ("above", "below", "none")
+DEFAULT_PRINT = {"colors": dict(PRINT_COLOR_KEYS), "org_position": "below", "show_center": True, "footer_text": ""}
 IDENTITY_KEYS = ["system_name_ar", "system_name_en", "system_subtitle", "organization_name", "login_notice"]
 HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -40,6 +45,7 @@ def default_ui() -> dict:
         "headings": {"dashboard_title": "لوحة المعلومات",
                      "dashboard_intro": "مؤشرات السيناريوهات الافتراضية محسوبة مباشرة من قاعدة البيانات."},
         "menu_labels": {},
+        "print": copy.deepcopy(DEFAULT_PRINT),
         "cards": [{"key": k, "title": t, "visible": True} for k, t, _ in CARDS],
         "charts": [{"key": k, "title": t, "visible": True, "type": ty} for k, t, ty, _ in CHARTS],
     }
@@ -81,6 +87,7 @@ def _validate_ui(cfg: dict) -> dict:
     out["font"] = {"family": font.get("family", d["font"]["family"]), "size": size}
     h = cfg.get("headings") or {}
     out["headings"] = {k: str(h.get(k) or d["headings"][k]).strip()[:300] for k in d["headings"]}
+    out["print"] = _validate_print(cfg.get("print") or {})
     ml = cfg.get("menu_labels") or {}
     out["menu_labels"] = {k: str(v).strip()[:60] for k, v in ml.items() if k in MENU_IDS and str(v).strip()}
     allowed_types = {k: types for k, _, _, types in CHARTS}
@@ -104,6 +111,36 @@ def _validate_ui(cfg: dict) -> dict:
         missing = [x for x in d[lst] if x["key"] not in {s["key"] for s in seen}]
         out[lst] = seen + missing
     return out
+
+
+def _validate_print(p: dict) -> dict:
+    out = copy.deepcopy(DEFAULT_PRINT)
+    colors = p.get("colors") or {}
+    for k in PRINT_COLOR_KEYS:
+        v = colors.get(k, out["colors"][k])
+        if not isinstance(v, str) or not HEX.match(v):
+            raise AppError(f"لون غير صالح في ألوان المطبوعات: {k}", code="validation_error", status_code=422)
+        out["colors"][k] = v.upper()
+    pos = p.get("org_position", out["org_position"])
+    if pos not in ORG_POSITIONS:
+        raise AppError("موضع اسم الجهة يجب أن يكون فوق العنوان أو تحته أو بدون.", code="validation_error", status_code=422)
+    out["org_position"] = pos
+    out["show_center"] = bool(p.get("show_center", True))
+    out["footer_text"] = str(p.get("footer_text") or "").strip()[:200]
+    return out
+
+
+def print_config(db: Session) -> dict:
+    """Print palette + header texts, for every printed page and the Word export (any signed-in user)."""
+    from app.services.srs_template import doc_settings
+    ui, _ = get_ui(db)
+    p = _validate_print(ui.get("print") or {})
+    cfg = doc_settings(db)
+    p.update({"org_name": cfg["srs_org_name"], "center_name": cfg["srs_center_name"] if p["show_center"] else "",
+              "dept_name": cfg["srs_dept_name"]})
+    if not p["footer_text"]:
+        p["footer_text"] = " · ".join(x for x in (p["org_name"], p["center_name"]) if x)
+    return p
 
 
 def save_ui(db: Session, cfg: dict, version: int, cu: CurrentUser, ip: str | None) -> dict:
@@ -201,7 +238,7 @@ def public_config(db: Session) -> dict:
     ui, _ = get_ui(db)
     identity = {r.key: r.value for r in db.scalars(select(SystemSetting).where(SystemSetting.key.in_(IDENTITY_KEYS)))}
     return {"colors": ui["colors"], "font": ui["font"], "headings": ui["headings"],
-            "menu_labels": ui["menu_labels"], "identity": identity, "has_logo": logo_path() is not None,
+            "menu_labels": ui["menu_labels"], "print": print_config(db), "identity": identity, "has_logo": logo_path() is not None,
             "demo_mode": get_demo(db)[0]["enabled"]}
 
 

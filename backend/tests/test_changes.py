@@ -207,7 +207,7 @@ def test_major_change_requires_srs_and_acceptance(admin):
     v = r.json()["versions"][0]
     assert admin.get(f"/api/scenarios/{sid}/srs").json()["versions"] == []  # card's own SRS view untouched
     r = admin.put(f"/api/scenarios/{sid}/srs/{v['id']}", params=q(cr), json={
-        "version": v["version"], "sections": [{"section_code": "introduction", "body": "نص المقدمة المعدل"}]})
+        "version": v["version"], "sections": [{"section_code": "purpose", "body": "نص المقدمة المعدل"}]})
     assert r.status_code == 200, r.text
     v = r.json()
     # an unlinked requirements meeting is not eligible; the linked one is

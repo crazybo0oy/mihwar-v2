@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError, Conflict, Forbidden, NotFound
 from app.models.base import utcnow
 from app.models.development import ScenarioMeeting
+from app.models.lifecycle import ScenarioRequest
 from app.models.identity import User
 from app.models.organization import ReferenceData
 from app.models.scenario import (
@@ -38,10 +39,12 @@ from app.services import audit
 from app.services.attachments import IMAGE_EXT
 from app.services.development import MEETING_STAGES, _replaced_ids
 from app.services.lifecycle import _lock, sod_mode
+from app.services.srs_template import SOURCE, chapter_of, doc_settings
 
 SRS_STAGES = MEETING_STAGES  # approved_for_execution, in_development, acceptance, in_service
 SCENE_FIELDS = ("title", "description", "interactions", "decision_points", "feedback", "notes", "image_att_id")
-PREFILLED = ("introduction", "stakeholders", "objectives", "scenario_flow", "technical")
+PREFILLED = ("introduction", "stakeholders", "objectives", "scenario_flow", "technical", "purpose", "learning_objectives",
+             "scenario_description", "scenario_steps", "operation_modes", "interfaces_performance")
 
 
 def _invalid(msg: str, code: str = "invalid") -> AppError:
@@ -58,7 +61,8 @@ def _need(cu: CurrentUser, perm: str) -> None:
 
 
 def available(s: Scenario) -> bool:
-    return s.origin == "request" and s.lifecycle_stage in SRS_STAGES
+    # 2.1.0: existing (inventory) scenarios can have an SRS too (Bu documents the 30 imported scenarios).
+    return s.origin == "inventory" or (s.origin == "request" and s.lifecycle_stage in SRS_STAGES)
 
 
 def can_upload_storyboard(cu: CurrentUser, s: Scenario) -> bool:
@@ -96,6 +100,8 @@ def _live(db: Session, s: Scenario, cr=None) -> str:
         _lock(db, s)
         ensure_linkable(db, s, cr, "srs")
         return "change"
+    if s.origin == "inventory":  # 2.1.0: an existing scenario documents its SRS at any time
+        return _lock(db, s) or "in_service"
     if s.origin != "request":
         raise Conflict("وثيقة المتطلبات متاحة لطلبات التصميم في هذه الدفعة.", code="not_a_request")
     stage = _lock(db, s)
@@ -160,42 +166,85 @@ def _lines(pairs) -> str | None:
     return "\n".join(out) or None
 
 
-def prefill(db: Session, s: Scenario, code: str) -> str | None:
-    if code == "introduction":
+def _objectives(db: Session, s: Scenario) -> str | None:
+    objs = db.scalars(select(ScenarioObjective).where(ScenarioObjective.scenario_id == s.id)
+                      .order_by(ScenarioObjective.sort_order))
+    return "\n".join(f"{i}. {o.objective_text}" for i, o in enumerate(objs, 1)) or None
+
+
+def _devices(db: Session, s: Scenario) -> list[str]:
+    return [x for x in (d.device_text or _ref_name(db, d.device_id) for d in db.scalars(
+        select(ScenarioDevice).where(ScenarioDevice.scenario_id == s.id).order_by(ScenarioDevice.sort_order))) if x]
+
+
+def _yes_no(v, en: bool):
+    return None if v is None else (("Yes" if v else "No") if en else ("نعم" if v else "لا"))
+
+
+def prefill(db: Session, s: Scenario, code: str, lang: str = "ar") -> str | None:
+    """Text taken from the card for a new draft (None = nothing on the card: the section's default text applies).
+    2.1.0 template codes use English labels when the document language is English."""
+    en = lang == "en"
+    L = (lambda e, a: e) if en else (lambda e, a: a)  # noqa: E731
+    if code in ("introduction", "scenario_description"):
         return s.description or None
-    if code == "objectives":
-        objs = db.scalars(select(ScenarioObjective).where(ScenarioObjective.scenario_id == s.id)
-                          .order_by(ScenarioObjective.sort_order))
-        return "\n".join(f"{i}. {o.objective_text}" for i, o in enumerate(objs, 1)) or None
-    if code == "scenario_flow":
+    if code == "purpose":
+        tr = db.get(ScenarioTraining, s.id)
+        return "\n".join(x for x in ((tr.training_need, tr.problem_addressed) if tr else ()) if x) or None
+    if code in ("objectives", "learning_objectives"):  # 2.1.0: the approved TNA's objectives come first
+        from app.services.tna import approved_objectives
+        return approved_objectives(db, s) or _objectives(db, s)
+    if code in ("scenario_flow", "scenario_steps"):
         return "\n".join(f"{i}. {sc.title}" for i, sc in enumerate(live_scenes(db, s), 1)) or None
     if code == "stakeholders":
         adm = db.get(ScenarioAdministrative, s.id)
         tr = db.get(ScenarioTraining, s.id)
-        return _lines([("الجهة الطالبة", _ref_name(db, adm.requesting_entity_id) if adm else None),
-                       ("الجهة المستفيدة", _ref_name(db, adm.beneficiary_entity_id) if adm else None),
-                       ("الفئة المستهدفة", _ref_name(db, tr.target_group_id) if tr else None),
-                       ("المستوى الوظيفي المستهدف", tr.target_job_level if tr else None)])
-    if code == "technical":
+        rows = [(L("Client Department", "الجهة الطالبة"), _ref_name(db, adm.requesting_entity_id) if adm else None),
+                (L("Target Group", "الفئة المستهدفة"), _ref_name(db, tr.target_group_id) if tr else None),
+                (L("Target Job Level", "المستوى الوظيفي المستهدف"), tr.target_job_level if tr else None)]
+        if code == "stakeholders" and adm is not None:
+            rows += [(L("Project Design & Development", "التصميم والتطوير"), adm.developer_entity),
+                     (L("Project Manager", "مدير المشروع"), adm.project_manager),
+                     (L("Development Team", "فريق التطوير"), adm.team_members),
+                     (L("Responsible Programmer", "المبرمج المسؤول"), adm.responsible_programmer),
+                     (L("Subject Matter Expert", "خبير المحتوى"), adm.subject_expert)]
+        return _lines(rows)
+    if code == "operation_modes":
         t = db.get(ScenarioTechnical, s.id)
-        devices = [d.device_text or _ref_name(db, d.device_id) for d in db.scalars(
-            select(ScenarioDevice).where(ScenarioDevice.scenario_id == s.id).order_by(ScenarioDevice.sort_order))]
-        if t is None and not devices:
+        tr = db.get(ScenarioTraining, s.id)
+        multi = t.multi_user if t else None
+        return _lines([
+            (L("Players", "عدد المستخدمين"), None if multi is None else (
+                L("Multi-user", "متعدد المستخدمين") if multi else L("Single user", "مستخدم واحد"))),
+            (L("Trainees per session", "عدد المتدربين في الجلسة"), tr.trainees_per_session if tr else None),
+            (L("Session duration (hours)", "مدة الجلسة (ساعة)"), tr.duration_hours if tr else None),
+            (L("Delivery method", "طريقة التنفيذ"), tr.delivery_method if tr else None),
+            (L("Trainer role", "دور المدرب"), tr.trainer_role if tr else None),
+            (L("Network required", "يحتاج شبكة"), _yes_no(t.needs_network, en) if t else None)])
+    if code in ("technical", "interfaces_performance"):
+        t = db.get(ScenarioTechnical, s.id)
+        devices = _devices(db, s)
+        req = db.get(ScenarioRequest, s.id) if code == "technical" else None  # 2.1.0: technical opinion
+        if t is None and not devices and not (req and (req.tech_requirements or req.tech_tools or req.tech_approach)):
             return None
-        return _lines([("التقنية", _ref_name(db, t.technology_id) if t else None),
-                       ("محرك التطوير", _ref_name(db, t.engine_id) if t else None),
-                       ("نوع النظارة", t.headset_type if t else None),
-                       ("الأجهزة المطلوبة", t.required_devices if t else None),
-                       ("الأجهزة", "، ".join(x for x in devices if x) or None),
-                       ("أنظمة التشغيل", t.supported_os if t else None),
-                       ("الحد الأدنى للمواصفات", t.min_specs if t else None),
-                       ("المواصفات الموصى بها", t.recommended_specs if t else None)])
+        opinion = ((L("Technical requirements", "المتطلبات الفنية"), req.tech_requirements),
+                   (L("Software & tools", "البرامج والأدوات"), req.tech_tools),
+                   (L("Build approach", "طريقة البناء"), req.tech_approach)) if req else ()
+        return _lines([*opinion,
+                       (L("Technology", "التقنية"), _ref_name(db, t.technology_id) if t else None),
+                       (L("Development engine", "محرك التطوير"), _ref_name(db, t.engine_id) if t else None),
+                       (L("User interface / headset", "نوع النظارة"), t.headset_type if t else None),
+                       (L("Hardware interface", "الأجهزة المطلوبة"), t.required_devices if t else None),
+                       (L("Devices", "الأجهزة"), "، ".join(devices) or None),
+                       (L("Operating system", "أنظمة التشغيل"), t.supported_os if t else None),
+                       (L("Minimum requirements", "الحد الأدنى للمواصفات"), t.min_specs if t else None),
+                       (L("Recommended requirements", "المواصفات الموصى بها"), t.recommended_specs if t else None)])
     return None
 
 
 # ------------------------------------------------------------------ versions
 def _new_version(db: Session, s: Scenario, cu: CurrentUser, ip, summary: str | None, auto: bool,
-                 cr=None) -> SrsDocument:
+                 cr=None, language: str | None = None) -> SrsDocument:
     docs = _docs(db, s, cr.id if cr else None)
     if any(d.status == "draft" for d in docs):
         raise Conflict("توجد مسودة مفتوحة لوثيقة المتطلبات. عدلها بدلا من إنشاء إصدار جديد.", code="draft_exists")
@@ -203,7 +252,8 @@ def _new_version(db: Session, s: Scenario, cu: CurrentUser, ip, summary: str | N
     if prev is None and cr is not None:  # a change request's first SRS starts from the current approved one
         prev = approved_doc(db, s)
     no = (db.scalar(select(func.max(SrsDocument.version_no)).where(SrsDocument.scenario_id == s.id)) or 0) + 1
-    d = SrsDocument(scenario_id=s.id, version_no=no, status="draft", based_on_id=prev.id if prev else None,
+    lang = language or (prev.language if prev is not None else None) or doc_settings(db)["srs_language"]
+    d = SrsDocument(scenario_id=s.id, version_no=no, status="draft", based_on_id=prev.id if prev else None, language=lang,
                     change_req_id=cr.id if cr else None, change_summary=summary, last_edit_by=cu.id, created_by=cu.id, updated_by=cu.id)
     db.add(d)
     db.flush()
@@ -220,7 +270,8 @@ def _new_version(db: Session, s: Scenario, cu: CurrentUser, ip, summary: str | N
             continue
         order = ref.sort_order if prev is None else order + 10
         db.add(SrsSection(srs_id=d.id, section_code=ref.code, title=ref.name_ar, title_en=ref.name_en,
-                          body=prefill(db, s, ref.code) if prev is None else None, sort_order=order,
+                          body=(prefill(db, s, ref.code, lang) or ref.description) if prev is None else ref.description,
+                          sort_order=order,
                           created_by=cu.id, updated_by=cu.id))
     db.flush()
     audit.record(db, "srs_create", user=cu.user, ip=ip, entity_type="srs_document", entity_id=d.id,
@@ -235,7 +286,7 @@ def create_version(db: Session, s: Scenario, data, cu: CurrentUser, ip, cr_id=No
     _need(cu, "srs.edit")
     cr = _cr(db, s, cr_id)
     _live(db, s, cr)
-    d = _new_version(db, s, cu, ip, data.change_summary, auto=False, cr=cr)
+    d = _new_version(db, s, cu, ip, data.change_summary, auto=False, cr=cr, language=data.language)
     db.commit()
     return d
 
@@ -292,16 +343,43 @@ def _content_hash(sections: list[SrsSection], scenes: list[SrsScene]) -> str:
     return hashlib.sha256(json.dumps(blob, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
 
 
+def unapprove(db: Session, s: Scenario, sid, version: int, cu: CurrentUser, ip) -> None:
+    """2.1.0: revoke the approval of the current SRS version: it becomes a draft again (logged) and the version it
+    had superseded becomes the approved one again. Not when a newer draft already exists."""
+    _need(cu, "srs.approve")
+    d = get_doc(db, s, sid)
+    _live(db, s, _cr(db, s, d.change_req_id))
+    if d.status != "approved":
+        raise Conflict("هذا الإصدار غير معتمد.", code="srs_not_approved")
+    _check_version(d.version, version)
+    others = list(db.scalars(select(SrsDocument).where(SrsDocument.scenario_id == s.id, SrsDocument.id != d.id,
+                                                       SrsDocument.archived_at.is_(None),
+                                                       _ctx(SrsDocument.change_req_id, d.change_req_id))))
+    if any(o.status == "draft" for o in others):
+        raise Conflict("توجد مسودة أحدث لهذه الوثيقة. احذفها أولا ثم ألغ الاعتماد.", code="srs_newer_draft")
+    for sc in snapshot_scenes(db, d):
+        db.delete(sc)
+    prev = max((o for o in others if o.status == "superseded"), key=lambda o: o.version_no, default=None)
+    if prev is not None:
+        prev.status, prev.updated_by = "approved", cu.id
+    d.status, d.approved_at, d.approved_by, d.updated_by = "draft", None, None, cu.id
+    d.approval_mtg_id = d.minutes_att_id = d.minutes_sha256 = d.content_sha256 = None
+    d.self_approved, d.self_appr_reason = False, None
+    audit.record(db, "srs_unapprove", user=cu.user, ip=ip, entity_type="srs_document", entity_id=d.id,
+                 entity_label=_label(s), changes={"version_no": d.version_no})
+    db.commit()
+
+
 def approve(db: Session, s: Scenario, sid, data, cu: CurrentUser, ip) -> None:
     _need(cu, "srs.approve")
     d = get_doc(db, s, sid)
     _live(db, s, _cr(db, s, d.change_req_id))
     _ensure_draft(db, s, d)
     _check_version(d.version, data.version)
-    m = db.get(ScenarioMeeting, data.meeting_id)
-    if m is None or m.scenario_id != s.id or m.archived_at is not None:
+    m = db.get(ScenarioMeeting, data.meeting_id) if data.meeting_id else None
+    if data.meeting_id and (m is None or m.scenario_id != s.id or m.archived_at is not None):
         raise _invalid("الاجتماع المختار غير موجود في هذا السيناريو.", "invalid_meeting")
-    if m.id not in {x.id for x in eligible_meetings(db, s, d.change_req_id)}:
+    if m is not None and m.id not in {x.id for x in eligible_meetings(db, s, d.change_req_id)}:
         raise Conflict("اعتماد الوثيقة يتطلب اجتماع اعتماد متطلبات مغلقا بمحضر موقع، غير مصحح بسجل بديل، ولم يستخدم لاعتماد إصدار آخر.",  # noqa: E501
                        code="meeting_required")
     secs = sections_of(db, d)
@@ -328,9 +406,11 @@ def approve(db: Session, s: Scenario, sid, data, cu: CurrentUser, ip) -> None:
         scenes.append(snap)
     for prev in db.scalars(select(SrsDocument).where(SrsDocument.scenario_id == s.id, SrsDocument.status == "approved")):
         prev.status, prev.updated_by = "superseded", cu.id
-    rep = " – ".join(x for x in (m.entity_rep_name, m.entity_rep_role) if x) or None
+    rep = (" – ".join(x for x in (m.entity_rep_name, m.entity_rep_role) if x) if m else None) \
+        or (data.entity_approver or "").strip() or None
     d.status, d.approved_at, d.approved_by, d.updated_by = "approved", utcnow(), cu.id, cu.id
-    d.approval_mtg_id, d.minutes_att_id, d.minutes_sha256 = m.id, m.minutes_att_id, m.minutes_sha256
+    if m is not None:
+        d.approval_mtg_id, d.minutes_att_id, d.minutes_sha256 = m.id, m.minutes_att_id, m.minutes_sha256
     d.entity_approver = rep
     d.self_approved, d.self_appr_reason, d.sod_mode = self_, sar if self_ else None, mode
     d.content_sha256 = _content_hash(secs, scenes)
@@ -339,7 +419,7 @@ def approve(db: Session, s: Scenario, sid, data, cu: CurrentUser, ip) -> None:
         _set_has_storyboard(db, s, cu)
     audit.record(db, "srs_approve", user=cu.user, ip=ip, entity_type="srs_document", entity_id=d.id,
                  entity_label=_label(s), changes={
-                     "version_no": d.version_no, "meeting_id": str(m.id), "minutes_sha256": d.minutes_sha256,
+                     "version_no": d.version_no, "meeting_id": str(m.id) if m else None, "minutes_sha256": d.minutes_sha256,
                      "content_sha256": d.content_sha256, "scenes": len(scenes), "entity_approver": rep,
                      "self_approved": self_, "sod_mode": mode, **({"self_approval_reason": sar} if self_ and sar else {})})
     from app.services.reminders import on_srs_approved
@@ -482,7 +562,8 @@ def _doc_out(d: SrsDocument, names: dict) -> dict:
             "approval_mtg_id": str(d.approval_mtg_id) if d.approval_mtg_id else None,
             "minutes_att_id": str(d.minutes_att_id) if d.minutes_att_id else None,
             "minutes_sha256": d.minutes_sha256, "content_sha256": d.content_sha256,
-            "self_approved": d.self_approved, "self_approval_reason": d.self_appr_reason, "sod_mode": d.sod_mode}
+            "self_approved": d.self_approved, "self_approval_reason": d.self_appr_reason, "sod_mode": d.sod_mode,
+            "language": d.language or "en"}
 
 
 def payload(db: Session, s: Scenario, cu: CurrentUser, cr_id=None) -> dict:
@@ -496,7 +577,7 @@ def payload(db: Session, s: Scenario, cu: CurrentUser, cr_id=None) -> dict:
     else:
         ok = available(s)
         live = ok and s.archived_at is None
-        docs = _docs(db, s) if s.origin == "request" else []
+        docs = _docs(db, s) if s.origin in ("request", "inventory") else []
     names = _names(db, {x for d in docs for x in (d.created_by, d.last_edit_by, d.approved_by)})
     has_draft = any(d.status == "draft" for d in docs)
     row = db.get(ScenarioDesign, s.id)
@@ -541,9 +622,43 @@ def detail(db: Session, s: Scenario, d: SrsDocument) -> dict:
         "minutes_name": att.get(d.minutes_att_id),
         "meeting": ({"id": str(m.id), "meeting_date": _iso(m.meeting_date), "subject": m.subject} if m else None),
         "sections": [{"section_code": x.section_code, "title": x.title, "title_en": x.title_en, "body": x.body,
-                      "sort_order": x.sort_order} for x in sections_of(db, d)],
+                      "sort_order": x.sort_order, "chapter": chapter_of(x.section_code),
+                      "source": SOURCE.get(x.section_code, "user")} for x in sections_of(db, d)],
         "scenes": [_scene_out(sc, att) for sc in scenes], "scenes_frozen": frozen,
+        "history": _history(db, s, d), "card": _card_info(db, s), "template": _template_info(db, s, d),
     }
+
+
+def _history(db: Session, s: Scenario, d: SrsDocument) -> list[dict]:
+    """Revision history printed in the document: this version and the earlier ones of the same context."""
+    rows = [x for x in _docs(db, s, d.change_req_id) if x.version_no <= d.version_no]
+    if d.change_req_id and d.based_on_id and not any(x.id == d.based_on_id for x in rows):
+        base = db.get(SrsDocument, d.based_on_id)
+        rows += [base] if base is not None else []
+    return [{"version_no": x.version_no, "status": x.status, "created_at": _iso(x.created_at),
+             "approved_at": _iso(x.approved_at), "change_summary": x.change_summary}
+            for x in sorted(rows, key=lambda r: r.version_no)]
+
+
+def _card_info(db: Session, s: Scenario) -> dict:
+    adm = db.get(ScenarioAdministrative, s.id)
+    t = db.get(ScenarioTechnical, s.id)
+    return {"requesting_entity": _ref_name(db, adm.requesting_entity_id) if adm else None,
+            "technology": _ref_name(db, t.technology_id) if t else None,
+            "headset": (t.headset_type if t else None) or ("، ".join(_devices(db, s)) or None)}
+
+
+def _template_info(db: Session, s: Scenario, d=None) -> dict:
+    from app.services.customization import print_config
+    from app.services.srs_template import approval_text, signatories
+    cfg = doc_settings(db)
+    pc = print_config(db)
+    entity = _card_info(db, s)["requesting_entity"]
+    lang = (getattr(d, "language", None) or "en") if d is not None else cfg["srs_language"]
+    return {"language": lang, "org_name": cfg["srs_org_name"], "center_name": cfg["srs_center_name"],
+            "dept_name": cfg["srs_dept_name"], "doc_title": f"{cfg['srs_doc_title']} {s.name_ar}",
+            "approval_text": approval_text(cfg, s.name_ar, entity), "signatories": signatories(cfg),
+            "print": {k: pc[k] for k in ("colors", "org_position", "show_center", "footer_text")}}
 
 
 def log_output(db: Session, s: Scenario, d: SrsDocument, kind: str, cu: CurrentUser, ip) -> None:

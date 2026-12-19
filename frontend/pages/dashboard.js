@@ -55,10 +55,9 @@ function filterBar(o) {
             <label class="form-label small mb-1" for="df-date_to">${t("إلى")}</label>
             <input type="date" class="form-control form-control-sm" id="df-date_to" name="date_to" value="${esc(state.date_to || "")}">
           </div>
-          ${sel("beneficiary_id", t("الجهة المستفيدة"), o.beneficiaries)}
+          ${sel("beneficiary_id", t("الجهة الطالبة"), o.beneficiaries)}
           ${sel("category_id", t("نوع السيناريو"), o.categories)}
           ${sel("status_id", t("حالة السيناريو"), o.statuses)}
-          ${o.assignees.length ? sel("assignee_id", t("الموظف المسؤول"), o.assignees) : ""}
           ${sel("technology_id", t("تقنية التطوير"), o.technologies)}
           ${sel("priority_id", t("أولوية التطوير"), o.priorities)}
           <div class="col-auto">
@@ -67,6 +66,17 @@ function filterBar(o) {
         </div>
       </div>
     </form>`;
+}
+
+// 2.1.0: every figure opens the register with exactly the scenarios behind it
+const DRILL_CHARTS = ["by_category", "by_status", "by_beneficiary", "by_technology", "by_year", "by_priority",
+  "completeness", "objectives_linked", "assessment_tools"];
+function drillHref(kind, key, label) {
+  const q = new URLSearchParams({ dash: `${kind}:${key}` });
+  if (label !== undefined) q.set("dash_label", label);
+  const f = new URLSearchParams(Object.entries(state).filter(([, v]) => v));
+  if ([...f.keys()].length) q.set("dash_filters", f.toString());
+  return `#/scenarios?${q.toString()}`;
 }
 
 function drawChart(canvas, def, items) {
@@ -91,6 +101,8 @@ function drawChart(canvas, def, items) {
     data,
     options: {
       responsive: true, maintainAspectRatio: false, animation: { duration: 250 },
+      onClick: def.drill ? (_e, els) => { if (els.length) def.drill(items[els[0].index]); } : undefined,
+      onHover: def.drill ? (e, els) => { e.native.target.style.cursor = els.length ? "pointer" : "default"; } : undefined,
       plugins: {
         legend: { display: round || def.key === "staff_progress", position: "bottom", rtl: !IS_EN, labels: { font } },
         tooltip: { rtl: !IS_EN, bodyFont: font, titleFont: font },
@@ -110,7 +122,7 @@ async function load(el) {
   el.querySelector("#dash-title").textContent = d.layout.headings.dashboard_title;
   el.querySelector("#dash-intro").textContent = d.layout.headings.dashboard_intro;
   const visibleCards = d.layout.cards.filter((c) => c.visible);
-  const visibleCharts = d.layout.charts.filter((c) => c.visible);
+  const visibleCharts = d.layout.charts.filter((c) => c.visible && c.key !== "staff_progress"); // 2.1.0: personal use
   const body = el.querySelector("#dash-body");
   body.innerHTML = `
     ${d.demo_mode ? `<div class="alert mh-demo-banner d-flex gap-2 align-items-start" role="alert" id="dash-demo-banner">
@@ -145,13 +157,33 @@ async function load(el) {
     </div>`;
   if (d.pipeline) body.insertAdjacentHTML("beforeend", pipelineHtml(d.pipeline));
   icons(body);
+  if (!d.demo_mode) {
+    body.querySelectorAll("[data-card]").forEach((c) => {
+      const go = () => { location.hash = drillHref("card", c.dataset.card); };
+      const stat = c.querySelector(".mh-stat");
+      stat.classList.add("mh-clickable"); stat.setAttribute("role", "link"); stat.tabIndex = 0;
+      stat.title = t("افتح السيناريوهات في السجل");
+      stat.addEventListener("click", go);
+      stat.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+    });
+    const PC = { awaiting: "#/scenarios?stage_group=requests", overdue: "#/scenarios?lifecycle_stage=in_development", changes: "#/improvements" };
+    body.querySelectorAll("[data-pcard]").forEach((c) => {
+      const stat = c.querySelector(".mh-stat");
+      stat.classList.add("mh-clickable"); stat.setAttribute("role", "link"); stat.tabIndex = 0;
+      const go = () => { location.hash = PC[c.dataset.pcard]; };
+      stat.addEventListener("click", go);
+      stat.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+    });
+  }
   if (window.Chart) {
     visibleCharts.forEach((c) => {
       const canvas = body.querySelector(`[data-chart="${c.key}"] canvas`);
-      if (canvas) drawChart(canvas, c, d.charts[c.key]);
+      const drill = !d.demo_mode && DRILL_CHARTS.includes(c.key) ? (it) => { location.hash = drillHref("chart", c.key, it.label); } : null;
+      if (canvas) drawChart(canvas, { ...c, drill }, d.charts[c.key]);
     });
     const pc = body.querySelector("#dash-pipeline-chart canvas");
-    if (pc) drawChart(pc, { key: "pipeline_stages", type: "bar", title: "عدد السيناريوهات في كل مرحلة" }, d.pipeline.stages);
+    if (pc) drawChart(pc, { key: "pipeline_stages", type: "bar", title: "عدد السيناريوهات في كل مرحلة",
+      drill: (it) => { location.hash = `#/scenarios?lifecycle_stage=${encodeURIComponent(it.key)}`; } }, d.pipeline.stages);
   }
   return d;
 }
@@ -201,7 +233,7 @@ function pipelineHtml(p) {
 export async function render(el, { ctx }) {
   try { state = JSON.parse(sessionStorage.getItem(KEY) || "{}"); } catch { state = {}; }
   const opts = await api("/dashboard/filter-options");
-  if (!opts.assignees.length) delete state.assignee_id;
+  delete state.assignee_id; // 2.1.0: no "responsible employee" filter in personal use
   el.innerHTML = `
     <div class="mh-page-head">
       <div><h1 id="dash-title">${t("لوحة المعلومات")}</h1><p id="dash-intro"></p></div>

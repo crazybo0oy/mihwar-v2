@@ -12,6 +12,7 @@ from app.security.catalog import ADMIN_ROLE, PERMISSIONS, RELEASE_COMPANIONS, RE
 from app.security.passwords import hash_password, password_policy_errors
 from app.services import audit
 from app.services.reference_catalog import SYSTEM_OPTIONS
+from app.services.srs_catalog import FIXED_EN as SRS_FIXED_EN
 
 log = logging.getLogger("mihwar")
 
@@ -28,7 +29,7 @@ DEFAULT_SETTINGS: dict[str, tuple[str, str, str, str, bool]] = {
     "reference_prefix": ("MIH-SC", "string", "scenarios", "بادئة الرقم المرجعي للسيناريو", False),
     "display_timezone": ("Asia/Dubai", "string", "general", "المنطقة الزمنية للعرض", True),
     # 2.0.0: separation of duties for request approval: off | warn (default) | enforce
-    "sod_request_approval": ("warn", "string", "workflow", "فصل المهام في اعتماد طلبات التصميم", False),
+    "sod_request_approval": ("off", "string", "workflow", "فصل المهام في اعتماد طلبات التصميم", False),
 }
 
 
@@ -125,7 +126,8 @@ def sync_reference_data(db: Session) -> None:
         for i, (code, name_ar, name_en) in enumerate(options):
             if (category, code) not in existing:
                 db.add(ReferenceData(category=category, code=code, name_ar=name_ar, name_en=name_en,
-                                     sort_order=(i + 1) * 10, is_system=True))
+                                     sort_order=(i + 1) * 10, is_system=True,
+                                     description=SRS_FIXED_EN.get(code) if category == "srs_section" else None))
     db.flush()
 
 

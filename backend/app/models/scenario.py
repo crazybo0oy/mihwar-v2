@@ -13,6 +13,7 @@ from datetime import date, datetime
 from sqlalchemy import (
     BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, Uuid,
 )
+from sqlalchemy import event
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql.elements import conv
 
@@ -62,6 +63,7 @@ class Scenario(UUIDPrimaryKey, AuditMixin, Base):
     main_category_id: Mapped[uuid.UUID | None] = ref_fk()
     sub_category_id: Mapped[uuid.UUID | None] = ref_fk()
     training_type_id: Mapped[uuid.UUID | None] = ref_fk()
+    virtual_type_id: Mapped[uuid.UUID | None] = ref_fk()  # 2.1.0
     simulation_type_id: Mapped[uuid.UUID | None] = ref_fk()
     operational_status_id: Mapped[uuid.UUID | None] = ref_fk()
     created_on: Mapped[date | None] = mapped_column(Date)
@@ -379,3 +381,14 @@ class Attachment(UUIDPrimaryKey, AuditMixin, Base):
     sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     description: Mapped[str | None] = mapped_column(String(500))
     is_cover: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
+# 2.1.0 (owner's choice 2026-12-19): one entity only. The beneficiary always equals the requesting entity, so the
+# existing charts, filters and reports that read the beneficiary keep showing the same entity.
+@event.listens_for(ScenarioAdministrative, "before_insert")
+@event.listens_for(ScenarioAdministrative, "before_update")
+def _one_entity(_mapper, _conn, row) -> None:
+    if row.requesting_entity_id is not None:
+        row.beneficiary_entity_id = row.requesting_entity_id
+    elif row.beneficiary_entity_id is not None:
+        row.requesting_entity_id = row.beneficiary_entity_id

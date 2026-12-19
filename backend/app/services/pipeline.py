@@ -202,9 +202,9 @@ def cr_close_days(cr: CR) -> int | None:
 
 
 # ------------------------------------------------------------------ KPIs
-def kpi_values(db: Session, cu: CurrentUser) -> dict[str, tuple]:
-    """code -> (numerator, denominator, value) for the six process KPIs (2.0.0)."""
-    rows = scenarios(db, cu)
+def kpi_values(db: Session, cu: CurrentUser, f: dict | None = None) -> dict[str, tuple]:
+    """code -> (numerator, denominator, value) for the six process KPIs (2.0.0). 2.1.0: optional period `f`."""
+    rows = scenarios(db, cu, f)
     ids = _ids(rows)
     out = {}
     dec = [r["decision_days"] for r in rows if r["origin"] == "request" and r["decision_days"] is not None]

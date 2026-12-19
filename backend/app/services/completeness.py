@@ -34,7 +34,7 @@ REQUIRED: dict[str, list[tuple[str, str]]] = {
         ("keywords", "الكلمات المفتاحية"), ("cover[]", "الصورة التعريفية"),
     ],
     "administrative": [
-        ("requesting_entity_id", "الجهة الطالبة"), ("beneficiary_entity_id", "الجهة المستفيدة"),
+        ("requesting_entity_id", "الجهة الطالبة"),
         ("sector_id", "القطاع"), ("department_id", "الإدارة"), ("section_id", "القسم"),
         ("owner_name", "مالك السيناريو"), ("responsible_name", "المسؤول عن السيناريو"),
         ("developer_entity", "الجهة المطورة"), ("development_type", "نوع التطوير"),

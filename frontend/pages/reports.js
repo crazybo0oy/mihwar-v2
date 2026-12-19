@@ -58,7 +58,6 @@ function filterForm(code, params) {
       ${sel("requesting_id", tr("الجهة الطالبة"), options.beneficiaries)}
       ${sel("stage", tr("المرحلة"), options.stages || [])}
       ${sel("request_priority_id", tr("أولوية الطلب"), options.priorities)}` : needsScenario ? "" : `
-      ${sel("beneficiary_id", tr("الجهة المستفيدة"), options.beneficiaries)}
       ${sel("category_id", tr("نوع السيناريو"), options.categories)}
       ${sel("status_id", tr("الحالة التشغيلية"), options.statuses)}
       ${sel("data_status", tr("حالة توثيق البطاقة"), options.data_statuses)}

@@ -1,20 +1,24 @@
 """Dashboard, KPIs and reports (phase 5)."""
+import base64
+import re
 from datetime import date
 from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.errors import AppError
 from app.models.identity import User
 from app.models.organization import ReferenceData
 from app.schemas.insights import KpiDefinitionIn, KpiRecordIn
 from app.security.deps import CurrentUser, require_permission
 from app.security.sessions import client_ip
-from app.services import analytics, customization, dashboard, kpis, pipeline, reports
+from app.services import analytics, audit, customization, dashboard, kpis, performance, pipeline, reports, scenario_report
 
 router = APIRouter(tags=["لوحة المعلومات والمؤشرات والتقارير"])
 
@@ -84,6 +88,13 @@ def kpi_history(kpi_id: UUID, cu: CurrentUser = Depends(require_permission("kpis
     return {"kpi_id": str(k.id), "name_ar": k.name_ar, "items": kpis.history(db, k)}
 
 
+@router.get("/kpis/{kpi_id}/scenarios", summary="السيناريوهات المحتسبة في المؤشر (2.1.0)")
+def kpi_scenarios(kpi_id: UUID, cu: CurrentUser = Depends(require_permission("kpis.view")),
+                  db: Session = Depends(get_db)):
+    k = kpis.get_kpi(db, kpi_id)
+    return kpis.breakdown(db, cu, k)
+
+
 @router.put("/kpis/{kpi_id}", summary="تعديل بيانات تعريف المؤشر (لا يغير النتيجة المحسوبة)")
 def kpi_update(kpi_id: UUID, data: KpiDefinitionIn, request: Request,
                cu: CurrentUser = Depends(require_permission("kpis.manage")), db: Session = Depends(get_db)):
@@ -95,6 +106,76 @@ def kpi_update(kpi_id: UUID, data: KpiDefinitionIn, request: Request,
 def kpi_record(data: KpiRecordIn, request: Request, cu: CurrentUser = Depends(require_permission("kpis.manage")),
                db: Session = Depends(get_db)):
     return {"saved": kpis.record_period(db, data, cu, client_ip(request))}
+
+
+# ------------------------------------------------------------------ performance report (2.1.0)
+@router.get("/performance", summary="تقرير الأداء لفترة")
+def performance_report(date_from: date | None = None, date_to: date | None = None,
+                       cu: CurrentUser = Depends(require_permission("reports.view")), db: Session = Depends(get_db)):
+    return performance.build(db, cu, date_from, date_to)
+
+
+class PerformanceExportIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    date_from: date | None = None
+    date_to: date | None = None
+    # the page's charts as PNG data URLs, by chart key (at most 24, each under ~1.5 MB)
+    charts: dict[str, str] = Field(default_factory=dict, max_length=24)
+
+
+_CHART_KEY = re.compile(r"^[a-z_]{1,30}$")
+
+
+@router.post("/performance/export", summary="تصدير تقرير الأداء إلى Word")
+def performance_export(data: PerformanceExportIn, request: Request,
+                       cu: CurrentUser = Depends(require_permission("reports.view")), db: Session = Depends(get_db)):
+    charts: dict[str, bytes] = {}
+    for key, url in data.charts.items():
+        if not _CHART_KEY.match(key) or not url.startswith("data:image/png;base64,") or len(url) > 2_000_000:
+            raise AppError("صورة رسم بياني غير صالحة.", code="bad_chart", status_code=422)
+        try:
+            raw = base64.b64decode(url.split(",", 1)[1], validate=True)
+        except ValueError as e:
+            raise AppError("صورة رسم بياني غير صالحة.", code="bad_chart", status_code=422) from e
+        if not raw.startswith(performance.PNG):
+            raise AppError("صورة رسم بياني غير صالحة.", code="bad_chart", status_code=422)
+        charts[key] = raw
+    d = performance.build(db, cu, data.date_from, data.date_to)
+    content = performance.word(db, d, charts)
+    audit.record(db, "export", user=cu.user, ip=client_ip(request), entity_type="report", entity_label=performance.TITLE,
+                 note=f"تصدير تقرير الأداء (Word) – {performance.period_text(d)}")
+    db.commit()
+    name = f"Design-Section-Report-{d['as_of']}.docx"
+    return Response(content, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
+                             "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
+
+
+# ------------------------------------------------------------------ one scenario's performance report (2.1.0)
+_SCEN_VIEW = ("scenarios.view_all", "scenarios.view_assigned")
+
+
+@router.get("/scenarios/{scenario_id}/performance", summary="تقرير أداء السيناريو")
+def scenario_performance(scenario_id: UUID, cu: CurrentUser = Depends(require_permission(*_SCEN_VIEW)),
+                         db: Session = Depends(get_db)):
+    d = scenario_report.build(db, cu, scenario_id)
+    return d | {"parts": scenario_report.parts(d)}
+
+
+@router.get("/scenarios/{scenario_id}/performance/export", summary="تصدير تقرير أداء السيناريو إلى Word")
+def scenario_performance_export(scenario_id: UUID, request: Request,
+                                cu: CurrentUser = Depends(require_permission(*_SCEN_VIEW)), db: Session = Depends(get_db)):
+    from app.services import dossier_export
+    d = scenario_report.build(db, cu, scenario_id)
+    content = scenario_report.word(db, d)
+    audit.record(db, "export", user=cu.user, ip=client_ip(request), entity_type="scenario", entity_id=scenario_id,
+                 entity_label=d["scenario"]["ref"], note="تصدير تقرير أداء السيناريو (Word)")
+    db.commit()
+    name = dossier_export.file_name({"reference_no": d["scenario"]["ref"], "name_en": d["scenario"]["name_en"]},
+                                    "Performance-Report")
+    return Response(content, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
+                             "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
 
 
 # ------------------------------------------------------------------ reports

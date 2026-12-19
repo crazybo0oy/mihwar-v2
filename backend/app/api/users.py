@@ -1,9 +1,11 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.errors import Forbidden
 from app.models.identity import User
 from app.repositories.users import paginate, user_query
 from app.schemas.common import Message, Page
@@ -92,3 +94,18 @@ def unlock_user(user_id: UUID, request: Request,
                 cu: CurrentUser = Depends(require_permission("users.manage")), db: Session = Depends(get_db)):
     svc.unlock_user(db, svc.get_user(db, user_id), cu, client_ip(request))
     return Message(message="تم إلغاء قفل الحساب.")
+
+
+class UserPermissionsIn(BaseModel):
+    permissions: list[str] = Field(default_factory=list, max_length=200)
+    version: int = Field(ge=0)
+
+
+@router.put("/{user_id}/permissions", response_model=UserOut, summary="شاشات وصلاحيات مستخدم بعينه (2.1.0)")
+def set_user_permissions(user_id: UUID, data: UserPermissionsIn, request: Request,
+                         cu: CurrentUser = Depends(require_permission("roles.manage")),
+                         db: Session = Depends(get_db)):
+    if not cu.has("users.manage"):
+        raise Forbidden("ليست لديك صلاحية لتنفيذ هذا الإجراء.")
+    user = svc.get_user(db, user_id)
+    return to_out(svc.set_permissions(db, user, data.permissions, data.version, cu, client_ip(request)))

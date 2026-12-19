@@ -96,10 +96,55 @@ def _q(v) -> Decimal | None:
     return None if v is None else Decimal(str(v)).quantize(Decimal("0.01"), ROUND_HALF_UP)
 
 
-def compute_all(db: Session, cu: CurrentUser, rows: list[dict] | None = None) -> dict[str, tuple]:
+# code -> (counted in the numerator, in the denominator or None = every scenario). 2.1.0: shared with breakdown()
+SHARES = {
+    "inventory_completion": (lambda r: r["data_status"] == "approved", None),
+    "approved_share": (lambda r: r["data_status"] == "approved", None),
+    "active_share": (lambda r: r["status_code"] in analytics.ACTIVE, lambda r: r["status_code"]),
+    "course_linked": (lambda r: bool(r["courses"]), None),
+    "measurable_objectives": (lambda r: r["objectives_measurable"] > 0 or r["has_measurable_objectives"] is True, None),
+    "source_files": (lambda r: r["has_source_files"] is True, lambda r: r["has_source_files"] is not None),
+    "technical_docs": (lambda r: r["has_technical_docs"] is True, lambda r: r["has_technical_docs"] is not None),
+    "assessment_tools": (lambda r: r["has_assessment"] is True, lambda r: r["has_assessment"] is not None),
+    "results_measured": (lambda r: r["results_measured"], None),
+    "needs_development": (lambda r: r["recommendation"] in analytics.NEEDS_DEV_RECS or r["status_code"] == "needs_update",
+                          None),
+    "evaluated_share": (lambda r: r["eval_no"] is not None, None),
+}
+
+
+def breakdown(db: Session, cu: CurrentUser, k: KpiDefinition) -> dict:
+    """2.1.0: the KPI's own page: which scenarios count in its numerator and denominator."""
+    rows = analytics.dataset(db, cu)
+    out = []
+    if k.code in SHARES:
+        pred, base = SHARES[k.code]
+        for r in rows:
+            out.append({"id": r["id"], "reference_no": r["reference_no"], "name_ar": r["name_ar"],
+                        "in_base": bool(base(r)) if base else True, "counted": bool(pred(r))})
+        kind = "share"
+    elif k.code == "data_completeness":
+        for r in rows:
+            a, ap = r.get("answered", 0), r.get("applicable", 0)
+            out.append({"id": r["id"], "reference_no": r["reference_no"], "name_ar": r["name_ar"], "in_base": ap > 0,
+                        "counted": bool(ap) and a == ap, "detail": f"{a} / {ap}",
+                        "pct": round(a * 100 / ap) if ap else None})
+        kind = "completeness"
+    elif k.code == "card_duration":
+        for r in rows:
+            if r["approved_at"]:
+                d = max(0, (r["approved_at"].date() - r["created_at"].date()).days)
+                out.append({"id": r["id"], "reference_no": r["reference_no"], "name_ar": r["name_ar"], "in_base": True,
+                            "counted": True, "detail": f"{d}"})
+        kind = "days"
+    else:
+        kind = "none"
+    return {"kind": kind, "rows": sorted(out, key=lambda x: (not x["in_base"], not x["counted"], x["reference_no"] or ""))}
+
+
+def compute_all(db: Session, cu: CurrentUser, rows: list[dict] | None = None, f: dict | None = None) -> dict[str, tuple]:
     """code -> (numerator, denominator, value) over the scenarios visible to the user."""
     rows = rows if rows is not None else analytics.dataset(db, cu)
-    n = len(rows)
 
     def share(pred, base=None):
         base_rows = [r for r in rows if base(r)] if base else rows
@@ -107,21 +152,7 @@ def compute_all(db: Session, cu: CurrentUser, rows: list[dict] | None = None) ->
         d = len(base_rows)
         return num, d, (num * 100 / d if d else None)
 
-    out = {
-        "inventory_completion": share(lambda r: r["data_status"] == "approved"),
-        "approved_share": share(lambda r: r["data_status"] == "approved"),
-        "active_share": share(lambda r: r["status_code"] in analytics.ACTIVE, base=lambda r: r["status_code"]),
-        "course_linked": share(lambda r: bool(r["courses"])),
-        "measurable_objectives": share(lambda r: r["objectives_measurable"] > 0 or r["has_measurable_objectives"] is True),
-        "source_files": share(lambda r: r["has_source_files"] is True, base=lambda r: r["has_source_files"] is not None),
-        "technical_docs": share(lambda r: r["has_technical_docs"] is True,
-                                base=lambda r: r["has_technical_docs"] is not None),
-        "assessment_tools": share(lambda r: r["has_assessment"] is True, base=lambda r: r["has_assessment"] is not None),
-        "results_measured": share(lambda r: r["results_measured"]),
-        "needs_development": share(lambda r: r["recommendation"] in analytics.NEEDS_DEV_RECS
-                                   or r["status_code"] == "needs_update"),
-        "evaluated_share": share(lambda r: r["eval_no"] is not None),
-    }
+    out = {code: share(pred, base) for code, (pred, base) in SHARES.items()}
     # Data completeness: pooled answered / applicable over all visible scenarios
     ans = sum(r.get("answered", 0) for r in rows)
     app_ = sum(r.get("applicable", 0) for r in rows)
@@ -140,7 +171,7 @@ def compute_all(db: Session, cu: CurrentUser, rows: list[dict] | None = None) ->
     out["card_duration"] = (sum(durs), len(durs), sum(durs) / len(durs) if durs else None)
     # 2.0.0: process KPIs (their own source; the 14 registry KPIs above are unchanged)
     from app.services import pipeline
-    out.update(pipeline.kpi_values(db, cu))
+    out.update(pipeline.kpi_values(db, cu, f))
     return out
 
 

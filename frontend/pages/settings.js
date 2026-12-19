@@ -3,7 +3,7 @@ import { IS_EN, t as tr, tn } from "../assets/js/i18n.js";
 // names, the isolated demo display mode, Excel/CSV import with preview, and the full export.
 import { api, download, upload, validationMessage } from "../assets/js/api.js";
 import { MENU } from "../assets/js/menu.js";
-import { applyTheme, loadTheme } from "../assets/js/theme.js";
+import { applyPrint, applyTheme, loadTheme } from "../assets/js/theme.js";
 import { closeModal, confirmDialog, emptyState, esc, fmtDateTime, fmtNumber, icons, openModal, setBusy, toast } from "../assets/js/ui.js";
 
 let dirty = false;
@@ -18,14 +18,17 @@ const TABS = [
   ["layout", tr("عناصر لوحة المعلومات"), ["settings.manage"]],
   ["menus", tr("أسماء القوائم"), ["settings.manage"]],
   ["requests", tr("الطلبات والتذكيرات"), ["settings.manage"]],
+  ["srs", tr("وثيقة المتطلبات"), ["settings.manage"]],
   ["demo", tr("وضع العرض التجريبي"), ["demo.manage"]],
   ["import", tr("استيراد البيانات"), ["data.import"]],
   ["export", tr("تصدير جميع البيانات"), ["data.export"]],
+  ["backup", tr("النسخ الاحتياطي والتحديث"), ["data.export"]],
 ];
 
 export async function render(el, { ctx, params }) {
   dirty = false;
-  const tabs = TABS.filter(([, , p]) => ctx.has(...p));
+  const isAdmin = (ctx.me?.roles || []).some((r) => r.code === "admin");
+  const tabs = TABS.filter(([k, , p]) => ctx.has(...p) && (k !== "backup" || isAdmin));
   const tab = tabs.find(([k]) => k === params.get("tab")) ? params.get("tab") : tabs[0][0];
   el.innerHTML = `
     <div class="mh-page-head"><div><h1>${tr("إعدادات النظام")}</h1>
@@ -35,7 +38,7 @@ export async function render(el, { ctx, params }) {
     </ul>
     <div id="st-body"><div class="mh-loading" role="status">${tr("جار التحميل...")}</div></div>`;
   const body = el.querySelector("#st-body");
-  const fn = { identity, look, layout, menus, requests: sodTab, demo, import: importTab, export: exportTab }[tab];
+  const fn = { identity, look, layout, menus, requests: sodTab, srs: srsTab, demo, import: importTab, export: exportTab, backup: backupTab }[tab];
   await fn(body, ctx, params);
   icons(body);
 }
@@ -50,11 +53,7 @@ async function sodTab(body) {
     ["enforce", tr("منع"), tr("يمنع من سجل الطلب أو أعد دراسته من اعتماده. يستخدم عند وجود معتمد ثان في الفريق.")],
   ];
   body.innerHTML = `<form class="mh-card" id="sod-form" novalidate><div class="mh-card-body">
-      <p class="small text-muted">${tr("ينطبق على قرار اعتماد طلبات التصميم. الرفض والتأجيل غير مشمولين.")}</p>
-      ${MODES.map(([k, l, h]) => `<div class="form-check mb-2"><input class="form-check-input" type="radio" name="mode" id="sod-${k}" value="${k}" ${k === cur ? "checked" : ""}>
-        <label class="form-check-label" for="sod-${k}"><strong>${l}</strong><div class="small text-muted">${h}</div></label></div>`).join("")}
-      <a class="small" href="#/scenarios">${tr("لعرض الاعتمادات الذاتية: سجل السيناريوهات ← فلتر \"الاعتمادات الذاتية فقط\".")}</a>
-      <hr>
+      <input type="hidden" name="mode" value="${esc(cur || "off")}"><!-- 2.1.0: separation of duties not shown in personal use -->
       <label class="form-label" for="sod-alert">${tr("تنبيه الطلبات بانتظار القرار بعد (يوم)")}</label>
       <input type="number" class="form-control" style="max-width:10rem" id="sod-alert" name="decision_alert_days" min="1" max="365" value="${esc(String(wf.decision_alert_days ?? 7))}">
       <div class="form-text">${tr("يرسل إشعار مرة واحدة لمن يعتمد الطلبات عن كل طلب تجاوز هذه المدة منذ تاريخه دون قرار. الافتراضي 7 أيام.")}</div>
@@ -75,7 +74,49 @@ async function sodTab(body) {
     try {
       const reminders = {};
       form.querySelectorAll("[data-rem]").forEach((i) => { reminders[i.dataset.rem] = Number(i.value); });
-      await api("/settings/workflow", { method: "PUT", body: { mode: form.querySelector('[name="mode"]:checked').value, decision_alert_days: Number(form.querySelector("#sod-alert").value) || 7, reminders } });
+      await api("/settings/workflow", { method: "PUT", body: { mode: form.querySelector('[name="mode"]').value, decision_alert_days: Number(form.querySelector("#sod-alert").value) || 7, reminders } });
+      dirty = false;
+      toast(tr("تم حفظ الإعداد."));
+    } catch (err) { toast(validationMessage(err), "error"); } finally { setBusy(btn, false); }
+  });
+}
+
+// ------------------------------------------------------------------ 2.1.0: SRS document texts (cover + approval page)
+async function srsTab(body) {
+  const d = await api("/settings/srs-document");
+  const L = { srs_org_name: tr("اسم الجهة"), srs_center_name: tr("اسم المركز"), srs_dept_name: tr("اسم القسم"),
+    srs_doc_title: tr("عنوان الوثيقة"), srs_language: tr("اللغة الافتراضية للوثائق الجديدة"), srs_approval_text: tr("نص صفحة الاعتماد"),
+    srs_signatories: tr("جهات التوقيع") };
+  const text = (k, help = "") => `<div class="col-md-6"><label class="form-label" for="srs-${k}">${L[k]}</label>
+      <input type="text" class="form-control" id="srs-${k}" data-k="${k}" maxlength="200" value="${esc(d[k] || "")}">${help ? `<div class="form-text">${help}</div>` : ""}</div>`;
+  body.innerHTML = `<form class="mh-card" id="srs-form" novalidate><div class="mh-card-body">
+      <p class="small text-muted">${tr("تظهر هذه النصوص في غلاف كل وثيقة متطلبات وصفحة الاعتماد عند التصدير والطباعة. الغلاف بدون شعارات.")}</p>
+      <div class="row g-3">
+        ${text("srs_org_name")}${text("srs_center_name")}${text("srs_dept_name")}
+        ${text("srs_doc_title", tr("يضاف اسم السيناريو بعده تلقائيا."))}
+        <div class="col-md-6"><label class="form-label" for="srs-srs_language">${L.srs_language}</label>
+          <select class="form-select" id="srs-srs_language" data-k="srs_language">
+            <option value="ar" ${d.srs_language !== "en" ? "selected" : ""}>العربية</option>
+            <option value="en" ${d.srs_language === "en" ? "selected" : ""}>English</option></select>
+          <div class="form-text">${tr("تختار اللغة عند إنشاء كل وثيقة، وهذه هي المختارة مسبقًا. قسم الخطوات وصفحة الاعتماد بالعربية دائما.")}</div></div>
+        <div class="col-12"><label class="form-label" for="srs-srs_approval_text">${L.srs_approval_text}</label>
+          <textarea class="form-control" id="srs-srs_approval_text" data-k="srs_approval_text" rows="4" dir="auto" maxlength="2000">${esc(d.srs_approval_text || "")}</textarea>
+          <div class="form-text">${tr("يمكن استخدام: {scenario} اسم السيناريو، {entity} الجهة الطالبة، {dept} القسم، {center} المركز، {org} الجهة.")}</div></div>
+        <div class="col-md-6"><label class="form-label" for="srs-srs_signatories">${L.srs_signatories}</label>
+          <textarea class="form-control" id="srs-srs_signatories" data-k="srs_signatories" rows="4" dir="auto" maxlength="600">${esc(d.srs_signatories || "")}</textarea>
+          <div class="form-text">${tr("جهة في كل سطر، أربع جهات كحد أقصى.")}</div></div>
+      </div></div>
+    <div class="mh-card-foot"><button type="submit" class="btn btn-primary" id="srs-save"><i data-lucide="save"></i> ${tr("حفظ")}</button></div></form>`;
+  const form = body.querySelector("#srs-form");
+  markDirty(form);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = body.querySelector("#srs-save");
+    setBusy(btn, true);
+    try {
+      const data = {};
+      form.querySelectorAll("[data-k]").forEach((i) => { data[i.dataset.k] = i.value; });
+      await api("/settings/srs-document", { method: "PUT", body: data });
       dirty = false;
       toast(tr("تم حفظ الإعداد."));
     } catch (err) { toast(validationMessage(err), "error"); } finally { setBusy(btn, false); }
@@ -129,6 +170,10 @@ async function identity(body) {
 async function look(body) {
   const g = await api("/settings/ui");
   const c = g.config.colors;
+  const pc = g.config.print;
+  const pub = g.public.print || {};
+  const PLABELS = { navy: tr("اللون الأساسي (الترويسة والغلاف)"), gold: tr("لون الإبراز (الخطوط والمرحلة الحالية)"), red: tr("لون التنبيه (المسودة والحالة)"), sky: tr("اللون الفاتح (الجداول)") };
+  const POSITIONS = { above: tr("فوق العنوان"), below: tr("تحت العنوان"), none: tr("بدون") };
   const labels = { navy: tr("الكحلي الداكن (الأساسي)"), blue: tr("الأزرق الرسمي"), gold: tr("الذهبي"), red: tr("الأحمر الداكن"), bg: tr("لون الخلفية"), sidebar: tr("لون القائمة الجانبية") };
   body.innerHTML = `
     <form class="mh-card mb-3" id="sl-form" novalidate><div class="mh-card-head"><h2>${tr("الألوان والخط")}</h2></div><div class="mh-card-body"><div class="row g-3">
@@ -142,6 +187,24 @@ async function look(body) {
     </div><p class="small text-muted mt-3 mb-0">${tr("تتم معاينة الألوان مباشرة، ولا تحفظ إلا بعد الضغط على «حفظ».")}</p></div>
     <div class="mh-card-foot d-flex gap-2"><button type="submit" class="btn btn-primary" id="sl-save"><i data-lucide="save"></i> ${tr("حفظ")}</button>
       <button type="button" class="btn btn-outline-danger" id="sl-reset"><i data-lucide="rotate-ccw"></i> ${tr("استعادة التصميم الافتراضي")}</button></div></form>
+    <form class="mh-card mb-3" id="sp-form" novalidate><div class="mh-card-head"><h2>${tr("ألوان المطبوعات والترويسة")}</h2></div><div class="mh-card-body">
+      <p class="small text-muted">${tr("تطبق على غلاف وثيقة المتطلبات وصفحاتها وطباعة مراحل الطلب والتقارير وملف Word. مستقلة عن ألوان الواجهة.")}</p>
+      <div class="row g-3">
+        ${Object.entries(PLABELS).map(([k, l]) => `<div class="col-sm-6 col-lg-3"><label class="form-label" for="sp-${k}">${l}</label>
+          <div class="input-group"><input type="color" class="form-control form-control-color" id="sp-${k}" name="${k}" value="${esc(pc.colors[k])}" aria-label="${l}">
+          <input class="form-control" dir="ltr" data-pmirror="${k}" value="${esc(pc.colors[k])}" pattern="#[0-9A-Fa-f]{6}" maxlength="7" aria-label="${l} ${tr("– رمز اللون")}"></div></div>`).join("")}
+        <div class="col-sm-6 col-lg-4"><label class="form-label" for="sp-pos">${tr("اسم الجهة في الترويسة")}</label>
+          <select class="form-select" id="sp-pos" name="org_position">${Object.entries(POSITIONS).map(([k, l]) => `<option value="${k}" ${pc.org_position === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+        <div class="col-sm-6 col-lg-4 d-flex align-items-end"><div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="sp-center" name="show_center" ${pc.show_center ? "checked" : ""}>
+          <label class="form-check-label" for="sp-center">${tr("إظهار اسم المركز مع اسم الجهة")}</label></div></div>
+        <div class="col-lg-4"><label class="form-label" for="sp-foot">${tr("نص التذييل")}</label>
+          <input class="form-control" id="sp-foot" name="footer_text" maxlength="200" dir="auto" value="${esc(pc.footer_text || "")}" placeholder="${tr("فارغ = اسم الجهة · اسم المركز")}"></div>
+      </div>
+      <div class="small text-muted mt-3 mb-1">${tr("معاينة")}</div>
+      <div class="mh-sp-preview" id="sp-prev" aria-hidden="true"></div>
+      <div class="small text-muted mt-2">${tr("أسماء الجهة والمركز تعدل من تبويب «وثيقة المتطلبات».")}</div></div>
+    <div class="mh-card-foot d-flex gap-2"><button type="submit" class="btn btn-primary" id="sp-save"><i data-lucide="save"></i> ${tr("حفظ")}</button>
+      <button type="button" class="btn btn-outline-secondary" id="sp-default"><i data-lucide="rotate-ccw"></i> ${tr("الألوان المعتمدة")}</button></div></form>
     <div class="mh-card"><div class="mh-card-head"><h2>${tr("الشعار المعتمد")}</h2></div><div class="mh-card-body">
       <p class="small text-muted">${tr("يقبل ملف PNG أو JPG حتى 1 ميجابايت. لا ترفع شعار أي جهة رسمية إلا بعد اعتماده.")}</p>
       <div class="d-flex gap-3 align-items-center flex-wrap">
@@ -173,6 +236,56 @@ async function look(body) {
       await api("/settings/ui", { method: "PUT", body: { config: { ...cur.config, ...read() }, version: cur.version } });
       dirty = false;
       toast(tr("تم حفظ الألوان والخط."));
+    } catch (err) { toast(validationMessage(err), "error"); }
+    setBusy(btn, false);
+  });
+  // 2.1.0: print palette + header layout, previewed live
+  const pf = body.querySelector("#sp-form");
+  markDirty(pf);
+  const readPrint = () => {
+    const f = pf.elements;
+    const colors = {};
+    Object.keys(PLABELS).forEach((k) => { colors[k] = f[k].value.toUpperCase(); });
+    return { colors, org_position: f.org_position.value, show_center: f.show_center.checked, footer_text: f.footer_text.value.trim() };
+  };
+  const preview = () => {
+    const p = readPrint();
+    applyPrint({ ...pub, ...p });
+    const org = esc(pub.org_name || tr("اسم الجهة"));
+    const center = p.show_center ? esc(pub.center_name || "") : "";
+    const orgLine = `<div class="mh-sp-org">${org}${center ? ` · ${center}` : ""}</div>`;
+    const foot = esc(p.footer_text || [pub.org_name, p.show_center ? pub.center_name : ""].filter(Boolean).join(" · "));
+    body.querySelector("#sp-prev").innerHTML = `<div class="mh-doc-head">${p.org_position === "above" ? orgLine : ""}
+        <div class="mh-doc-title">${tr("دراسة طلب التصميم")}</div>${p.org_position === "below" ? orgLine : ""}</div>
+      <div class="mh-doc-steps"><span class="done">${tr("طلب جديد")}</span><span class="current">${tr("قيد الدراسة")}</span><span>${tr("معتمد للتنفيذ")}</span></div>
+      <div class="d-flex justify-content-between align-items-center px-3"><strong class="mh-doc-h">${tr("اسم السيناريو")}</strong><span class="mh-doc-badge">${tr("مسودة")}</span></div>
+      <table class="mh-doc-table mx-3"><tbody><tr><th>${tr("الجهة الطالبة")}</th><td>—</td></tr></tbody></table>
+      <div class="mh-doc-foot"><span>${foot}</span><span>1</span></div>`;
+  };
+  pf.addEventListener("input", (e) => {
+    const m = e.target.dataset.pmirror;
+    if (m && /^#[0-9A-Fa-f]{6}$/.test(e.target.value)) pf.elements[m].value = e.target.value;
+    else if (e.target.type === "color") pf.querySelector(`[data-pmirror="${e.target.name}"]`).value = e.target.value.toUpperCase();
+    preview();
+  });
+  pf.addEventListener("change", preview);
+  preview();
+  body.querySelector("#sp-default").addEventListener("click", () => {
+    Object.entries({ navy: "#083858", gold: "#C69B24", red: "#981B32", sky: "#D4E4F4" }).forEach(([k, v]) => {
+      pf.elements[k].value = v; pf.querySelector(`[data-pmirror="${k}"]`).value = v; });
+    dirty = true;
+    preview();
+  });
+  pf.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = body.querySelector("#sp-save");
+    setBusy(btn, true);
+    try {
+      const cur = await api("/settings/ui");
+      await api("/settings/ui", { method: "PUT", body: { config: { ...cur.config, print: readPrint() }, version: cur.version } });
+      dirty = false;
+      await loadTheme();
+      toast(tr("تم حفظ ألوان المطبوعات."));
     } catch (err) { toast(validationMessage(err), "error"); }
     setBusy(btn, false);
   });
@@ -359,11 +472,11 @@ async function demo(body) {
 }
 
 // ------------------------------------------------------------------ import
-const ST = { valid: ["ok", tr("صالح")], error: ["danger", tr("خطأ")], duplicate: ["warn", tr("مكرر")] };
+const ST = { valid: ["ok", tr("صالح")], error: ["danger", tr("خطأ")], duplicate: ["warn", tr("مكرر")], update: ["info", tr("تحديث")] };
 
 function batchView(box, b, reload) {
   const closed = b.status !== "preview";
-  const keyCols = ["reference_no", "name_ar", "main_category_id", "operational_status_id", "beneficiary_entity_id", "technology_id"];
+  const keyCols = ["reference_no", "name_ar", "main_category_id", "operational_status_id", "requesting_entity_id", "technology_id"];
   const cols = b.columns.filter((c) => keyCols.includes(c.key));
   box.innerHTML = `
     <div class="mh-card mt-3" id="imp-batch"><div class="mh-card-head"><h2>${tr("معاينة:")} ${esc(b.file_name)}</h2>
@@ -374,7 +487,10 @@ function batchView(box, b, reload) {
           <div class="mh-chip"><span>${tr("صالحة للاستيراد")}</span><strong id="imp-valid">${fmtNumber(b.valid_rows)}</strong></div>
           <div class="mh-chip"><span>${tr("بها أخطاء")}</span><strong id="imp-errors">${fmtNumber(b.error_rows)}</strong></div>
           <div class="mh-chip"><span>${tr("مكررة")}</span><strong id="imp-dups">${fmtNumber(b.duplicate_rows)}</strong></div>
+          ${b.update_rows ? `<div class="mh-chip"><span>${tr("تحديث سيناريو موجود")}</span><strong id="imp-upd">${fmtNumber(b.update_rows)}</strong></div>` : ""}
           ${closed && b.status === "committed" ? `<div class="mh-chip"><span>${tr("تم استيرادها")}</span><strong id="imp-done">${fmtNumber(b.imported_rows)}</strong></div>` : ""}
+          ${closed && b.result && b.result.updated ? `<div class="mh-chip"><span>${tr("تم تحديثها")}</span><strong id="imp-updated">${fmtNumber(b.result.updated)}</strong></div>` : ""}
+          ${closed && b.result && (b.result.new_entities || []).length ? `<div class="mh-chip"><span>${tr("جهات أضيفت")}</span><strong id="imp-newent">${fmtNumber(b.result.new_entities.length)}</strong></div>` : ""}
         </div>
         ${closed ? "" : `<p class="small text-muted">${tr("لن يتم استيراد أي سجل قبل الضغط على «تأكيد الاستيراد». الصفوف التي بها أخطاء أو المكررة لا تستورد؛ صححها من زر «تصحيح» أو نزّلها وعدّلها ثم ارفعها من جديد.")}</p>`}
         <div class="table-responsive"><table class="table table-sm align-middle" id="imp-rows">
@@ -384,7 +500,7 @@ function batchView(box, b, reload) {
             ${cols.map((c) => `<td>${esc(r.values[c.key] || "")}</td>`).join("")}
             <td class="small">${[...r.errors.map((x) => `<div class="text-danger">${esc(x)}</div>`), r.duplicate ? `<div class="text-warning-emphasis">${esc(r.duplicate)}</div>` : "",
               ...r.warnings.map((x) => `<div class="text-muted">${esc(x)}</div>`)].join("")}</td>
-            ${closed ? "" : `<td class="text-center">${r.status === "valid" ? `<input type="checkbox" class="form-check-input" data-skip="${r.row_no}" ${r.skip ? "checked" : ""} aria-label="${tr("استبعاد الصف")} ${r.row_no}">` : ""}</td>
+            ${closed ? "" : `<td class="text-center">${r.status === "valid" || r.status === "update" ? `<input type="checkbox" class="form-check-input" data-skip="${r.row_no}" ${r.skip ? "checked" : ""} aria-label="${tr("استبعاد الصف")} ${r.row_no}">` : ""}</td>
               <td><button type="button" class="btn btn-sm btn-outline-primary" data-fix="${r.row_no}">${tr("تصحيح")}</button></td>`}
           </tr>`).join("")}</tbody></table></div>
       </div>
@@ -411,7 +527,9 @@ function batchView(box, b, reload) {
       title: `${tr("تصحيح الصف")} ${r.row_no}`, size: "lg",
       body: `<form id="fix-form" novalidate><div class="row g-2">${b.columns.map((c) => `<div class="col-md-6">
         <label class="form-label small mb-1" for="fx-${c.key}">${esc(tr(c.label))}</label>
-        <input class="form-control form-control-sm" id="fx-${c.key}" name="${c.key}" value="${esc(r.values[c.key] || "")}"></div>`).join("")}</div>
+        ${c.kind === "lines" || (c.kind === "text" && String(r.values[c.key] || "").length > 120)
+          ? `<textarea class="form-control form-control-sm" rows="3" id="fx-${c.key}" name="${c.key}">${esc(r.values[c.key] || "")}</textarea>`
+          : `<input class="form-control form-control-sm" id="fx-${c.key}" name="${c.key}" value="${esc(r.values[c.key] || "")}">`}</div>`).join("")}</div>
         <p class="small text-muted mt-2 mb-0">${tr("الحقول المرجعية تقبل الأسماء الواردة في ورقة «القوائم المعتمدة» بالقالب.")}</p></form>`,
       footer: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${tr("إلغاء")}</button>
                <button type="button" class="btn btn-primary" id="fx-save">${tr("إعادة التحقق")}</button>`,
@@ -424,16 +542,17 @@ function batchView(box, b, reload) {
         const nb = await api(`/data/imports/${b.id}/rows/${r.row_no}`, { method: "PUT", body: { values, version: b.version } });
         closeModal();
         const nr = nb.rows.find((x) => x.row_no === r.row_no);
-        toast(nr.status === "valid" ? tr("أصبح الصف صالحا للاستيراد.") : tr("ما زال الصف يحتاج إلى تصحيح."), nr.status === "valid" ? "success" : "error");
+        const ok = nr.status === "valid" || nr.status === "update";
+        toast(ok ? tr("أصبح الصف صالحا للاستيراد.") : tr("ما زال الصف يحتاج إلى تصحيح."), ok ? "success" : "error");
         batchView(box, nb, reload);
       } catch (err) { toast(err.message, "error"); setBusy(ev.currentTarget, false); }
     });
   }));
   box.querySelector("#imp-commit").addEventListener("click", async (ev) => {
-    if (!(await confirmDialog({ title: tr("تأكيد الاستيراد"), message: `${tr("سيتم إنشاء")} ${b.valid_rows} ${tr("سيناريو جديد. الصفوف التي بها أخطاء أو المكررة أو المستبعدة لن تستورد. هل تريد المتابعة؟")}`, confirmText: tr("استيراد") }))) return;
+    if (!(await confirmDialog({ title: tr("تأكيد الاستيراد"), message: `${tr("سيتم إنشاء")} ${b.valid_rows - (b.update_rows || 0)} ${tr("سيناريو جديد")}${b.update_rows ? `${tr("، وتحديث")} ${b.update_rows} ${tr("سيناريو موجود (تملأ الحقول الفارغة فقط)")}` : ""}. ${tr("الصفوف التي بها أخطاء أو المكررة أو المستبعدة لن تستورد. هل تريد المتابعة؟")}`, confirmText: tr("استيراد") }))) return;
     try {
       const nb = await api(`/data/imports/${b.id}/commit`, { method: "POST", body: { version: b.version } });
-      toast(`${tr("تم استيراد")} ${nb.imported_rows} ${tr("سيناريو.")}`);
+      toast(`${tr("تم استيراد")} ${nb.imported_rows} ${tr("سيناريو.")}${nb.result && nb.result.updated ? ` ${tr("وتم تحديث")} ${nb.result.updated}.` : ""}`);
       batchView(box, nb, reload);
       reload();
     } catch (err) { toast(err.message, "error"); }
@@ -449,6 +568,7 @@ function batchView(box, b, reload) {
 }
 
 async function importTab(body, ctx, params) {
+  const isAdmin = (ctx?.me?.roles || []).some((r) => r.code === "admin");
   body.innerHTML = `
     <div class="mh-card"><div class="mh-card-head"><h2>${tr("استيراد السيناريوهات من Excel أو CSV")}</h2></div><div class="mh-card-body">
       <ol class="small mb-3"><li>${tr("نزّل القالب الموحد واملأه (سيناريو في كل صف).")}</li><li>${tr("ارفع الملف لعرض المعاينة: يتحقق النظام من كل صف ويكتشف المكرر.")}</li>
@@ -468,12 +588,30 @@ async function importTab(body, ctx, params) {
       <thead><tr><th>${tr("الملف")}</th><th>${tr("التاريخ")}</th><th>${tr("المستخدم")}</th><th>${tr("الحالة")}</th><th>${tr("الصفوف")}</th><th>${tr("صالحة")}</th><th>${tr("أخطاء")}</th><th>${tr("مكررة")}</th><th>${tr("مستوردة")}</th><th></th></tr></thead>
       <tbody>${h.items.map((b) => `<tr><td>${esc(b.file_name)}</td><td>${fmtDateTime(b.created_at)}</td><td>${esc(b.created_by_name || "")}</td>
         <td>${{ preview: tr("بانتظار التأكيد"), committed: tr("تم الاستيراد"), cancelled: tr("ملغاة") }[b.status]}</td><td>${b.total_rows}</td><td>${b.valid_rows}</td><td>${b.error_rows}</td><td>${b.duplicate_rows}</td><td>${b.imported_rows}</td>
-        <td><button type="button" class="btn btn-sm btn-outline-secondary" data-open="${esc(b.id)}">${tr("عرض")}</button></td></tr>`).join("")}</tbody></table></div>`
+        <td class="text-nowrap"><button type="button" class="btn btn-sm btn-outline-secondary" data-open="${esc(b.id)}">${tr("عرض")}</button>
+          ${isAdmin && b.status === "committed" ? `<button type="button" class="btn btn-sm btn-outline-warning" data-undo="${esc(b.id)}" data-name="${esc(b.file_name)}"><i data-lucide="undo-2"></i> ${tr("تراجع")}</button>` : ""}
+          <button type="button" class="btn btn-sm btn-outline-danger" data-del="${esc(b.id)}" data-name="${esc(b.file_name)}" aria-label="${esc(tr("حذف"))} ${esc(b.file_name)}"><i data-lucide="trash-2"></i></button></td></tr>`).join("")}</tbody></table></div>`
       : emptyState(tr("لا توجد عمليات استيراد سابقة."));
     icons(hist);
     hist.querySelectorAll("[data-open]").forEach((x) => x.addEventListener("click", async () => {
       batchView(prev, await api(`/data/imports/${x.dataset.open}`), loadHist);
       prev.scrollIntoView({ behavior: "smooth" });
+    }));
+    hist.querySelectorAll("[data-undo]").forEach((x) => x.addEventListener("click", async () => {
+      const ok = await confirmDialog({ title: tr("التراجع عن الاستيراد"), danger: true, confirmText: tr("تراجع وحذف"),
+        message: `${x.dataset.name}: ` + tr("تحذف نهائيا السيناريوهات الجديدة التي أنشأتها هذه العملية بكل بياناتها، ولا يمكن التراجع عن ذلك. السيناريوهات التي حدّثتها فقط لا تحذف. ننصح بتنزيل نسخة كاملة أولا.") });
+      if (!ok) return;
+      try {
+        const r = await api(`/data/imports/${x.dataset.undo}/undo`, { method: "POST" });
+        prev.innerHTML = ""; toast(tr("تم التراجع. عدد السيناريوهات المحذوفة: ") + r.deleted); loadHist();
+      } catch (err) { toast(err.message, "error"); }
+    }));
+    hist.querySelectorAll("[data-del]").forEach((x) => x.addEventListener("click", async () => {
+      const ok = await confirmDialog({ title: tr("حذف من السجل"), danger: true, confirmText: tr("حذف"),
+        message: `${x.dataset.name}: ` + tr("تحذف العملية من سجل الاستيراد فقط، ولا تتأثر السيناريوهات التي استوردتها.") });
+      if (!ok) return;
+      try { await api(`/data/imports/${x.dataset.del}`, { method: "DELETE" }); prev.innerHTML = ""; toast(tr("تم الحذف من السجل")); loadHist(); }
+      catch (err) { toast(err.message, "error"); }
     }));
   };
   body.querySelector("#imp-template").addEventListener("click", () => download("/data/import/template").catch((e) => toast(e.message, "error")));
@@ -507,5 +645,78 @@ async function exportTab(body) {
     setBusy(e.currentTarget, true, tr("جار التصدير..."));
     try { toast(tr("تم تنزيل ") + (await download("/data/export"))); } catch (err) { toast(err.message, "error"); }
     setBusy(e.currentTarget, false);
+  });
+}
+
+// ------------------------------------------------------------------ 2.1.0: full backup / restore (administrator)
+async function backupTab(body) {
+  body.innerHTML = `<div class="mh-card mb-3"><div class="mh-card-head"><h2>${tr("تحديث النظام")}</h2></div><div class="mh-card-body" id="up-box">
+      <p>${tr("بعد نسخ تحسينات جديدة إلى مجلد محور، اضغط هنا: يعيد النظام تشغيل نفسه ويطبّق التحديثات، ثم تُفتح الصفحة من جديد خلال دقيقة تقريبًا.")}</p>
+      <button type="button" class="btn btn-primary" id="up-go" disabled><i data-lucide="refresh-cw"></i> ${tr("تحديث النظام")}</button>
+      <div class="small text-muted mt-2 mh-hidden" id="up-na">${tr("هذا الزر يعمل فقط عند تشغيل محور على Windows دون Docker.")}</div>
+    </div></div>
+    <div class="mh-card mb-3"><div class="mh-card-head"><h2>${tr("تنزيل نسخة كاملة")}</h2></div><div class="mh-card-body">
+      <p>${tr("ملف واحد فيه كل بيانات النظام والمرفقات والشعار وقالب Word. استخدمه لحفظ نسخة عندك، أو لنقل محور إلى كمبيوتر آخر.")}</p>
+      <ul class="small"><li>${tr("الملف يحتوي على كل البيانات وكلمات المرور المشفرة: احفظه في مكان آمن.")}</li>
+        <li>${tr("أنصح بتنزيل نسخة كل أسبوع، وقبل أي تحديث للنظام.")}</li></ul>
+      <button type="button" class="btn btn-primary" id="bk-down"><i data-lucide="download"></i> ${tr("تنزيل نسخة كاملة")}</button>
+    </div></div>
+    <div class="mh-card"><div class="mh-card-head"><h2>${tr("استيراد نسخة")}</h2></div><div class="mh-card-body">
+      <div class="alert alert-warning small">${tr("الاستيراد يستبدل كل البيانات الحالية ببيانات النسخة. يحفظ النظام قبلها نسخة أمان تلقائية من بياناتك الحالية.")}</div>
+      <ul class="small"><li>${tr("النسخة يجب أن تكون من نفس إصدار محور. حدّث الجهازين لنفس الإصدار أولًا.")}</li>
+        <li>${tr("بعد الاستيراد تخرج من النظام، وتدخل باسم المستخدم وكلمة المرور الموجودين في النسخة.")}</li></ul>
+      <input type="file" class="form-control mb-2" id="bk-file" accept=".zip,application/zip" aria-label="${esc(tr("ملف النسخة (ZIP)"))}">
+      <button type="button" class="btn btn-danger" id="bk-up" disabled><i data-lucide="upload"></i> ${tr("استيراد النسخة")}</button>
+    </div></div>`;
+  const upGo = body.querySelector("#up-go");
+  api("/system/restart").then((r) => {
+    if (r.available) upGo.disabled = false; else body.querySelector("#up-na").classList.remove("mh-hidden");
+  }).catch(() => body.querySelector("#up-na").classList.remove("mh-hidden"));
+  upGo.addEventListener("click", async () => {
+    const ok = await confirmDialog({ title: tr("تحديث النظام"), confirmText: tr("تحديث الآن"),
+      message: tr("سيتوقف النظام لحظات ثم يعود بالتحديثات الجديدة. احفظ أي عمل مفتوح قبل المتابعة.") });
+    if (!ok) return;
+    setBusy(upGo, true, tr("جار التحديث..."));
+    try { await api("/system/restart", { method: "POST" }); } catch (err) { toast(err.message, "error"); setBusy(upGo, false); return; }
+    const box = body.querySelector("#up-box");
+    box.insertAdjacentHTML("beforeend", `<div class="alert alert-info small mt-2" id="up-wait">${tr("جار إعادة التشغيل وتطبيق التحديثات... لا تغلق الصفحة.")}</div>`);
+    const started = Date.now();
+    let down = false;
+    const poll = async () => {
+      let up = false;
+      try { up = (await fetch("/api/health", { cache: "no-store" })).ok; } catch { up = false; }
+      if (!up) down = true;
+      if (up && (down || Date.now() - started > 20000)) { location.reload(); return; }
+      if (Date.now() - started > 180000) {
+        body.querySelector("#up-wait").textContent = tr("استغرق التحديث وقتًا أطول من المعتاد. إن لم يعد النظام، شغّل start_mihwar_native.bat وراجع ملف restart.log في مجلد logs.");
+        return;
+      }
+      setTimeout(poll, 2000);
+    };
+    setTimeout(poll, 3000);
+  });
+  body.querySelector("#bk-down").addEventListener("click", async (e) => {
+    setBusy(e.currentTarget, true, tr("جار تجهيز النسخة..."));
+    try { toast(tr("تم تنزيل ") + (await download("/data/backup"))); } catch (err) { toast(err.message, "error"); }
+    setBusy(e.currentTarget, false);
+  });
+  const file = body.querySelector("#bk-file");
+  const btn = body.querySelector("#bk-up");
+  file.addEventListener("change", () => { btn.disabled = !file.files.length; });
+  btn.addEventListener("click", async () => {
+    const f = file.files[0];
+    if (!f) return;
+    const ok = await confirmDialog({ title: tr("استيراد النسخة"), danger: true, confirmText: tr("استيراد واستبدال"),
+      message: tr("سيتم استبدال كل البيانات الحالية ببيانات الملف") + ` "${f.name}". ` + tr("هل تريد المتابعة؟") });
+    if (!ok) return;
+    setBusy(btn, true, tr("جار الاستيراد..."));
+    const fd = new FormData();
+    fd.append("file", f);
+    try {
+      const r = await upload("/data/backup/restore", fd);
+      body.innerHTML = `<div class="alert alert-success">${esc(tr("تم استيراد النسخة"))}: ${esc(fmtNumber(r.rows))} ${esc(tr("سجل"))}، ${esc(fmtNumber(r.files))} ${esc(tr("ملف"))}.
+        ${esc(tr("نسخة الأمان قبل الاستيراد"))}: ${esc(r.safety_copy)}<br>${esc(tr("سجّل الدخول من جديد."))}</div>
+        <a class="btn btn-primary" href="login.html">${esc(tr("تسجيل الدخول"))}</a>`;
+    } catch (err) { toast(err.message, "error"); setBusy(btn, false); }
   });
 }

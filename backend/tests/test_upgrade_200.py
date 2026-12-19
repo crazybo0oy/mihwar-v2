@@ -114,7 +114,11 @@ def test_upgrade_from_110_keeps_the_14_kpi_values():
         eng.dispose()
         command.upgrade(cfg, "head")
         after, raw, codes = _new_kpis()
-        assert after == before
+        # 2.1.0 (owner's choice): one entity only, so the separate beneficiary field no longer counts in data
+        # completeness; every other KPI value is unchanged
+        changed = {"data_completeness"}
+        assert {k: v for k, v in after.items() if k not in changed} == {k: v for k, v in before.items() if k not in changed}
+        assert after["data_completeness"][2] is not None
         assert set(kpis.PROCESS_KPIS) <= codes and len(codes) == 20
         assert all(k in raw for k in kpis.PROCESS_KPIS)
         # downgrade to 1.1.0 and back: values unchanged both ways
@@ -123,7 +127,7 @@ def test_upgrade_from_110_keeps_the_14_kpi_values():
         assert _old_kpis(old_backend, "read") == before
         eng.dispose()
         command.upgrade(cfg, "head")
-        assert _new_kpis()[0] == before
+        assert _new_kpis()[0] == after
     finally:
         eng.dispose()
         command.upgrade(cfg, "head")

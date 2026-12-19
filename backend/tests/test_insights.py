@@ -47,6 +47,15 @@ def test_dashboard_real_counts_filters_and_no_fake_values(admin):
     assert len(d["layout"]["cards"]) == 12 and len(d["layout"]["charts"]) == 10
     status_chart = {x["label"]: x["value"] for x in d["charts"]["by_status"]}
     assert status_chart["غير محدد"] == 1
+    # 2.1.0: each figure opens the register with exactly its scenarios
+    r = admin.get("/api/scenarios", params={"dash": "card:active"}).json()
+    assert r["total"] == 1 and r["items"][0]["id"] == a["id"] and r["dash_title"]
+    r = admin.get("/api/scenarios", params={"dash": "chart:by_status", "dash_label": "غير محدد"}).json()
+    assert r["total"] == 1 and r["items"][0]["name_ar"] == "سيناريو بلا حالة"
+    r = admin.get("/api/scenarios", params={"dash": "card:total", "dash_filters": f"status_id={st['active']}&x=1"}).json()
+    assert r["total"] == 1
+    assert admin.get("/api/scenarios", params={"dash": "card:nope"}).json()["total"] == 0
+    assert admin.get("/api/scenarios", params={"dash": "bad"}).status_code == 422
     # filter by status updates every figure
     f = admin.get("/api/dashboard", params={"status_id": st["active"]}).json()
     assert f["cards"]["total"]["value"] == 1 and f["cards"]["inactive"]["value"] == 0
@@ -78,6 +87,12 @@ def test_kpis_computed_with_numerator_denominator_and_period_records(admin):
     assert k["technical_docs"]["value"] == 0 and k["assessment_tools"]["value"] is None
     assert k["course_linked"]["denominator"] == 3
     assert k["approved_share"]["value"] == 0
+    # 2.1.0: each KPI opens its own page with the scenarios behind its figures
+    b = admin.get(f"/api/kpis/{k['active_share']['id']}/scenarios").json()
+    assert b["kind"] == "share"
+    rows = {r["id"]: r for r in b["rows"]}
+    assert rows[a["id"]]["in_base"] and rows[a["id"]]["counted"]
+    assert sum(r["in_base"] for r in b["rows"]) == 2 and sum(r["counted"] for r in b["rows"]) == 1
     # nothing measured yet -> None, not 0
     assert k["card_duration"]["value"] is None
     assert k["assignment_completion"]["value"] is None and k["assignment_completion"]["denominator"] == 0
@@ -234,6 +249,9 @@ def test_import_template_preview_correct_commit(admin):
     assert admin.post(f"/api/data/imports/{b['id']}/commit", json={"version": d["version"]}).status_code == 409
     hist = admin.get("/api/data/imports").json()["items"]
     assert hist[0]["imported_rows"] == 2
+    # 2.1.0: imported scenarios get their first stage-history row, so the scenario report shows a journey
+    rep = admin.get(f"/api/scenarios/{sid}/performance").json()
+    assert rep["timeline"]["has_history"] and len(rep["timeline"]["journey"]) == 1
 
 
 def test_import_keeps_old_reference_and_counter_skips_it(admin):
@@ -246,6 +264,51 @@ def test_import_keeps_old_reference_and_counter_skips_it(admin):
     one = new_scenario(admin, "جديد 1")
     two = new_scenario(admin, "جديد 2")
     assert one["reference_no"].endswith("-0001") and two["reference_no"].endswith("-0003")
+
+
+def test_import_adds_new_entity_and_fills_empty_fields_of_existing(admin):
+    """2.1.0: unknown entity is added on confirm; a row matching an existing scenario fills only empty fields."""
+    from app.services.importer import COLUMNS
+    keys = [k for k, *_ in COLUMNS]
+
+    def full(**vals):
+        return [vals.get(k, "") for k in keys]
+
+    st = opt_names(admin, "operational_status")
+    existing = new_scenario(admin, "سيناريو قائم للتحديث", keywords="كلمة أصلية")  # must NOT be overwritten
+    sid = existing["id"]
+    content = make_xlsx([
+        full(name_ar="سيناريو قائم للتحديث", keywords="كلمة من الملف", requesting_entity_id="جهة جديدة من الاستيراد",
+             description="وصف من الملف"),
+        full(name_ar="سيناريو جديد بجهة جديدة", requesting_entity_id="جهة جديدة من الاستيراد",
+             operational_status_id=st["active"]),
+        full(name_ar="سيناريو قائم للتحديث", description="صف ثان لنفس السيناريو"),
+        full(name_ar="سيناريو بقيمة خاطئة", operational_status_id="حالة غير موجودة"),
+    ])
+    b = admin.post("/api/data/imports", files={"file": ("ent.xlsx", content, "application/octet-stream")}).json()
+    by = {x["row_no"]: x for x in b["rows"]}
+    assert by[2]["status"] == "update" and by[2]["update_of"] == existing["reference_no"]
+    assert "الكلمات المفتاحية" not in by[2]["warnings"][0] and "الجهة الطالبة" in by[2]["warnings"][0]
+    assert by[3]["status"] == "valid" and any("ستضاف" in w for w in by[3]["warnings"])
+    assert by[4]["status"] == "duplicate"
+    assert by[5]["status"] == "error"  # system lists (e.g. operational status) are never extended
+    assert b["valid_rows"] == 2 and b["update_rows"] == 1
+    # nothing written during preview
+    ents = admin.get("/api/reference/items", params={"category": "entity"}).json()
+    assert not any(e["name_ar"] == "جهة جديدة من الاستيراد" for e in ents)
+    d = admin.post(f"/api/data/imports/{b['id']}/commit", json={"version": b["version"]}).json()
+    assert d["status"] == "committed" and d["imported_rows"] == 1
+    assert d["result"]["updated"] == 1 and d["result"]["new_entities"] == ["جهة جديدة من الاستيراد"]
+    ents = admin.get("/api/reference/items", params={"category": "entity"}).json()
+    assert sum(1 for e in ents if e["name_ar"] == "جهة جديدة من الاستيراد") == 1  # added once, used twice
+    after = admin.get(f"/api/scenarios/{sid}").json()
+    assert after["basic"]["keywords"] == "كلمة أصلية"          # not overwritten
+    assert after["basic"]["description"] == "وصف من الملف"    # was empty, filled
+    assert after["sections"]["administrative"]["requesting_entity_id"]
+    assert admin.get("/api/scenarios", params={"q": "سيناريو قائم للتحديث"}).json()["total"] == 1  # no duplicate created
+    # importing the same file again: nothing left to fill -> duplicates only
+    b2 = admin.post("/api/data/imports", files={"file": ("ent.xlsx", content, "application/octet-stream")}).json()
+    assert {x["row_no"]: x["status"] for x in b2["rows"]}[2] == "duplicate"
 
 
 def test_import_csv_bad_files_and_permission(admin, make_user):
@@ -383,3 +446,124 @@ def test_demo_mode_isolated_from_real_data(admin, make_user):
 
 def test_report_catalog_complete():
     assert len(reports.CATALOG) == 29
+
+
+def test_import_training_data_and_new_classifications(admin):
+    """2.1.0: classifications are added on confirm (sub-category under the row's main category); training
+    fields, objectives and skills fill empty values only."""
+    from app.services.importer import COLUMNS
+    keys = [k for k, *_ in COLUMNS]
+
+    def full(**vals):
+        return [vals.get(k, "") for k in keys]
+
+    existing = new_scenario(admin, "سيناريو تدريبي قائم")
+    sid = existing["id"]
+    content = make_xlsx([
+        full(name_ar="سيناريو تدريبي قائم", main_category_id="تصنيف رئيسي جديد", sub_category_id="تصنيف فرعي جديد",
+             training_type_id="توعية وتعليم", simulation_type_id="جولة استكشافية", target_group_id="فئة جديدة",
+             training_need="الحاجة من الملف", trainees_per_session="2", delivery_method="فردي",
+             objectives="الهدف الأول\nالهدف الثاني", skills="- مهارة أ\n- مهارة ب",
+             engine_id="محرك جديد", engine_version="5.0", multi_user="نعم", supports_arabic="لا",
+             min_specs="RTX 3080", technical_notes="Blender", devices="Meta Quest 3\nPC"),
+        full(name_ar="سيناريو بعدد خاطئ", trainees_per_session="صفر"),
+    ])
+    b = admin.post("/api/data/imports", files={"file": ("t.xlsx", content, "application/octet-stream")}).json()
+    by = {x["row_no"]: x for x in b["rows"]}
+    assert by[2]["status"] == "update"
+    assert any("التصنيفات الفرعية" in w for w in by[2]["warnings"])
+    assert by[3]["status"] == "error"
+    d = admin.post(f"/api/data/imports/{b['id']}/commit", json={"version": b["version"]}).json()
+    assert d["result"]["updated"] == 1
+    card = admin.get(f"/api/scenarios/{sid}").json()
+    tr = card["sections"]["training"]
+    assert tr["training_need"] == "الحاجة من الملف" and tr["trainees_per_session"] == 2 and tr["target_group_id"]
+    assert [o["objective_text"] for o in tr["objectives"]] == ["الهدف الأول", "الهدف الثاني"]
+    assert [x["skill_text"] for x in tr["skills"]] == ["مهارة أ", "مهارة ب"]
+    te = card["sections"]["technical"]
+    assert te["engine_id"] and te["engine_version"] == "5.0" and te["multi_user"] is True and te["supports_arabic"] is False
+    assert te["min_specs"] == "RTX 3080" and te["technical_notes"] == "Blender"
+    assert [x["device_text"] for x in te["devices"]] == ["Meta Quest 3", "PC"]
+    mains = admin.get("/api/reference/items", params={"category": "scenario_category"}).json()
+    subs = admin.get("/api/reference/items", params={"category": "scenario_subcategory"}).json()
+    main = next(m for m in mains if m["name_ar"] == "تصنيف رئيسي جديد")
+    sub = next(x for x in subs if x["name_ar"] == "تصنيف فرعي جديد")
+    assert sub["parent_id"] == main["id"] and card["basic"]["sub_category_id"] == sub["id"]
+    # a second file never replaces what is already there
+    again = make_xlsx([full(name_ar="سيناريو تدريبي قائم", training_need="قيمة أخرى", objectives="هدف آخر")])
+    b2 = admin.post("/api/data/imports", files={"file": ("t2.xlsx", again, "application/octet-stream")}).json()
+    assert b2["rows"][0]["status"] == "duplicate"
+
+
+def test_import_history_remove_keeps_scenarios(admin, make_user):
+    from app.services.importer import COLUMNS
+    content = make_xlsx([[{"name_ar": "سيناريو من عملية محذوفة"}.get(k, "") for k, *_ in COLUMNS]])
+    b = admin.post("/api/data/imports", files={"file": ("del.xlsx", content, "application/octet-stream")}).json()
+    admin.post(f"/api/data/imports/{b['id']}/commit", json={"version": b["version"]})
+    head = make_user("head-del", ["section_head"])
+    assert head.delete(f"/api/data/imports/{b['id']}").status_code == 403
+    assert admin.delete(f"/api/data/imports/{b['id']}").status_code == 204
+    assert all(x["id"] != b["id"] for x in admin.get("/api/data/imports").json()["items"])
+    assert admin.get(f"/api/data/imports/{b['id']}").status_code == 404
+    assert admin.get("/api/scenarios", params={"q": "سيناريو من عملية محذوفة"}).json()["total"] == 1
+
+
+# ------------------------------------------------------------------ performance report (2.1.0)
+def test_performance_report_period_and_sections(admin, make_user):
+    tt = opts(admin, "training_type")
+    st = opts(admin, "operational_status")
+    new_scenario(admin, "سيناريو أداء 1", training_type_id=list(tt.values())[0], operational_status_id=st["active"])
+    new_scenario(admin, "سيناريو أداء 2")
+    r = admin.get("/api/performance")
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["summary"]["total"] == 2 and d["summary"]["active"] == 1
+    assert sum(x["value"] for x in d["training_type"]) == 2
+    assert {"category", "technology", "engine", "trend", "dev", "changes", "results", "kpis"} <= set(d)
+    assert len(d["kpis"]) >= 14
+    assert d["ip"]["with"] == 0 and d["ip"]["without"] == 2 and len(d["ip"]["items"]) == 2
+    # a period in the far past holds nothing
+    d = admin.get("/api/performance", params={"date_from": "2001-01-01", "date_to": "2001-12-31"}).json()
+    assert d["summary"]["total"] == 0 and d["period"]["from"] == "2001-01-01"
+    u = make_user("perf6", ["employee"])
+    assert u.get("/api/performance").status_code in (200, 403)
+
+
+def test_performance_word_export(admin):
+    import base64
+    new_scenario(admin, "سيناريو تصدير")
+    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + bytes(64)).decode()
+    # a real 1x1 PNG so python-docx can read it
+    good = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+    r = admin.post("/api/performance/export", json={"charts": {"training_type": good, "trend": good}})
+    assert r.status_code == 200, r.text
+    from docx import Document
+    doc = Document(io.BytesIO(r.content))
+    text = "\n".join(p.text for p in doc.paragraphs)
+    assert "تقرير قسم التصميم في التطوير" in text and "الملكية الفكرية" in text
+    assert len(doc.inline_shapes) == 2
+    bad = admin.post("/api/performance/export", json={"charts": {"x": "data:image/svg+xml;base64," + png}})
+    assert bad.status_code == 422
+
+
+def test_scenario_performance_report_parts_and_word(admin, make_user):
+    s = new_scenario(admin, "سيناريو تقرير الأداء")
+    r = admin.get(f"/api/scenarios/{s['id']}/performance")
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert [p["title"] for p in d["parts"]] == ["الخلاصة والقرار", "الخط الزمني والتكلفة", "الاستخدام والنتائج والأثر",
+                                                "التقييم", "طلبات التعديل", "الوثائق والملكية الفكرية والتسليم",
+                                                "ملحق: اكتمال البيانات"]
+    assert d["summary"]["health"] in ("good", "watch", "risk") and d["summary"]["notes"]
+    # nothing measured: shown as "not measured", never zero
+    usage = next(p for p in d["parts"] if p["title"] == "الاستخدام والنتائج والأثر")["blocks"][1]["rows"]
+    assert usage[0] == ["الجلسات", "لم يتم القياس"]
+    assert d["summary"]["ip"] is False and any("ملكية فكرية" in n for n in d["summary"]["all_notes"])
+    w = admin.get(f"/api/scenarios/{s['id']}/performance/export")
+    assert w.status_code == 200 and w.headers["content-type"].startswith("application/vnd.openxmlformats")
+    from docx import Document
+    text = "\n".join(p.text for p in Document(io.BytesIO(w.content)).paragraphs)
+    assert "الخلاصة والقرار" in text and "ملحق: اكتمال البيانات" in text
+    # a user who cannot see the scenario gets nothing
+    other = make_user("srview", ["employee"])
+    assert other.get(f"/api/scenarios/{s['id']}/performance").status_code in (403, 404)

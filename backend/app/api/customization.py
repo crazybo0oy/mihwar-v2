@@ -1,19 +1,23 @@
 """UI customisation, demo display mode, import and full export (phase 5)."""
+import os
+import tempfile
 from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
+from starlette.background import BackgroundTask
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.errors import NotFound
+from app.core.errors import AppError, Forbidden, NotFound
 from app.schemas.insights import DemoIn, IdentityIn, ImportRowIn, UiConfigIn, VersionIn
 from app.schemas.scenarios import SodSettingIn
+from app.security.catalog import ADMIN_ROLE
 from app.security.deps import CurrentUser, require_permission
 from app.security.sessions import client_ip
 from app.services import customization as ui
-from app.services import data_export, importer
+from app.services import data_export, full_backup, importer
 
 router = APIRouter(tags=["تخصيص الواجهة والاستيراد والتصدير"])
 
@@ -168,6 +172,21 @@ def import_cancel(batch_id: UUID, data: VersionIn, request: Request,
     return importer.batch_out(db, b, with_rows=False)
 
 
+@router.delete("/data/imports/{batch_id}", status_code=204, summary="حذف عملية من سجل الاستيراد (لا يمس السيناريوهات)")
+def import_remove(batch_id: UUID, request: Request, cu: CurrentUser = Depends(require_permission("data.import")),
+                  db: Session = Depends(get_db)):
+    importer.remove(db, importer.get_batch(db, batch_id), cu, client_ip(request))
+    return Response(status_code=204)
+
+
+@router.post("/data/imports/{batch_id}/undo", summary="التراجع عن استيراد: حذف السيناريوهات التي أنشأها – مدير النظام")
+def import_undo(batch_id: UUID, request: Request, cu: CurrentUser = Depends(require_permission("data.import")),
+                db: Session = Depends(get_db)):
+    if ADMIN_ROLE not in cu.role_codes:
+        raise Forbidden("التراجع عن الاستيراد لمدير النظام فقط.")
+    return {"deleted": importer.undo(db, importer.get_batch(db, batch_id), cu, client_ip(request))}
+
+
 @router.get("/data/imports/{batch_id}/errors.csv", summary="تنزيل الصفوف الخاطئة والمكررة لتصحيحها")
 def import_errors(batch_id: UUID, cu: CurrentUser = Depends(require_permission("data.import")),
                   db: Session = Depends(get_db)):
@@ -184,3 +203,37 @@ def full_export(request: Request, cu: CurrentUser = Depends(require_permission("
     return Response(data, media_type="application/zip",
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
                              "Cache-Control": "private, no-store"})
+
+
+# ------------------------------------------------------------------ 2.1.0: full backup / restore (administrator)
+def _admin(cu: CurrentUser = Depends(require_permission("data.export"))) -> CurrentUser:
+    if ADMIN_ROLE not in cu.role_codes:
+        raise Forbidden("النسخ الاحتياطي الكامل لمدير النظام فقط.")
+    return cu
+
+
+@router.get("/data/backup", summary="تنزيل نسخة احتياطية كاملة (البيانات والملفات) – مدير النظام")
+def backup_download(request: Request, cu: CurrentUser = Depends(_admin), db: Session = Depends(get_db)):
+    path, name = full_backup.create_download(db, cu, client_ip(request))
+    return FileResponse(path, media_type="application/zip", background=BackgroundTask(os.unlink, path),
+                        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
+                                 "Cache-Control": "private, no-store"})
+
+
+@router.post("/data/backup/restore", summary="استيراد نسخة احتياطية كاملة تستبدل كل البيانات – مدير النظام")
+async def backup_restore(request: Request, file: UploadFile = File(...), cu: CurrentUser = Depends(_admin),
+                         db: Session = Depends(get_db)):
+    if not cu.has("data.import"):
+        raise Forbidden("ليست لديك صلاحية لتنفيذ هذا الإجراء.")
+    fd, path = tempfile.mkstemp(prefix="mihwar-restore-", suffix=".zip")
+    try:
+        size = 0
+        with os.fdopen(fd, "wb") as out:
+            while chunk := await file.read(1024 * 1024):
+                size += len(chunk)
+                if size > full_backup.MAX_BYTES:
+                    raise AppError("الملف أكبر من الحد المسموح (2 جيجابايت).", code="backup_too_large")
+                out.write(chunk)
+        return full_backup.restore(db, path, cu, client_ip(request))
+    finally:
+        os.unlink(path)

@@ -20,15 +20,24 @@ import * as evaluation from "../../pages/evaluation.js";
 import * as improvements from "../../pages/improvements.js";
 import * as kpis from "../../pages/kpis.js";
 import * as reports from "../../pages/reports.js";
+import * as performance from "../../pages/performance.js";
 import * as settings from "../../pages/settings.js";
 import * as srsPrint from "../../pages/srs-print.js";
+import * as stagePrint from "../../pages/stage-print.js";
+import * as dossierPrint from "../../pages/dossier-print.js";
+import * as tnaPrint from "../../pages/tna-print.js";
+import * as scenarioReport from "../../pages/scenario-report.js";
 import * as calendar from "../../pages/calendar.js";
 
 const PAGES = { dashboard, users, audit, profile, scenarios, "scenario-new": scenarioNew, scenario, documents, reference, assignments, review,
-  evaluation, improvements, kpis, reports, settings, "srs-print": srsPrint, calendar };
+  evaluation, improvements, kpis, reports, performance, settings, "srs-print": srsPrint, "stage-print": stagePrint, dossier: dossierPrint, "tna-print": tnaPrint, "scenario-report": scenarioReport, calendar };
 // Routes reachable by link but not listed in the menu.
 const HIDDEN_ROUTES = { scenario: { id: "scenario", perms: ["scenarios.view_all", "scenarios.view_assigned"], phase: 2, menu: "scenarios" },
-  "srs-print": { id: "srs-print", perms: ["documents.view"], phase: 2, menu: "scenarios" } };
+  "srs-print": { id: "srs-print", perms: ["documents.view"], phase: 2, menu: "scenarios" },
+  "stage-print": { id: "stage-print", perms: ["scenarios.view_all", "scenarios.view_assigned"], phase: 2, menu: "scenarios" },
+  dossier: { id: "dossier", perms: ["documents.view"], phase: 2, menu: "scenarios" },
+  "tna-print": { id: "tna-print", perms: ["documents.view"], phase: 2, menu: "scenarios" },
+  "scenario-report": { id: "scenario-report", perms: ["scenarios.view_all", "scenarios.view_assigned"], phase: 2, menu: "scenarios" } };
 
 export const ctx = {
   me: null,
@@ -62,7 +71,7 @@ function visibleMenu() {
 
 function renderMenu(active) {
   const nav = document.getElementById("mh-nav");
-  const items = visibleMenu();
+  const items = visibleMenu().filter((m) => !m.team);
   nav.innerHTML = items.map((m) => `
     <li><a href="#/${m.id}" data-id="${m.id}" class="${m.id === active ? "active" : ""}" ${m.id === active ? 'aria-current="page"' : ""} title="${esc(t(m.label))}">
       <i data-lucide="${m.icon}"></i><span>${esc(t(m.label))}</span>
@@ -93,8 +102,18 @@ window.addEventListener("beforeunload", (e) => {
   if (pageDirty()) { e.preventDefault(); e.returnValue = ""; }
 });
 
+// 2.1.0: one "back" button on every screen: the previous screen, or the dashboard when there is none.
+const NAV = [];
+function trackNav() {
+  const h = location.hash || "#/";
+  if (NAV.length > 1 && NAV[NAV.length - 2] === h) NAV.pop();
+  else if (NAV[NAV.length - 1] !== h) NAV.push(h);
+  if (NAV.length > 50) NAV.shift();
+}
+
 async function route() {
   lastHash = location.hash;
+  trackNav();
   const { id: rawId, params } = parseRoute();
   let id = rawId;
   if (ctx.me.must_change_password && id !== "profile") {
@@ -192,6 +211,10 @@ function setupLanguageSwitch() {
 // ---------- Sidebar ----------
 function setupSidebar() {
   if (localStorage.getItem("mh-sidebar") === "collapsed") document.body.classList.add("mh-collapsed");
+  document.getElementById("mh-back").addEventListener("click", () => {
+    if (NAV.length > 1) history.back();
+    else location.hash = location.hash.startsWith("#/dashboard") ? "#/scenarios" : "#/dashboard";
+  });
   document.getElementById("mh-toggle").addEventListener("click", () => {
     if (window.matchMedia("(max-width: 991.98px)").matches) {
       document.body.classList.toggle("mh-nav-open");

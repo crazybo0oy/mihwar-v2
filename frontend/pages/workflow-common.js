@@ -14,7 +14,7 @@ export const ASSIGN_STATUS = {
 };
 export const PRIORITY = { urgent: [tr("عاجلة"), "danger"], high: [tr("مرتفعة"), "warn"], medium: [tr("متوسطة"), "role"], low: [tr("منخفضة"), "off"] };
 export const WF_ACTIONS = {
-  submit: tr("إرسال للمراجعة"), return: tr("إعادة للتعديل"), forward: tr("رفع للاعتماد"), approve: tr("اعتماد البيانات"), reopen: tr("إعادة فتح البطاقة"),
+  submit: tr("إرسال للمراجعة"), withdraw: tr("تراجع عن الإرسال"), return: tr("إعادة للتعديل"), forward: tr("رفع للاعتماد"), approve: tr("اعتماد البيانات"), reopen: tr("إعادة فتح البطاقة"),
 };
 
 export const badge = (map, code) => {

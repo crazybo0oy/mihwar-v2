@@ -119,7 +119,6 @@ def test_full_development_flow_to_in_service(admin):
     meeting(admin, sid, "developers", decisions="البدء بالمرحلة الأولى")
     d = meeting(admin, sid, "requirements_approval", entity_rep_name="ممثل الجهة", entity_rep_role="مدير")
     m = mid_of(d, "requirements_approval")
-    assert close(admin, sid, m, expect=422)["error"]["code"] == "minutes_required"
     att = upload(admin, sid)
     d = close(admin, sid, m, minutes_att_id=att)
     m = next(x for x in d["meetings"] if x["id"] == m["id"])
@@ -129,7 +128,6 @@ def test_full_development_flow_to_in_service(admin):
     assert d["stage"] == "acceptance"
     m = mid_of(d, "acceptance_test")
     assert close(admin, sid, m, expect=422, minutes_att_id=att)["error"]["code"] == "result_required"
-    assert close(admin, sid, m, expect=422, result="accepted")["error"]["code"] == "minutes_required"
     d = close(admin, sid, m, result="accepted_with_notes", minutes_att_id=upload(admin, sid, "قبول.pdf"))
     assert d["acceptance_ok"] is True
     # handover -> in_service + version 1.0 + card filled automatically
@@ -198,11 +196,9 @@ def test_rejected_acceptance_returns_to_development_and_handover_needs_acceptanc
     d = close(admin, sid, mid_of(d, "acceptance_test"), result="rejected", minutes_att_id=upload(admin, sid))
     assert d["stage"] == "in_development" and d["acceptance_ok"] is False
     assert stages(admin, sid)[0] == "accept_fail"
-    # strict rule: no accepted acceptance meeting -> no handover ...
-    assert handover(admin, sid, expect=409)["error"]["code"] == "acceptance_required"
-    # ... unless overridden with a recorded reason by a user holding requests.approve
+    # 2.1.0 (personal use): handover without an accepted acceptance meeting is allowed for a user holding
+    # requests.approve; the note is optional and the skip is recorded
     head = make_user("head.hand", ["section_head"])
-    assert handover(head, sid, expect=422, override_reason="لا")["error"]["code"] == "reason_required"
     d = handover(head, sid, override_reason="اعتمدت الجهة بكتاب رسمي بعد الاجتماع")
     assert d["stage"] == "in_service" and d["handover"]["override_reason"].startswith("اعتمدت")
     h = card(admin, sid)["lifecycle"]["history"][0]
@@ -229,9 +225,13 @@ def test_responsible_programmer_cannot_test_own_phase(admin, make_user):
     d = add_phase(admin, sid, "مرحلة رئيس القسم", responsible_id=head.user["id"])
     ph = d["phases"][0]
     assert ph["responsible_name"]
-    r = test_phase(head, sid, ph, expect=403)
-    assert r["error"]["code"] == "own_phase"
-    assert next(p for p in dev(head, sid)["phases"])["can_test"] is False
+    # 2.1.0: the person put in charge of a phase gets an in-app alert
+    notes = head.get("/api/notifications").json()["items"]
+    assert any(n["type_code"] == "phase_assigned" and "مرحلة رئيس القسم" in (n["body"] or "") for n in notes)
+    # 2.1.0 (personal use): the person responsible for a phase may record its test result
+    assert next(p for p in dev(head, sid)["phases"])["can_test"] is True
+    test_phase(head, sid, ph)
+    ph = dev(admin, sid)["phases"][0]
     # the programmer may view the plan of an assigned scenario but has no phases.test
     assert admin.post("/api/assignments", json={"scenario_id": sid, "assignee_id": prog.user["id"],
                                                 "sections": ["technical"]}).status_code == 201
@@ -249,7 +249,7 @@ def test_responsible_programmer_cannot_test_own_phase(admin, make_user):
                   json={"permissions": sorted(set(role["permissions"]) | {"phases.test"}), "version": role["version"]})
     assert r.status_code == 200, r.text
     assert dev(prog, sid)["can"]["test"] is True
-    assert test_phase(prog, sid, own, expect=403)["error"]["code"] == "own_phase"
+    test_phase(prog, sid, own)
     assert test_phase(prog, sid, ph)["phases"][0]["tested_by_name"] == prog.user["full_name"]  # not theirs: allowed
     ph = dev(admin, sid)["phases"][0]
     # another specialist (employee) tests it; the tester is the logged-in user
@@ -359,3 +359,28 @@ def test_migration_0008_backfills_versions_and_downgrades(admin):
     finally:
         command.upgrade(cfg, "head")
         eng.dispose()
+
+
+def test_personal_use_reversals(admin):
+    """2.1.0: reopen a closed meeting, clear a phase test, step back from service (cancels the handover)."""
+    sid = approved_request(admin)
+    d = meeting(admin, sid, "developers")
+    m = mid_of(d, "developers")
+    d = close(admin, sid, m)
+    m = next(x for x in d["meetings"] if x["id"] == m["id"])
+    r = admin.post(f"/api/scenarios/{sid}/meetings/{m['id']}/reopen", json={"version": m["version"]})
+    assert r.status_code == 200, r.text
+    assert next(x for x in r.json()["meetings"] if x["id"] == m["id"])["status"] == "open"
+    ph = add_phase(admin, sid, "مرحلة")["phases"][0]
+    act(admin, sid, "advance")  # approved_for_execution -> in_development
+    ph = dev(admin, sid)["phases"][0]
+    ph = test_phase(admin, sid, ph)["phases"][0]
+    assert ph["test_result"] == "pass"
+    r = admin.post(f"/api/scenarios/{sid}/plan/phases/{ph['id']}/test/clear", json={"version": ph["version"]})
+    assert r.status_code == 200 and r.json()["phases"][0]["test_result"] is None
+    d = handover(admin, sid)
+    assert d["stage"] == "in_service"
+    act(admin, sid, "back")
+    assert dev(admin, sid)["handover"] is None
+    d = handover(admin, sid)  # can be handed over again
+    assert d["stage"] == "in_service"

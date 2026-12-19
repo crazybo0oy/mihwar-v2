@@ -20,7 +20,8 @@ from app.models.scenario import LIFECYCLE_STAGES
 FEASIBILITY = ("feasible", "not_feasible", "conditional")
 DECISIONS = ("approved", "rejected", "deferred")
 STAGE_ACTIONS = ("create", "start_study", "approve", "reject", "defer", "resume", "cancel", "override",
-                 "migrate", "status_sync", "dev_start", "acceptance", "accept_fail", "handover")  # last four: 2.0.0-b2
+                 "migrate", "status_sync", "dev_start", "acceptance", "accept_fail", "handover",  # 2.0.0-b2
+                 "back", "advance")  # 2.1.0
 _STAGES_SQL = ",".join(f"'{x}'" for x in LIFECYCLE_STAGES)
 
 
@@ -55,6 +56,11 @@ class ScenarioRequest(AuditMixin, Base):
     est_effort_days: Mapped[float | None] = mapped_column(Numeric(7, 1))
     resources: Mapped[str | None] = mapped_column(Text)
     risks: Mapped[str | None] = mapped_column(Text)
+    # 2.1.0: technical requirements + the programmers' technical opinion (entered by the owner after meeting them)
+    tech_requirements: Mapped[str | None] = mapped_column(Text)
+    tech_attendees: Mapped[str | None] = mapped_column(String(500))
+    tech_tools: Mapped[str | None] = mapped_column(Text)
+    tech_approach: Mapped[str | None] = mapped_column(Text)
     decision: Mapped[str | None] = mapped_column(String(10))
     decision_reason: Mapped[str | None] = mapped_column(Text)
     decided_by: Mapped[uuid.UUID | None] = mapped_column(

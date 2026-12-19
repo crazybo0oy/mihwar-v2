@@ -26,13 +26,14 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError, Conflict, Forbidden, NotFound
 from app.models.base import utcnow
 from app.models.development import (
-    MINUTES_REQUIRED, ScenarioHandover, ScenarioMeeting, ScenarioPlan, ScenarioPlanPhase, ScenarioVersion,
+    ScenarioHandover, ScenarioMeeting, ScenarioPlan, ScenarioPlanPhase, ScenarioVersion,
 )
 from app.models.identity import User
 from app.models.organization import Department, ReferenceData
 from app.models.scenario import Attachment, Scenario, ScenarioTechnical
 from app.security.deps import CurrentUser
 from app.services import audit
+from app.services.notifications import notify
 from app.services.lifecycle import _lock, _set_stage, record_history
 
 DEV_STAGES = ("approved_for_execution", "in_development", "acceptance")
@@ -205,6 +206,23 @@ def update_meeting(db: Session, s: Scenario, mid, data, cu: CurrentUser, ip) -> 
     db.commit()
 
 
+def reopen_meeting(db: Session, s: Scenario, mid, version: int, cu: CurrentUser, ip) -> None:
+    """2.1.0: reopen a closed meeting to correct it (logged). Not while an approved SRS rests on it."""
+    m = _meeting(db, s, mid)
+    _meeting_perm(cu, m.meeting_type)
+    _live(db, s, MEETING_STAGES, _cr(db, s, m.change_req_id), "meeting:" + m.meeting_type)
+    if m.status != "closed":
+        raise Conflict("الاجتماع مفتوح أصلا.", code="meeting_open")
+    _check_version(m.version, version)
+    from app.models.srs import SrsDocument
+    if db.scalar(select(SrsDocument.id).where(SrsDocument.approval_mtg_id == m.id, SrsDocument.status == "approved")):
+        raise Conflict("اعتمدت وثيقة المتطلبات على هذا الاجتماع. ألغ اعتمادها أولا.", code="meeting_in_use")
+    m.status, m.closed_by, m.closed_at, m.updated_by = "open", None, None, cu.id
+    audit.record(db, "meeting_reopen", user=cu.user, ip=ip, entity_type="scenario_meeting", entity_id=m.id,
+                 entity_label=_label(s), changes={"meeting_type": m.meeting_type})
+    db.commit()
+
+
 def close_meeting(db: Session, s: Scenario, mid, data, cu: CurrentUser, ip) -> None:
     m = _meeting(db, s, mid)
     _meeting_perm(cu, m.meeting_type)
@@ -214,9 +232,7 @@ def close_meeting(db: Session, s: Scenario, mid, data, cu: CurrentUser, ip) -> N
     _check_version(m.version, data.version)
     att_id = data.minutes_att_id or m.minutes_att_id
     att = _attachment(db, s, att_id)
-    if m.meeting_type in MINUTES_REQUIRED and att is None:
-        raise _invalid("المحضر الموقع إلزامي لإغلاق اجتماع اعتماد المتطلبات واجتماع اختبار القبول. أرفقه أولا.",
-                       "minutes_required")
+    # 2.1.0 (personal use): signed minutes are recommended, no longer required to close a meeting
     if m.meeting_type == "acceptance_test":
         if not data.result:
             raise _invalid("حدد نتيجة اختبار القبول.", "result_required")
@@ -340,6 +356,15 @@ def _phase_values(db: Session, s: Scenario, data) -> dict:
     return vals
 
 
+def _notify_responsible(db: Session, s: Scenario, ph: ScenarioPlanPhase, cu: CurrentUser) -> None:
+    """2.1.0: the person put in charge of a development phase gets an in-app alert (not when it is yourself)."""
+    if ph.responsible_id and ph.responsible_id != cu.id:
+        due = f" – التسليم المخطط {ph.planned_end.isoformat()}" if ph.planned_end else ""
+        notify(db, ph.responsible_id, "phase_assigned", "كُلّفت بمرحلة تطوير: " + s.name_ar[:150],
+               f"{s.reference_no} – {ph.name}{due}", link=f"#/scenario?id={s.id}&tab=development",
+               entity_type="plan_phase", entity_id=ph.id)
+
+
 def add_phase(db: Session, s: Scenario, data, cu: CurrentUser, ip, cr_id=None) -> ScenarioPlanPhase:
     _need(cu, "development.manage")
     cr = _cr(db, s, cr_id)
@@ -355,6 +380,7 @@ def add_phase(db: Session, s: Scenario, data, cu: CurrentUser, ip, cr_id=None) -
     db.flush()
     audit.record(db, "phase_create", user=cu.user, ip=ip, entity_type="plan_phase", entity_id=ph.id,
                  entity_label=_label(s), changes={k: v for k, v in _snap(ph, PHASE_FIELDS).items() if v is not None})
+    _notify_responsible(db, s, ph, cu)
     db.commit()
     return ph
 
@@ -364,9 +390,8 @@ def update_phase(db: Session, s: Scenario, pid, data, cu: CurrentUser, ip) -> No
     ph = _phase_live(db, s, pid)
     _check_version(ph.version, data.version)
     vals = _phase_values(db, s, data)
-    if ph.tested_by and vals["responsible_id"] == ph.tested_by and ph.responsible_id != ph.tested_by:
-        raise _invalid("لا يجوز جعل من اختبر المرحلة مسؤولا عنها.", "own_phase")
     before = _snap(ph, PHASE_FIELDS + ("sort_order",))
+    old_responsible = ph.responsible_id
     for k, v in vals.items():
         setattr(ph, k, v)
     if data.sort_order is not None:
@@ -377,6 +402,8 @@ def update_phase(db: Session, s: Scenario, pid, data, cu: CurrentUser, ip) -> No
     if changes:
         audit.record(db, "phase_update", user=cu.user, ip=ip, entity_type="plan_phase", entity_id=ph.id,
                      entity_label=_label(s), changes=changes)
+    if ph.responsible_id != old_responsible:
+        _notify_responsible(db, s, ph, cu)
     db.commit()
 
 
@@ -395,8 +422,6 @@ def archive_phase(db: Session, s: Scenario, pid, version: int, cu: CurrentUser, 
 def test_phase(db: Session, s: Scenario, pid, data, cu: CurrentUser, ip) -> None:
     _need(cu, "phases.test")
     ph = _phase_live(db, s, pid, ("in_development", "acceptance"), "test")
-    if ph.responsible_id and ph.responsible_id == cu.id:
-        raise Forbidden("لا يجوز للمسؤول عن تنفيذ المرحلة أن يسجل نتيجة اختبارها.", code="own_phase")
     _check_version(ph.version, data.version)
     att = _attachment(db, s, data.attachment_id)
     from app.services.workflow import today_local
@@ -412,6 +437,22 @@ def test_phase(db: Session, s: Scenario, pid, data, cu: CurrentUser, ip) -> None
                  entity_label=_label(s), changes={"phase": ph.name, **audit.diff(before, _snap(ph, fields))})
     from app.services.reminders import on_phase_test
     on_phase_test(db, s, ph, cu)
+    db.commit()
+
+
+def clear_phase_test(db: Session, s: Scenario, pid, version: int, cu: CurrentUser, ip) -> None:
+    """2.1.0: undo a phase test result (logged)."""
+    _need(cu, "phases.test")
+    ph = _phase_live(db, s, pid, ("in_development", "acceptance"), "test")
+    _check_version(ph.version, version)
+    if not ph.test_result:
+        raise Conflict("لا توجد نتيجة اختبار لهذه المرحلة.", code="no_test")
+    before = {"test_result": ph.test_result, "test_date": str(ph.test_date or "")}
+    ph.test_result = ph.test_date = ph.test_notes = ph.tested_by = ph.tested_at = None
+    ph.entity_joined = None
+    ph.updated_by = cu.id
+    audit.record(db, "phase_test_clear", user=cu.user, ip=ip, entity_type="plan_phase", entity_id=ph.id,
+                 entity_label=_label(s), changes={"phase": ph.name, **before})
     db.commit()
 
 
@@ -438,14 +479,10 @@ def handover(db: Session, s: Scenario, data, cu: CurrentUser, ip) -> ScenarioHan
     acc = accepted_meeting(db, s)
     override = None
     if acc is None:
-        override = (data.override_reason or "").strip()
-        if not override:
-            raise Conflict("التسليم يتطلب اجتماع اختبار قبول مغلقا بنتيجة \"معتمد\" أو \"معتمد بملاحظات\".",
-                           code="acceptance_required")
+        # 2.1.0: acceptance test is optional; the skip is recorded (with the owner's note when given)
         if not cu.has("requests.approve"):
-            raise Forbidden("تجاوز شرط اختبار القبول يتطلب صلاحية اعتماد الطلبات.", code="override_forbidden")
-        if len(override) < 5:
-            raise _invalid("اكتب سببا واضحا لتجاوز شرط اختبار القبول.", "reason_required")
+            raise Forbidden("التسليم دون اختبار قبول يتطلب صلاحية اعتماد الطلبات.", code="override_forbidden")
+        override = (data.override_reason or "").strip() or "تسليم دون اختبار قبول"
     from app.services.srs import approved_doc
     srs_doc = approved_doc(db, s)  # 2.0.0-b3: warn (never block) when no approved SRS exists
     vals = data.model_dump(exclude={"override_reason", "version_label"})
@@ -601,7 +638,7 @@ def payload(db: Session, s: Scenario, cu: CurrentUser, cr_id=None) -> dict:
                 "entity_joined": p.entity_joined, "test_notes": p.test_notes,
                 "attachment_id": _plain(p.attachment_id), "attachment_name": attachments.get(p.attachment_id),
                 "late": late, "can_test": live and (f["test"] if cr else stage in ("in_development", "acceptance"))
-                and cu.has("phases.test") and p.responsible_id != cu.id}
+                and cu.has("phases.test")}
 
     from app.services.changes import flags
     f = flags(cr)

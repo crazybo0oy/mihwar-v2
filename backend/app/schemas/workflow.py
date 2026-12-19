@@ -56,7 +56,7 @@ class AssignmentOwnUpdate(_In):
 
 
 class TransitionIn(_In):
-    action: Literal["submit", "return", "forward", "approve", "reopen"]
+    action: Literal["submit", "withdraw", "return", "forward", "approve", "reopen"]
     comment: str | None = Field(default=None, max_length=5000)
     version: int = Field(ge=1)
 
