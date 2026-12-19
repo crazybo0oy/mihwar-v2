@@ -113,6 +113,7 @@ function renderHead() {
   const printItems = [
     p.view_documents && [`#/dossier?id=${sid}&mode=review`, "eye", tr("مراجعة كاملة (قراءة فقط)")],
     p.view_documents && [`#/dossier?id=${sid}`, "book-open", tr("ملف السيناريو الكامل (طباعة وWord)")],
+    [`#/scenario-report?id=${sid}`, "file-bar-chart", tr("تقرير أداء السيناريو (طباعة وWord وHTML)")],
     lc.origin === "request" && p.view_documents && [`#/dossier?id=${sid}&mode=study`, "clipboard-list", tr("وثيقة الدراسة (طباعة وWord)")],
     lc.origin === "request" && [`#/stage-print?id=${sid}`, "file-text", tr("طباعة المرحلة الحالية")],
   ].filter(Boolean);
@@ -174,10 +175,10 @@ function renderHead() {
   }));
   const ovr = head.querySelector("[data-stage-override]");
   if (ovr) ovr.addEventListener("click", stageOverride);
-  head.querySelector("#c-missing").addEventListener("click", () => showTab("review"));
+  head.querySelector("#c-missing")?.addEventListener("click", () => showTab("review"));
   renderTabs();
   icons(head);
-  head.querySelector("#c-print").addEventListener("click", () => window.print());
+  head.querySelector("#c-print")?.addEventListener("click", () => window.print());
   const arch = head.querySelector("#c-archive");
   if (arch) arch.addEventListener("click", () => archiveAction("archive"));
   const rest = head.querySelector("#c-restore");

@@ -616,3 +616,12 @@ button.mh-stat.is-active { box-shadow: 0 0 0 2px var(--mh-gold); }
 .mh-pf-chart.round { height: 11rem; }
 .mh-pf-chart.wide { height: 13rem; margin: .4rem 0 .8rem; }
 @media (max-width: 700px) { .mh-pf-pair { grid-template-columns: 1fr; } }
+
+/* 2.1.0: one scenario's performance report */
+.mh-sr-health { display: inline-block; padding: .1rem .7rem; border-radius: 1rem; font-weight: 700; font-size: .85rem; }
+.mh-sr-health.good { background: #08336d; color: #fff; }
+.mh-sr-health.watch { background: #c5a45d; color: #08336d; }
+.mh-sr-health.risk { background: #a51c30; color: #fff; }
+.mh-sr-facts { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; font-size: .8rem; color: #555; margin: 0 0 .6rem; }
+.mh-sr-facts b { color: #08336d; }
+.mh-sr-inv { border-inline-start: 4px solid #c5a45d; background: #faf7ee; padding: .4rem .75rem; font-size: .8rem; margin-bottom: .6rem; }

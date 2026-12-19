@@ -18,7 +18,7 @@ from app.models.organization import ReferenceData
 from app.schemas.insights import KpiDefinitionIn, KpiRecordIn
 from app.security.deps import CurrentUser, require_permission
 from app.security.sessions import client_ip
-from app.services import analytics, audit, customization, dashboard, kpis, performance, pipeline, reports
+from app.services import analytics, audit, customization, dashboard, kpis, performance, pipeline, reports, scenario_report
 
 router = APIRouter(tags=["لوحة المعلومات والمؤشرات والتقارير"])
 
@@ -146,6 +146,33 @@ def performance_export(data: PerformanceExportIn, request: Request,
                  note=f"تصدير تقرير الأداء (Word) – {performance.period_text(d)}")
     db.commit()
     name = f"Design-Section-Report-{d['as_of']}.docx"
+    return Response(content, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
+                             "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
+
+
+# ------------------------------------------------------------------ one scenario's performance report (2.1.0)
+_SCEN_VIEW = ("scenarios.view_all", "scenarios.view_assigned")
+
+
+@router.get("/scenarios/{scenario_id}/performance", summary="تقرير أداء السيناريو")
+def scenario_performance(scenario_id: UUID, cu: CurrentUser = Depends(require_permission(*_SCEN_VIEW)),
+                         db: Session = Depends(get_db)):
+    d = scenario_report.build(db, cu, scenario_id)
+    return d | {"parts": scenario_report.parts(d)}
+
+
+@router.get("/scenarios/{scenario_id}/performance/export", summary="تصدير تقرير أداء السيناريو إلى Word")
+def scenario_performance_export(scenario_id: UUID, request: Request,
+                                cu: CurrentUser = Depends(require_permission(*_SCEN_VIEW)), db: Session = Depends(get_db)):
+    from app.services import dossier_export
+    d = scenario_report.build(db, cu, scenario_id)
+    content = scenario_report.word(db, d)
+    audit.record(db, "export", user=cu.user, ip=client_ip(request), entity_type="scenario", entity_id=scenario_id,
+                 entity_label=d["scenario"]["ref"], note="تصدير تقرير أداء السيناريو (Word)")
+    db.commit()
+    name = dossier_export.file_name({"reference_no": d["scenario"]["ref"], "name_en": d["scenario"]["name_en"]},
+                                    "Performance-Report")
     return Response(content, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
                              "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})

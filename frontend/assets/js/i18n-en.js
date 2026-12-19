@@ -2843,4 +2843,7 @@ export default {
  "أداء القسم في التطوير": "Section development performance",
  "تعذر التصدير.": "Export failed.",
  "صفحة تنفيذية HTML": "Executive page (HTML)",
+ "تقرير أداء السيناريو": "Scenario performance report",
+ "تقرير أداء السيناريو (طباعة وWord وHTML)": "Scenario performance report (print, Word, HTML)",
+ "سيناريو محصور: أُدخل بعد تنفيذه، فلا يوجد له سجل مراحل.": "Inventory scenario: entered after it was built, so it has no stage history.",
 };

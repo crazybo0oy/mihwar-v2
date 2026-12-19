@@ -8,7 +8,7 @@ import { esc, fmtDate, fmtNumber } from "../assets/js/ui.js";
 const FONTS = [["400", "ibm-plex-sans-arabic-arabic-400-normal.woff2"], ["700", "ibm-plex-sans-arabic-arabic-700-normal.woff2"],
   ["400", "ibm-plex-sans-arabic-latin-400-normal.woff2"], ["700", "ibm-plex-sans-arabic-latin-700-normal.woff2"]];
 
-async function fontFaces() {
+export async function fontFaces() {
   const out = [];
   for (const [w, f] of FONTS) {
     try {
@@ -23,16 +23,16 @@ async function fontFaces() {
 }
 
 // interlaced eight-point star band (gold), used at the top and the bottom
-const ORNAMENT = `<svg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'><g fill='none' stroke='%23C5A45D' stroke-width='1'><path d='M28 4l7 17 17 7-17 7-7 17-7-17-17-7 17-7z'/><rect x='14' y='14' width='28' height='28' transform='rotate(45 28 28)'/><circle cx='28' cy='28' r='6'/></g></svg>`;
-const PATTERN = `<svg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'><g fill='none' stroke='%23777B80' stroke-width='.8' opacity='.08'><path d='M40 6l10 24 24 10-24 10-10 24-10-24-24-10 24-10z'/><rect x='22' y='22' width='36' height='36' transform='rotate(45 40 40)'/></g></svg>`;
+export const ORNAMENT = `<svg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'><g fill='none' stroke='%23C5A45D' stroke-width='1'><path d='M28 4l7 17 17 7-17 7-7 17-7-17-17-7 17-7z'/><rect x='14' y='14' width='28' height='28' transform='rotate(45 28 28)'/><circle cx='28' cy='28' r='6'/></g></svg>`;
+export const PATTERN = `<svg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'><g fill='none' stroke='%23777B80' stroke-width='.8' opacity='.08'><path d='M40 6l10 24 24 10-24 10-10 24-10-24-24-10 24-10z'/><rect x='22' y='22' width='36' height='36' transform='rotate(45 40 40)'/></g></svg>`;
 
-const ICON = {
+export const ICON = {
   total: '<path d="M4 5h16v4H4zM4 11h16v8H4z"/>', active: '<path d="M5 12l4 4 10-10"/>', req: '<path d="M6 3h9l4 4v14H6zM14 3v5h5"/>',
   ok: '<circle cx="12" cy="12" r="8"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>', hand: '<path d="M4 12h12M12 6l6 6-6 6"/>',
   time: '<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>', ip: '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/>',
   users: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5M16 11a3 3 0 1 0 0-6M21 20c0-2-1-4-4-5"/>',
 };
-const icon = (k) => `<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg></span>`;
+export const icon = (k) => `<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg></span>`;
 
 
 const DETAILS_JS = String.raw`(function(){

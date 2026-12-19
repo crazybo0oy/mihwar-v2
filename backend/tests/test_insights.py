@@ -249,6 +249,9 @@ def test_import_template_preview_correct_commit(admin):
     assert admin.post(f"/api/data/imports/{b['id']}/commit", json={"version": d["version"]}).status_code == 409
     hist = admin.get("/api/data/imports").json()["items"]
     assert hist[0]["imported_rows"] == 2
+    # 2.1.0: imported scenarios get their first stage-history row, so the scenario report shows a journey
+    rep = admin.get(f"/api/scenarios/{sid}/performance").json()
+    assert rep["timeline"]["has_history"] and len(rep["timeline"]["journey"]) == 1
 
 
 def test_import_keeps_old_reference_and_counter_skips_it(admin):
@@ -541,3 +544,26 @@ def test_performance_word_export(admin):
     assert len(doc.inline_shapes) == 2
     bad = admin.post("/api/performance/export", json={"charts": {"x": "data:image/svg+xml;base64," + png}})
     assert bad.status_code == 422
+
+
+def test_scenario_performance_report_parts_and_word(admin, make_user):
+    s = new_scenario(admin, "سيناريو تقرير الأداء")
+    r = admin.get(f"/api/scenarios/{s['id']}/performance")
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert [p["title"] for p in d["parts"]] == ["الخلاصة والقرار", "الخط الزمني والتكلفة", "الاستخدام والنتائج والأثر",
+                                                "التقييم", "طلبات التعديل", "الوثائق والملكية الفكرية والتسليم",
+                                                "ملحق: اكتمال البيانات"]
+    assert d["summary"]["health"] in ("good", "watch", "risk") and d["summary"]["notes"]
+    # nothing measured: shown as "not measured", never zero
+    usage = next(p for p in d["parts"] if p["title"] == "الاستخدام والنتائج والأثر")["blocks"][1]["rows"]
+    assert usage[0] == ["الجلسات", "لم يتم القياس"]
+    assert d["summary"]["ip"] is False and any("ملكية فكرية" in n for n in d["summary"]["all_notes"])
+    w = admin.get(f"/api/scenarios/{s['id']}/performance/export")
+    assert w.status_code == 200 and w.headers["content-type"].startswith("application/vnd.openxmlformats")
+    from docx import Document
+    text = "\n".join(p.text for p in Document(io.BytesIO(w.content)).paragraphs)
+    assert "الخلاصة والقرار" in text and "ملحق: اكتمال البيانات" in text
+    # a user who cannot see the scenario gets nothing
+    other = make_user("srview", ["employee"])
+    assert other.get(f"/api/scenarios/{s['id']}/performance").status_code in (403, 404)

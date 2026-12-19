@@ -571,6 +571,8 @@ def commit(db: Session, b: ImportBatch, version: int, cu: CurrentUser, ip: str |
             s.data_status = "in_progress"
         db.add(s)
         db.flush()
+        # 2.1.0 (team review): imported scenarios also get their first stage-history row
+        lifecycle.record_history(db, s, None, s.lifecycle_stage, "create", cu.id, "استيراد من ملف")
         adm = {k: clean[k] for k in ADMIN}
         if any(v is not None for v in adm.values()):
             db.add(ScenarioAdministrative(scenario_id=s.id, created_by=cu.id, updated_by=cu.id, **adm))
