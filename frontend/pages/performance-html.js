@@ -58,14 +58,14 @@ export async function executiveHtml(d, period, charts) {
 :root{--navy:#08336D;--mid:#174A85;--gold:#C5A45D;--mgold:#A39462;--ivory:#F5F3EC;--grey:#777B80;--claret:#A51C30}
 *{box-sizing:border-box}body{margin:0;background:var(--ivory) url("data:image/svg+xml;utf8,${PATTERN}");font-family:"DIN Next Arabic","IBM Plex Sans Arabic",Cairo,Tahoma,sans-serif;color:#33383d}
 .page{max-width:1280px;margin:0 auto;padding:0 0 18px}
-header{position:relative;color:#fff;background:linear-gradient(135deg,var(--navy) 0%,var(--mid) 100%);padding:30px 44px 54px;clip-path:polygon(0 0,100% 0,100% 82%,0 100%)}
+header{position:relative;color:#fff;background:linear-gradient(135deg,var(--navy) 0%,var(--mid) 100%);padding:30px 44px 46px;clip-path:polygon(0 0,100% 0,100% 100%,0 86%)}
 header:before,footer:before{content:"";position:absolute;inset-inline:0;height:22px;background:url("data:image/svg+xml;utf8,${ORNAMENT}") repeat-x center/22px;opacity:.55}
 header:before{top:0}
 .tag{display:inline-block;color:var(--gold);font-weight:700;font-size:13px;letter-spacing:.5px;margin-top:8px}
 h1{margin:6px 0 4px;font-size:34px;font-weight:700}h1 span{color:var(--gold)}
 .sub{color:#d8e0ec;font-size:14px}.sub b{color:var(--gold)}
 .rule{height:2px;width:120px;background:var(--gold);margin:12px 0 0}
-main{padding:0 36px;margin-top:-22px;position:relative}
+main{padding:0 36px;margin-top:20px;position:relative}
 .kpis{display:grid;grid-template-columns:repeat(8,1fr);gap:12px}
 .card{background:#fff;border-radius:14px;box-shadow:0 2px 10px rgba(8,51,109,.08);border-top:3px solid var(--gold);padding:14px 14px 12px}
 .k{display:flex;flex-direction:column;gap:6px;align-items:flex-start}.k b{font-size:28px;color:var(--navy);line-height:1}.k b small{font-size:14px;color:var(--grey)}
@@ -85,6 +85,7 @@ footer{position:relative;margin-top:22px;background:var(--navy);color:#cfd8e6;fo
 footer:before{top:4px}
 .note{color:var(--grey);font-size:11.5px;margin-top:10px}
 @media(max-width:1000px){.kpis{grid-template-columns:repeat(4,1fr)}.grid,.lists{grid-template-columns:1fr 1fr}.perf{grid-template-columns:1fr 1fr}}
+@media(max-width:640px){header{padding:24px 20px 36px}h1{font-size:24px}main{padding:0 14px}.kpis{grid-template-columns:1fr 1fr}.grid,.lists,.perf{grid-template-columns:1fr!important}footer{flex-direction:column;gap:6px}}
 @media print{@page{size:A4 landscape;margin:8mm}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style></head><body><div class="page" contenteditable="true" spellcheck="false">
 <header><div class="tag">الملخص التنفيذي</div><h1>تقرير قسم التصميم <span>في التطوير</span></h1>
