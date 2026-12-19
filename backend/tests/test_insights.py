@@ -567,3 +567,33 @@ def test_scenario_performance_report_parts_and_word(admin, make_user):
     # a user who cannot see the scenario gets nothing
     other = make_user("srview", ["employee"])
     assert other.get(f"/api/scenarios/{s['id']}/performance").status_code in (403, 404)
+
+
+def test_missing_sheet_candidates_build_and_word(admin, make_user):
+    a = new_scenario(admin, "سيناريو نواقص أول")
+    b = new_scenario(admin, "سيناريو نواقص ثان")
+    c = admin.get("/api/missing-sheet/candidates").json()["items"]
+    row = next(x for x in c if x["id"] == a["id"])
+    assert row["missing"] > 0 and row["docs_missing"] == 8 and row["pct"] is not None
+    r = admin.post("/api/missing-sheet", json={"ids": [a["id"], b["id"]]})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert [s["name"] for s in d["sheets"]] == ["سيناريو نواقص أول", "سيناريو نواقص ثان"]
+    s0 = d["sheets"][0]
+    assert s0["sections"] and "وثيقة المتطلبات (SRS)" in s0["docs"] and "وثيقة الملكية الفكرية" in s0["docs"]
+    fields = [f for sec in s0["sections"] for f in sec["fields"]]
+    assert any(f["bool"] for f in fields) and any(not f["bool"] for f in fields)
+    # an SRS draft in the system removes it from the missing documents
+    assert admin.post(f"/api/scenarios/{a['id']}/srs", json={}).status_code in (200, 201)
+    s0 = admin.post("/api/missing-sheet", json={"ids": [a["id"]]}).json()["sheets"][0]
+    assert "وثيقة المتطلبات (SRS)" not in s0["docs"]
+    w = admin.post("/api/missing-sheet/export", json={"ids": [a["id"], b["id"]]})
+    assert w.status_code == 200
+    from docx import Document
+    text = "\n".join(p.text for p in Document(io.BytesIO(w.content)).paragraphs)
+    assert "ورقة النواقص" in text and "سيناريو نواقص ثان" in text
+    assert admin.post("/api/missing-sheet", json={"ids": []}).status_code == 422
+    # scenarios the user cannot see are left out
+    other = make_user("msview", ["employee"])
+    o = other.post("/api/missing-sheet", json={"ids": [a["id"]]})
+    assert o.status_code == 403 or o.json()["sheets"] == []

@@ -44,7 +44,8 @@ export async function render(el, { ctx, params }) {
   const years = Array.from({ length: 12 }, (_, i) => year - i);
   el.innerHTML = `
     <div class="mh-page-head"><div><h1>${t("سجل السيناريوهات")}</h1><p>${t("السجل المركزي لجميع السيناريوهات الافتراضية في المركز.")}</p></div>
-      ${ctx.has("scenarios.create") ? `<a class="btn btn-gold" href="#/scenario-new"><i data-lucide="file-plus-2"></i> ${t("إضافة سيناريو")}</a>` : ""}</div>
+      <div class="d-flex gap-2"><a class="btn btn-outline-primary" href="#/missing-sheet"><i data-lucide="list-checks"></i> ${t("ورقة النواقص")}</a>
+      ${ctx.has("scenarios.create") ? `<a class="btn btn-gold" href="#/scenario-new"><i data-lucide="file-plus-2"></i> ${t("إضافة سيناريو")}</a>` : ""}</div></div>
     <div id="s-dash"></div>
     <div class="mh-card">
       <div class="mh-card-head"><form class="mh-toolbar w-100" id="s-filters" role="search">

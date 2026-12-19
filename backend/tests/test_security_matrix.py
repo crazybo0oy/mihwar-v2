@@ -64,7 +64,7 @@ def test_writes_need_the_csrf_token(admin):
 
 
 # POST only because the body is large (chart images); it changes nothing and needs reports.view (2.1.0)
-READ_ONLY_POSTS = {("POST", "/api/performance/export")}
+READ_ONLY_POSTS = {("POST", "/api/performance/export"), ("POST", "/api/missing-sheet"), ("POST", "/api/missing-sheet/export")}
 
 
 def test_viewer_cannot_change_anything(make_user):

@@ -18,7 +18,7 @@ from app.models.organization import ReferenceData
 from app.schemas.insights import KpiDefinitionIn, KpiRecordIn
 from app.security.deps import CurrentUser, require_permission
 from app.security.sessions import client_ip
-from app.services import analytics, audit, customization, dashboard, kpis, performance, pipeline, reports, scenario_report
+from app.services import analytics, audit, customization, dashboard, kpis, performance, pipeline, missing_sheet, reports, scenario_report
 
 router = APIRouter(tags=["لوحة المعلومات والمؤشرات والتقارير"])
 
@@ -175,6 +175,36 @@ def scenario_performance_export(scenario_id: UUID, request: Request,
                                     "Performance-Report")
     return Response(content, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
+                             "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
+
+
+# ------------------------------------------------------------------ missing-items sheet (2.1.0)
+class MissingSheetIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ids: list[UUID] = Field(min_length=1, max_length=500)
+
+
+@router.get("/missing-sheet/candidates", summary="السيناريوهات مع نسبة الاكتمال وعدد النواقص")
+def missing_candidates(cu: CurrentUser = Depends(require_permission(*_SCEN_VIEW)), db: Session = Depends(get_db)):
+    return {"items": missing_sheet.candidates(db, cu)}
+
+
+@router.post("/missing-sheet", summary="ورقة النواقص للسيناريوهات المختارة")
+def missing_build(data: MissingSheetIn, cu: CurrentUser = Depends(require_permission(*_SCEN_VIEW)),
+                  db: Session = Depends(get_db)):
+    return missing_sheet.build(db, cu, data.ids)
+
+
+@router.post("/missing-sheet/export", summary="تصدير ورقة النواقص إلى Word")
+def missing_export(data: MissingSheetIn, request: Request, cu: CurrentUser = Depends(require_permission(*_SCEN_VIEW)),
+                   db: Session = Depends(get_db)):
+    d = missing_sheet.build(db, cu, data.ids)
+    content = missing_sheet.word(db, d)
+    audit.record(db, "export", user=cu.user, ip=client_ip(request), entity_type="report", entity_label=missing_sheet.TITLE,
+                 note=f"تصدير ورقة النواقص (Word) – {len(d['sheets'])} سيناريو")
+    db.commit()
+    return Response(content, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote('Missing-Items-' + d['as_of'] + '.docx')}",
                              "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
 
 
