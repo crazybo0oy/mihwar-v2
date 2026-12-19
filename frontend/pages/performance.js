@@ -2,19 +2,19 @@ import { t as tr } from "../assets/js/i18n.js";
 // 2.1.0: printable performance report ("تقرير الأداء", owner's request 2026-12-19): the department's work in a
 // period (all years, one year, or from-to). Figures come from GET /performance; nothing is estimated. Bars are plain
 // HTML so they print exactly as they appear. Print/PDF = the browser.
-import { api } from "../assets/js/api.js";
+import { api, download } from "../assets/js/api.js";
 import { printConfig } from "../assets/js/theme.js";
-import { esc, fmtDate, fmtNumber, icons } from "../assets/js/ui.js";
+import { esc, fmtDate, fmtNumber, icons, setBusy, toast } from "../assets/js/ui.js";
 
 const NA = () => tr("غير متوفر");
 const COLORS = ["#083858", "#C69B24", "#174A85", "#981B32", "#7FA7C9", "#A39462", "#777B80", "#D4E4F4", "#2E6E9E", "#E3B23C"];
 let CHARTS = [];
 
 /** A chart placeholder; drawn with Chart.js after the page is in the DOM. */
-function chart(items, type = "doughnut", title = "") {
+function chart(items, type = "doughnut", key = "") {
   if (!items || !items.length) return "";
-  CHARTS.push({ items, type, title });
-  return `<div class="mh-pf-chart ${type === "doughnut" ? "round" : "wide"}"><canvas data-pf-chart="${CHARTS.length - 1}"></canvas></div>`;
+  CHARTS.push({ items, type, key });
+  return `<div class="mh-pf-chart ${type === "doughnut" ? "round" : "wide"}"><canvas data-pf-chart="${CHARTS.length - 1}" data-key="${key}"></canvas></div>`;
 }
 
 function drawCharts(el) {
@@ -37,7 +37,7 @@ function drawCharts(el) {
   });
 }
 
-function both(items) { return `<div class="mh-pf-pair">${chart(items)}<div>${bars(items)}</div></div>`; }
+function both(items, key) { return `<div class="mh-pf-pair">${chart(items, "doughnut", key)}<div>${bars(items)}</div></div>`; }
 const num = (v, suffix = "") => (v === null || v === undefined ? NA() : `${fmtNumber(v)}${suffix}`);
 
 function bars(items, empty) {
@@ -62,11 +62,11 @@ function table(head, rows) {
 
 function trendChart(trend) {
   if (!trend.length) return "";
-  CHARTS.push({ type: "bar", items: trend.map((x) => ({ label: String(x.year) })), datasets: [
+  CHARTS.push({ type: "bar", key: "trend", items: trend.map((x) => ({ label: String(x.year) })), datasets: [
     { label: tr("سيناريوهات مسجلة"), data: trend.map((x) => x.registered), backgroundColor: COLORS[0], borderRadius: 4, maxBarThickness: 28 },
     { label: tr("طلبات واردة"), data: trend.map((x) => x.requests), backgroundColor: COLORS[1], borderRadius: 4, maxBarThickness: 28 },
     { label: tr("تسليمات"), data: trend.map((x) => x.handovers), backgroundColor: COLORS[4], borderRadius: 4, maxBarThickness: 28 }] });
-  return `<div class="mh-pf-chart wide"><canvas data-pf-chart="${CHARTS.length - 1}"></canvas></div>`;
+  return `<div class="mh-pf-chart wide"><canvas data-pf-chart="${CHARTS.length - 1}" data-key="trend"></canvas></div>`;
 }
 
 function periodText(p) {
@@ -85,32 +85,32 @@ function sections(d) {
       [tr("التسليمات"), num(s.handovers)], [tr("متوسط أيام القرار"), num(s.decision_days)],
       [tr("المراحل المنجزة في موعدها"), num(s.on_time_pct, "%")], [tr("البطاقات المعتمدة البيانات"), num(s.approved_data)],
     ]) + `<p class="small text-muted mt-2">${tr("إجمالي السجل كاملًا:")} ${fmtNumber(s.registry_total)}</p>`),
-    sec(tr("إجمالي السيناريوهات"), `<h4 class="mh-pf-h">${tr("حسب نوع السجل")}</h4>${both(d.origin)}<h4 class="mh-pf-h">${tr("حسب المرحلة الحالية")}</h4>${chart(d.stages, "bar")}${bars(d.stages)}`),
-    sec(tr("التصنيف"), `<h4 class="mh-pf-h">${tr("نوع التدريب (تدريبي / تعليمي)")}</h4>${both(d.training_type)}
-      <h4 class="mh-pf-h">${tr("نوع التقنية الافتراضية")}</h4>${both(d.virtual_type)}
-      <h4 class="mh-pf-h">${tr("التصنيف الرئيسي")}</h4>${both(d.category)}<h4 class="mh-pf-h">${tr("التصنيف الفرعي")}</h4>${bars(d.sub_category)}
+    sec(tr("إجمالي السيناريوهات"), `<h4 class="mh-pf-h">${tr("حسب نوع السجل")}</h4>${both(d.origin, "origin")}<h4 class="mh-pf-h">${tr("حسب المرحلة الحالية")}</h4>${chart(d.stages, "bar", "stages")}${bars(d.stages)}`),
+    sec(tr("التصنيف"), `<h4 class="mh-pf-h">${tr("نوع التدريب (تدريبي / تعليمي)")}</h4>${both(d.training_type, "training_type")}
+      <h4 class="mh-pf-h">${tr("نوع التقنية الافتراضية")}</h4>${both(d.virtual_type, "virtual_type")}
+      <h4 class="mh-pf-h">${tr("التصنيف الرئيسي")}</h4>${both(d.category, "category")}<h4 class="mh-pf-h">${tr("التصنيف الفرعي")}</h4>${bars(d.sub_category)}
       <h4 class="mh-pf-h">${tr("نوع المحاكاة")}</h4>${bars(d.simulation)}<h4 class="mh-pf-h">${tr("الفئة المستهدفة")}</h4>${bars(d.target_group)}`),
-    sec(tr("الجهات"), `<h4 class="mh-pf-h">${tr("الجهة الطالبة")}</h4>${chart(d.requesting, "bar")}${bars(d.requesting)}      <h4 class="mh-pf-h">${tr("نوع التطوير")}</h4>${bars(d.development_type)}`),
-    sec(tr("التقنيات المستخدمة"), `<h4 class="mh-pf-h">${tr("التقنية")}</h4>${both(d.technology)}<h4 class="mh-pf-h">${tr("محرك التطوير")}</h4>${both(d.engine)}
+    sec(tr("الجهات"), `<h4 class="mh-pf-h">${tr("الجهة الطالبة")}</h4>${chart(d.requesting, "bar", "requesting")}${bars(d.requesting)}      <h4 class="mh-pf-h">${tr("نوع التطوير")}</h4>${bars(d.development_type)}`),
+    sec(tr("التقنيات المستخدمة"), `<h4 class="mh-pf-h">${tr("التقنية")}</h4>${both(d.technology, "technology")}<h4 class="mh-pf-h">${tr("محرك التطوير")}</h4>${both(d.engine, "engine")}
       <h4 class="mh-pf-h">${tr("النظارة / الجهاز")}</h4>${bars(d.headset)}`),
-    sec(tr("أداء الإدارة في التطوير"), cards([
+    sec(tr("أداء القسم في التطوير"), cards([
       [tr("الطلبات الواردة"), num(s.requests)], [tr("معتمد"), num(s.approved)], [tr("مرفوض"), num(s.rejected)], [tr("مؤجل"), num(s.deferred)],
       [tr("مراحل التطوير المستحقة"), num(dv.phases_due)], [tr("منجزة في موعدها"), num(dv.phases_on_time)],
       [tr("متأخرة حاليًا"), num(dv.phases_late)], [tr("اختبارات القبول"), num(dv.acceptance)],
       [tr("قبول من أول مرة"), dv.acceptance ? `${Math.round((dv.acceptance_first_pass * 100) / dv.acceptance)}%` : NA()],
-    ]) + `<h4 class="mh-pf-h">${tr("قرارات الطلبات")}</h4>${both(d.decisions)}
+    ]) + `<h4 class="mh-pf-h">${tr("قرارات الطلبات")}</h4>${both(d.decisions, "decisions")}
       <h4 class="mh-pf-h">${tr("أكثر المراحل تأخرًا")}</h4>${table([tr("المرحلة"), tr("التسليم المخطط"), tr("أيام التأخير")],
         dv.late_items.map((x) => [x.name, fmtDate(x.planned_end), fmtNumber(x.days_late)]))}`),
     sec(tr("الاتجاه السنوي"), trendChart(d.trend) + table([tr("السنة"), tr("سيناريوهات مسجلة"), tr("طلبات واردة"), tr("تسليمات")],
       d.trend.map((x) => [String(x.year), fmtNumber(x.registered), fmtNumber(x.requests), fmtNumber(x.handovers)]))),
-    sec(tr("الحالة التشغيلية (اليوم)"), both(d.status)),
+    sec(tr("الحالة التشغيلية (اليوم)"), both(d.status, "status")),
     sec(tr("طلبات التعديل والتحسين"), cards([[tr("طلبات في الفترة"), num(d.changes.total)], [tr("منجزة أو مغلقة"), num(d.changes.closed)]]) + bars(d.changes.status)),
     sec(tr("الاستخدام والنتائج"), cards([
       [tr("الجلسات"), num(s.sessions)], [tr("المتدربون"), num(s.trainees)], [tr("ساعات التدريب"), num(s.hours)],
       [tr("سيناريوهات لها سجل استخدام"), num(r.with_usage)], [tr("متوسط نسبة الاجتياز"), num(r.pass_rate, "%")],
       [tr("متوسط رضا المتدربين"), num(r.satisfaction)]])),
     sec(tr("التقييم"), cards([[tr("سيناريوهات مقيّمة"), num(r.evaluated)], [tr("متوسط درجة التقييم"), num(r.eval_score)]])),
-    sec(tr("الملكية الفكرية"), `<div class="mh-pf-pair">${chart([{ label: tr("لها ملكية فكرية"), value: d.ip.with }, { label: tr("بدون ملكية فكرية"), value: d.ip.without }].filter((x) => x.value))}
+    sec(tr("الملكية الفكرية"), `<div class="mh-pf-pair">${chart([{ label: tr("لها ملكية فكرية"), value: d.ip.with }, { label: tr("بدون ملكية فكرية"), value: d.ip.without }].filter((x) => x.value), "doughnut", "ip")}
       <div>${cards([[tr("لها ملكية فكرية"), num(d.ip.with)], [tr("بدون ملكية فكرية"), num(d.ip.without)]])}</div></div>
       ${table([tr("الرقم المرجعي"), tr("اسم السيناريو"), tr("الملكية الفكرية")], d.ip.items.map((x) => [x.reference_no || "—", x.name_ar, x.has ? "✓ " + tr("مرفقة") : "✗ " + tr("غير مرفقة")]))}
       <p class="small text-muted mt-2">${tr("تُحتسب الملكية الفكرية عند إرفاق مستند من نوع «الملكية الفكرية» في مرفقات السيناريو.")}</p>`),
@@ -154,7 +154,8 @@ export async function render(el, { params }) {
         <div data-show="range" class="${mode === "range" ? "" : "d-none"}"><label class="form-label small">${tr("من")}</label><input type="date" class="form-control" name="from" value="${esc(from)}"></div>
         <div data-show="range" class="${mode === "range" ? "" : "d-none"}"><label class="form-label small">${tr("إلى")}</label><input type="date" class="form-control" name="to" value="${esc(to)}"></div>
         <button class="btn btn-outline-primary" type="submit"><i data-lucide="refresh-cw"></i> ${tr("عرض")}</button>
-        <button class="btn btn-primary ms-auto" type="button" id="pf-print"><i data-lucide="printer"></i> ${tr("طباعة / PDF")}</button>
+        <button class="btn btn-outline-primary ms-auto" type="button" id="pf-word"><i data-lucide="file-down"></i> ${tr("تصدير Word")}</button>
+        <button class="btn btn-primary" type="button" id="pf-print"><i data-lucide="printer"></i> ${tr("طباعة / PDF")}</button>
       </div></form>
     <article class="mh-srs-doc mh-dossier mh-pf">
       <section class="mh-srs-cover" dir="rtl">
@@ -162,8 +163,8 @@ export async function render(el, { params }) {
         <div class="mh-srs-cover-main">
           ${pos === "above" ? `<div class="mh-srs-org-top">${org}</div>` : ""}
           <span class="mh-srs-tag">${tr("تقرير الأداء")}</span>
-          <h1>${tr("أداء الإدارة في تطوير السيناريوهات")}</h1>
-          <div class="mh-srs-en" dir="ltr"><div>PERFORMANCE REPORT</div></div>
+          <h1>${tr("تقرير قسم التصميم في التطوير")}</h1>
+          <div class="mh-srs-en" dir="ltr"><div>DESIGN SECTION DEVELOPMENT REPORT</div></div>
           <div class="mh-srs-rule"></div>
           <table class="mh-srs-info"><tbody>
             <tr><th>${tr("الفترة")}</th><td>${esc(periodText(d.period))}</td></tr>
@@ -175,10 +176,10 @@ export async function render(el, { params }) {
       <section class="mh-srs-page" dir="rtl"><h2>${tr("الفهرس")}</h2>
         <ol class="mh-srs-toc">${parts.map(([tt], i) => `<li>${i + 1}. ${esc(tt)}</li>`).join("")}</ol></section>
       ${parts.map(([tt, body], i) => `<section class="mh-srs-page mh-dossier-part ${i === 0 ? "mh-pf-break" : ""}" dir="rtl">
-        <div class="mh-dossier-kicker">${tr("تقرير الأداء")} · ${esc(periodText(d.period))}</div>
+        <div class="mh-dossier-kicker">${tr("تقرير قسم التصميم في التطوير")} · ${esc(periodText(d.period))}</div>
         <h2>${i + 1}. ${esc(tt)}</h2>${body.includes("mh-pf-bars") ? `<p class="mh-pf-note">${tr("الرقم = عدد السيناريوهات في البند، والنسبة = حصته من الإجمالي، وليست نسبة إنجاز.")}</p>` : ""}
         <div class="mh-dossier-body">${body}</div></section>`).join("")}
-      <footer class="mh-doc-foot mh-dossier-foot"><span>${esc(pc.footer_text || "")}</span><span>${tr("تقرير الأداء")} · ${esc(periodText(d.period))}</span></footer>
+      <footer class="mh-doc-foot mh-dossier-foot"><span>${esc(pc.footer_text || "")}</span><span>${tr("تقرير قسم التصميم في التطوير")} · ${esc(periodText(d.period))}</span></footer>
     </article>`;
   icons(el);
   drawCharts(el);
@@ -191,6 +192,17 @@ export async function render(el, { params }) {
     if (form.mode.value === "year") p.set("year", form.year.value);
     if (form.mode.value === "range") { if (form.from.value) p.set("from", form.from.value); if (form.to.value) p.set("to", form.to.value); }
     location.hash = `#/performance?${p}`;
+  });
+  el.querySelector("#pf-word").addEventListener("click", async (ev) => {
+    setBusy(ev.currentTarget, true);
+    try {
+      const charts = {};
+      el.querySelectorAll("canvas[data-key]").forEach((cv) => { if (cv.dataset.key) charts[cv.dataset.key] = cv.toDataURL("image/png"); });
+      const body = { charts };
+      if (q.get("date_from")) body.date_from = q.get("date_from");
+      if (q.get("date_to")) body.date_to = q.get("date_to");
+      await download("/performance/export", null, body);
+    } catch (e) { toast(e.message || tr("تعذر التصدير."), "danger"); } finally { setBusy(ev.currentTarget, false); }
   });
   el.querySelector("#pf-print").addEventListener("click", () => {
     document.body.classList.add("mh-printing-report");

@@ -2838,4 +2838,8 @@ export default {
  "مرفقة": "attached",
  "غير مرفقة": "not attached",
  "تُحتسب الملكية الفكرية عند إرفاق مستند من نوع «الملكية الفكرية» في مرفقات السيناريو.": "A scenario counts as having intellectual property when a document of type \"Intellectual property\" is attached to it.",
+ "تقرير قسم التصميم في التطوير": "Design section development report",
+ "تقرير قسم التصميم": "Design section report",
+ "أداء القسم في التطوير": "Section development performance",
+ "تعذر التصدير.": "Export failed.",
 };

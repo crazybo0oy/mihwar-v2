@@ -13,7 +13,7 @@ export const MENU = [
   { id: "improvements", label: t("طلبات التعديل والتحسين"), icon: "git-pull-request", perms: ["improvements.manage", "changes.manage", "scenarios.view_all"], phase: 4 },
   { id: "kpis", label: t("مؤشرات الأداء"), icon: "target", perms: ["kpis.view"], phase: 5 },
   { id: "reports", label: t("التقارير والإحصائيات"), icon: "chart-column", perms: ["reports.view"], phase: 5 },
-  { id: "performance", label: t("تقرير الأداء"), icon: "file-bar-chart", perms: ["reports.view"], phase: 5 },
+  { id: "performance", label: t("تقرير قسم التصميم"), icon: "file-bar-chart", perms: ["reports.view"], phase: 5 },
   { id: "documents", label: t("مكتبة الوثائق"), icon: "folder-open", perms: ["documents.view"], phase: 2 },
   { id: "users", label: t("المستخدمون والصلاحيات"), icon: "users", perms: ["users.view", "users.manage"], phase: 1 },
   { id: "reference", label: t("إدارة البيانات المرجعية"), icon: "database", perms: ["reference.manage"], phase: 2 },

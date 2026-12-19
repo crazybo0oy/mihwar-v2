@@ -143,3 +143,159 @@ def build(db: Session, cu: CurrentUser, date_from: date | None, date_to: date | 
         "completeness": _avg([r.get("completeness") for r in rows]),
         "kpis": [kpis.kpi_out(k, kv.get(k.code), None, {}) for k in defs],
     }
+
+
+# ------------------------------------------------------------------ Word export (owner's request 2026-12-19)
+TITLE = "تقرير قسم التصميم في التطوير"
+SUBTITLE = "DESIGN SECTION DEVELOPMENT REPORT"
+PNG = b"\x89PNG\r\n\x1a\n"
+
+
+def period_text(d: dict) -> str:
+    f, t = d["period"]["from"], d["period"]["to"]
+    if not f and not t:
+        return "كل السنوات"
+    if f and t and f[:4] == t[:4] and f.endswith("-01-01") and t.endswith("-12-31"):
+        return f"سنة {f[:4]}"
+    return f"{f or '…'} — {t or '…'}"
+
+
+def _fmt(v, suffix=""):
+    if v is None:
+        return "غير متوفر"
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    return f"{v}{suffix}"
+
+
+def _dist_rows(items):
+    total = sum(i["value"] for i in items) or 1
+    return [[i["label"], str(i["value"]), f"{round(i['value'] * 100 / total)}%"] for i in items]
+
+
+def word(db: Session, d: dict, charts: dict[str, bytes]) -> bytes:
+    """The report as a Word document; `charts` are the PNG images of the page's charts, by chart key."""
+    import io
+
+    from docx.shared import Cm
+
+    from app.services import dossier_export as DX
+    from app.services import srs_export as X
+    from app.services.customization import print_config
+    from app.services.srs_template import doc_settings
+
+    cfg, pc = doc_settings(db), print_config(db)
+    tpl = {"org_name": cfg["srs_org_name"], "center_name": cfg["srs_center_name"], "dept_name": cfg["srs_dept_name"],
+           "print": {k: pc[k] for k in ("colors", "org_position", "show_center", "footer_text")}}
+    s, dv, r = d["summary"], d["dev"], d["results"]
+    H = ["البند", "العدد", "النسبة من الإجمالي"]
+
+    def dist(title, key, items):
+        out = [{"t": "sec", "text": title}]
+        if key in charts:
+            out.append({"t": "img", "key": key})
+        out.append({"t": "grid", "heads": H, "rows": _dist_rows(items), "text": "لا توجد بيانات في هذه الفترة."})
+        return out
+
+    note = {"t": "note", "text": "العدد = سيناريوهات البند، والنسبة = حصته من الإجمالي، وليست نسبة إنجاز."}
+    parts = [
+        ("الملخص التنفيذي", [{"t": "kv", "rows": [
+            ["إجمالي السيناريوهات في الفترة", _fmt(s["total"])], ["السيناريوهات الفعالة", _fmt(s["active"])],
+            ["طلبات التصميم الواردة", _fmt(s["requests"])], ["الطلبات المعتمدة", _fmt(s["approved"])],
+            ["التسليمات", _fmt(s["handovers"])], ["متوسط أيام القرار", _fmt(s["decision_days"])],
+            ["المراحل المنجزة في موعدها", _fmt(s["on_time_pct"], "%")], ["البطاقات المعتمدة البيانات", _fmt(s["approved_data"])],
+            ["إجمالي السجل كاملًا", _fmt(s["registry_total"])]]}]),
+        ("إجمالي السيناريوهات", [note, *dist("حسب نوع السجل", "origin", d["origin"]),
+                                 *dist("حسب المرحلة الحالية", "stages", d["stages"])]),
+        ("التصنيف", [note, *dist("نوع التدريب", "training_type", d["training_type"]),
+                     *dist("نوع التقنية الافتراضية", "virtual_type", d["virtual_type"]),
+                     *dist("التصنيف الرئيسي", "category", d["category"]),
+                     *dist("التصنيف الفرعي", "sub_category", d["sub_category"]),
+                     *dist("نوع المحاكاة", "simulation", d["simulation"]),
+                     *dist("الفئة المستهدفة", "target_group", d["target_group"])]),
+        ("الجهات", [note, *dist("الجهة الطالبة", "requesting", d["requesting"]),
+                    *dist("نوع التطوير", "development_type", d["development_type"])]),
+        ("التقنيات المستخدمة", [note, *dist("التقنية", "technology", d["technology"]),
+                                *dist("محرك التطوير", "engine", d["engine"]),
+                                *dist("النظارة / الجهاز", "headset", d["headset"])]),
+        ("أداء القسم في التطوير", [{"t": "kv", "rows": [
+            ["الطلبات الواردة", _fmt(s["requests"])], ["معتمد", _fmt(s["approved"])], ["مرفوض", _fmt(s["rejected"])],
+            ["مؤجل", _fmt(s["deferred"])], ["مراحل التطوير المستحقة", _fmt(dv["phases_due"])],
+            ["منجزة في موعدها", _fmt(dv["phases_on_time"])], ["متأخرة حاليًا", _fmt(dv["phases_late"])],
+            ["اختبارات القبول", _fmt(dv["acceptance"])],
+            ["قبول من أول مرة", f"{round(dv['acceptance_first_pass'] * 100 / dv['acceptance'])}%" if dv["acceptance"] else "غير متوفر"]]},
+            *dist("قرارات الطلبات", "decisions", d["decisions"]),
+            {"t": "sec", "text": "أكثر المراحل تأخرًا"},
+            {"t": "grid", "heads": ["المرحلة", "التسليم المخطط", "أيام التأخير"],
+             "rows": [[x["name"], x["planned_end"], str(x["days_late"])] for x in dv["late_items"]],
+             "text": "لا توجد مراحل متأخرة في هذه الفترة."}]),
+        ("الاتجاه السنوي", [*([{"t": "img", "key": "trend"}] if "trend" in charts else []),
+                            {"t": "grid", "heads": ["السنة", "سيناريوهات مسجلة", "طلبات واردة", "تسليمات"],
+                             "rows": [[str(x["year"]), str(x["registered"]), str(x["requests"]), str(x["handovers"])] for x in d["trend"]],
+                             "text": "لا توجد بيانات في هذه الفترة."}]),
+        ("الحالة التشغيلية (اليوم)", dist("الحالة التشغيلية", "status", d["status"])),
+        ("طلبات التعديل والتحسين", [{"t": "kv", "rows": [["طلبات في الفترة", _fmt(d["changes"]["total"])],
+                                                          ["منجزة أو مغلقة", _fmt(d["changes"]["closed"])]]},
+                                    *dist("حسب الحالة", "changes", d["changes"]["status"])]),
+        ("الاستخدام والنتائج", [{"t": "kv", "rows": [
+            ["الجلسات", _fmt(s["sessions"])], ["المتدربون", _fmt(s["trainees"])], ["ساعات التدريب", _fmt(s["hours"])],
+            ["سيناريوهات لها سجل استخدام", _fmt(r["with_usage"])], ["متوسط نسبة الاجتياز", _fmt(r["pass_rate"], "%")],
+            ["متوسط رضا المتدربين", _fmt(r["satisfaction"])]]}]),
+        ("التقييم", [{"t": "kv", "rows": [["سيناريوهات مقيّمة", _fmt(r["evaluated"])], ["متوسط درجة التقييم", _fmt(r["eval_score"])]]}]),
+        ("الملكية الفكرية", [*([{"t": "img", "key": "ip"}] if "ip" in charts else []),
+                             {"t": "kv", "rows": [["لها ملكية فكرية", _fmt(d["ip"]["with"])], ["بدون ملكية فكرية", _fmt(d["ip"]["without"])]]},
+                             {"t": "grid", "heads": ["الرقم المرجعي", "اسم السيناريو", "الملكية الفكرية"],
+                              "rows": [[x["reference_no"] or "—", x["name_ar"], "✓ مرفقة" if x["has"] else "✗ غير مرفقة"] for x in d["ip"]["items"]],
+                              "text": "لا توجد سيناريوهات في هذه الفترة."},
+                             {"t": "note", "text": "تُحتسب الملكية الفكرية عند إرفاق مستند من نوع «الملكية الفكرية» في مرفقات السيناريو."}]),
+        ("اكتمال البيانات (اليوم)", [{"t": "kv", "rows": [["متوسط اكتمال البطاقات", _fmt(d["completeness"], "%")]]}]),
+        ("مؤشرات الأداء", [{"t": "grid", "heads": ["المؤشر", "البسط / المقام", "القيمة", "المستهدف"], "rows": [
+            [k["name_ar"], "—" if k.get("numerator") is None else f"{_fmt(k['numerator'])} / {_fmt(k.get('denominator'))}",
+             "غير متوفر" if k.get("value") is None else f"{_fmt(k['value'])}{'%' if k.get('unit') == 'percent' else ''}",
+             "—" if k.get("target") is None else _fmt(k["target"])] for k in d["kpis"]], "text": "—"}]),
+        ("ملاحظات على البيانات", [{"t": "box", "text": "\n".join([
+            "• الجهد الفعلي بالساعات غير متوفر: النظام لا يسجّل ساعات العمل.",
+            "• التكلفة الفعلية تظهر فقط إذا أُدخلت في البطاقات.",
+            "• الحالة التشغيلية واكتمال البيانات كما هي اليوم، لا في الفترة المختارة.",
+            "• السيناريو يُحتسب في سنة انتهاء تطويره، وإن لم توجد ففي سنة تسجيله.",
+            "• القيم «غير محدد» تعني أن الحقل فارغ في البطاقة."])}]),
+    ]
+    period = period_text(d)
+    token = X._PALETTE.set(tpl["print"].get("colors"))
+    try:
+        doc, _ = X._base_document()
+        sp = doc.sections[0]._sectPr
+        if sp.find(DX.qn("w:bidi")) is None:
+            sp.append(DX.OxmlElement("w:bidi"))
+        X.cover_page(doc, tpl, tag="تقرير الأداء", title=TITLE, subtitle=SUBTITLE, name_en=None,
+                     rows=[("الفترة", period), ("إجمالي السيناريوهات", str(s["total"])), ("تاريخ إعداد التقرير", d["as_of"])],
+                     alert_row=None, month=X._month(d["as_of"]))
+        for i, (title, blocks) in enumerate(parts, 1):
+            kp = X._para(doc, f"{TITLE} · {period}", rtl=True, bold=True, size=9.5, color=X._c("gold"))
+            kp.paragraph_format.page_break_before = i == 1
+            X._heading(doc, f"{i}. {title}", 1, True)
+            for b in blocks:
+                if b["t"] == "img":
+                    p = doc.add_paragraph()
+                    X._dir(p, True, DX.WD_ALIGN_PARAGRAPH.CENTER)
+                    p.add_run().add_picture(io.BytesIO(charts[b["key"]]), width=Cm(15 if b["key"] in ("stages", "requesting", "trend") else 9.5))
+                else:
+                    DX._blocks(doc, [b])
+        for sec in doc.sections:
+            sec.different_first_page_header_footer = True
+            hp = sec.header.add_paragraph()
+            X._dir(hp, True, DX.WD_ALIGN_PARAGRAPH.CENTER)
+            X._run(hp, f"{TITLE}  |  {period}", rtl=True, size=8, color=X._c("navy"))
+            foot = (tpl["print"].get("footer_text") or "").strip()
+            if foot:
+                ft = sec.footer.add_paragraph()
+                X._dir(ft, X.is_arabic(foot), DX.WD_ALIGN_PARAGRAPH.CENTER)
+                X._run(ft, foot, rtl=X.is_arabic(foot), size=8, color=X._c("navy"))
+            fp = sec.footer.add_paragraph()
+            X._dir(fp, True, DX.WD_ALIGN_PARAGRAPH.CENTER)
+            X._field(fp, "PAGE", "1", True)
+        out = io.BytesIO()
+        doc.save(out)
+        return out.getvalue()
+    finally:
+        X._PALETTE.reset(token)

@@ -1,20 +1,24 @@
 """Dashboard, KPIs and reports (phase 5)."""
+import base64
+import re
 from datetime import date
 from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.errors import AppError
 from app.models.identity import User
 from app.models.organization import ReferenceData
 from app.schemas.insights import KpiDefinitionIn, KpiRecordIn
 from app.security.deps import CurrentUser, require_permission
 from app.security.sessions import client_ip
-from app.services import analytics, customization, dashboard, kpis, performance, pipeline, reports
+from app.services import analytics, audit, customization, dashboard, kpis, performance, pipeline, reports
 
 router = APIRouter(tags=["لوحة المعلومات والمؤشرات والتقارير"])
 
@@ -109,6 +113,42 @@ def kpi_record(data: KpiRecordIn, request: Request, cu: CurrentUser = Depends(re
 def performance_report(date_from: date | None = None, date_to: date | None = None,
                        cu: CurrentUser = Depends(require_permission("reports.view")), db: Session = Depends(get_db)):
     return performance.build(db, cu, date_from, date_to)
+
+
+class PerformanceExportIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    date_from: date | None = None
+    date_to: date | None = None
+    # the page's charts as PNG data URLs, by chart key (at most 24, each under ~1.5 MB)
+    charts: dict[str, str] = Field(default_factory=dict, max_length=24)
+
+
+_CHART_KEY = re.compile(r"^[a-z_]{1,30}$")
+
+
+@router.post("/performance/export", summary="تصدير تقرير الأداء إلى Word")
+def performance_export(data: PerformanceExportIn, request: Request,
+                       cu: CurrentUser = Depends(require_permission("reports.view")), db: Session = Depends(get_db)):
+    charts: dict[str, bytes] = {}
+    for key, url in data.charts.items():
+        if not _CHART_KEY.match(key) or not url.startswith("data:image/png;base64,") or len(url) > 2_000_000:
+            raise AppError("صورة رسم بياني غير صالحة.", code="bad_chart", status_code=422)
+        try:
+            raw = base64.b64decode(url.split(",", 1)[1], validate=True)
+        except ValueError as e:
+            raise AppError("صورة رسم بياني غير صالحة.", code="bad_chart", status_code=422) from e
+        if not raw.startswith(performance.PNG):
+            raise AppError("صورة رسم بياني غير صالحة.", code="bad_chart", status_code=422)
+        charts[key] = raw
+    d = performance.build(db, cu, data.date_from, data.date_to)
+    content = performance.word(db, d, charts)
+    audit.record(db, "export", user=cu.user, ip=client_ip(request), entity_type="report", entity_label=performance.TITLE,
+                 note=f"تصدير تقرير الأداء (Word) – {performance.period_text(d)}")
+    db.commit()
+    name = f"Design-Section-Report-{d['as_of']}.docx"
+    return Response(content, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
+                             "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
 
 
 # ------------------------------------------------------------------ reports

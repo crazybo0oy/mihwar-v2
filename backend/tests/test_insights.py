@@ -524,3 +524,20 @@ def test_performance_report_period_and_sections(admin, make_user):
     assert d["summary"]["total"] == 0 and d["period"]["from"] == "2001-01-01"
     u = make_user("perf6", ["employee"])
     assert u.get("/api/performance").status_code in (200, 403)
+
+
+def test_performance_word_export(admin):
+    import base64
+    new_scenario(admin, "سيناريو تصدير")
+    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + bytes(64)).decode()
+    # a real 1x1 PNG so python-docx can read it
+    good = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+    r = admin.post("/api/performance/export", json={"charts": {"training_type": good, "trend": good}})
+    assert r.status_code == 200, r.text
+    from docx import Document
+    doc = Document(io.BytesIO(r.content))
+    text = "\n".join(p.text for p in doc.paragraphs)
+    assert "تقرير قسم التصميم في التطوير" in text and "الملكية الفكرية" in text
+    assert len(doc.inline_shapes) == 2
+    bad = admin.post("/api/performance/export", json={"charts": {"x": "data:image/svg+xml;base64," + png}})
+    assert bad.status_code == 422
