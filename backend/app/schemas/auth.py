@@ -16,6 +16,16 @@ class ChangePasswordIn(BaseModel):
     new_password: str = Field(min_length=1, max_length=128)
 
 
+class RecoverIn(BaseModel):
+    username: str = Field(min_length=1, max_length=60)
+    code: str = Field(min_length=1, max_length=64)
+    new_password: str = Field(min_length=1, max_length=128)
+
+
+class RecoveryCodeIn(BaseModel):
+    code: str = Field(min_length=4, max_length=64)
+
+
 class RoleBrief(BaseModel):
     code: str
     name_ar: str

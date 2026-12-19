@@ -66,3 +66,39 @@ form.addEventListener("submit", async (ev) => {
     btn.textContent = t("دخول");
   }
 });
+
+// 2.1.0 «نسيت كلمة المرور»: username + recovery code (set by the administrator in Settings) + new password.
+const rform = document.getElementById("recover-form");
+const rbtn = document.getElementById("recover-btn");
+function showRecover(on) {
+  form.classList.toggle("d-none", on);
+  rform.classList.toggle("d-none", !on);
+  document.getElementById("login-head").classList.toggle("d-none", on);
+  alertBox.className = "alert d-none";
+  if (on) { rform.username.value = form.username.value.trim(); (rform.username.value ? rform.code : rform.username).focus(); }
+  else form.username.focus();
+}
+document.getElementById("forgot-link").addEventListener("click", () => showRecover(true));
+document.getElementById("back-login").addEventListener("click", () => showRecover(false));
+rform.addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const username = rform.username.value.trim();
+  const code = rform.code.value.trim();
+  const newPw = rform.new_password.value;
+  if (!username || !code || !newPw) { showAlert(t("يرجى تعبئة جميع الحقول.")); return; }
+  if (newPw !== rform.confirm.value) { showAlert(t("كلمتا المرور غير متطابقتين.")); return; }
+  rbtn.disabled = true;
+  try {
+    const r = await api("/auth/recover", { method: "POST", body: { username, code, new_password: newPw } });
+    rform.reset();
+    showRecover(false);
+    form.username.value = username;
+    form.password.focus();
+    showAlert(r.message, "success");
+  } catch (e) {
+    showAlert(e.message);
+    rform.code.value = "";
+  } finally {
+    rbtn.disabled = false;
+  }
+});

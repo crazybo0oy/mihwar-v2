@@ -24,8 +24,8 @@
     <section class="mh-login-form">
       <div class="mh-login-card">
         <div class="text-end mb-2"><button type="button" class="btn btn-sm btn-outline-secondary mh-lang-switch" id="login-lang">English</button></div>
-        <h2 class="mb-1">تسجيل الدخول</h2>
-        <p class="text-muted small mb-4">أدخل بيانات حسابك للمتابعة.</p>
+        <div id="login-head"><h2 class="mb-1">تسجيل الدخول</h2>
+        <p class="text-muted small mb-4">أدخل بيانات حسابك للمتابعة.</p></div>
         <div id="login-alert" class="alert d-none" role="alert"></div>
         <form id="login-form" novalidate>
           <div class="mb-3">
@@ -37,6 +37,29 @@
             <input type="password" class="form-control" id="password" name="password" autocomplete="current-password" dir="ltr" required maxlength="128">
           </div>
           <button type="submit" class="btn btn-primary w-100 py-2" id="login-btn">دخول</button>
+          <div class="text-center mt-3"><button type="button" class="btn btn-link btn-sm" id="forgot-link">نسيت كلمة المرور؟</button></div>
+        </form>
+        <form id="recover-form" class="d-none" novalidate>
+          <h3 class="h5 mb-1">استعادة كلمة المرور</h3>
+          <p class="text-muted small mb-3">أدخل اسم المستخدم ورمز الاستعادة، ثم اختر كلمة مرور جديدة.</p>
+          <div class="mb-3">
+            <label for="r-username" class="form-label mh-required">اسم المستخدم</label>
+            <input type="text" class="form-control" id="r-username" name="username" autocomplete="username" dir="ltr" required maxlength="60">
+          </div>
+          <div class="mb-3">
+            <label for="r-code" class="form-label mh-required">رمز الاستعادة</label>
+            <input type="password" class="form-control" id="r-code" name="code" autocomplete="off" inputmode="numeric" dir="ltr" required maxlength="64">
+          </div>
+          <div class="mb-3">
+            <label for="r-new" class="form-label mh-required">كلمة المرور الجديدة</label>
+            <input type="password" class="form-control" id="r-new" name="new_password" autocomplete="new-password" dir="ltr" required maxlength="128">
+          </div>
+          <div class="mb-3">
+            <label for="r-confirm" class="form-label mh-required">تأكيد كلمة المرور الجديدة</label>
+            <input type="password" class="form-control" id="r-confirm" name="confirm" autocomplete="new-password" dir="ltr" required maxlength="128">
+          </div>
+          <button type="submit" class="btn btn-primary w-100 py-2" id="recover-btn">تعيين كلمة المرور</button>
+          <div class="text-center mt-3"><button type="button" class="btn btn-link btn-sm" id="back-login">العودة لتسجيل الدخول</button></div>
         </form>
         <p class="small text-muted mt-4 mb-0" data-setting="login_notice">هذا النظام مخصص للاستخدام المصرح به فقط.</p>
       </div>

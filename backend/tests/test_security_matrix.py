@@ -11,6 +11,7 @@ from app.main import app
 # routes that are meant to be reachable without a session (login page needs them)
 PUBLIC = {
     ("GET", "/api/health"), ("POST", "/api/auth/login"), ("GET", "/api/public-settings"),
+    ("POST", "/api/auth/recover"),  # 2.1.0 forgot password: recovery code, throttled (tests/test_auth.py)
     ("GET", "/api/ui-config"), ("GET", "/api/branding/logo"),
 }
 # routes every signed-in user may call for their own account (no special permission)

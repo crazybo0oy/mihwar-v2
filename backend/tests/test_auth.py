@@ -146,3 +146,57 @@ def test_interface_language_is_saved_per_user(admin, make_user, db):
     viewer.csrf = token
     assert viewer.put("/api/auth/language", json={"language": "en"}).status_code == 200
     assert admin.get("/api/auth/me").json()["preferred_language"] == "en"
+
+
+def test_password_recovery_with_code(admin, make_user, new_client, db):
+    from app.models.system import AuditLog
+    from app.models.system import SystemSetting
+    make_user("forgot.user", ["viewer"], login=False)
+    c = new_client()
+    body = {"username": "forgot.user", "code": "5151", "new_password": "Recovered-Pass-88"}
+    # Not available until the administrator sets a code.
+    r = c.post("/api/auth/recover", json=body)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "recovery_not_set"
+    assert admin.get("/api/auth/recovery-code").json() == {"is_set": False}
+    assert admin.put("/api/auth/recovery-code", json={"code": "12"}).status_code == 422
+    assert admin.put("/api/auth/recovery-code", json={"code": "5151"}).status_code == 200
+    assert admin.get("/api/auth/recovery-code").json() == {"is_set": True}
+    row = db.get(SystemSetting, "recovery_code_hash")
+    db.refresh(row)
+    assert row.value.startswith("$argon2id$") and "5151" not in row.value and not row.is_public
+    assert "5151" not in str(c.get("/api/public-settings").json())
+    # Wrong code and unknown user get the same message.
+    r1 = c.post("/api/auth/recover", json={**body, "code": "0000"})
+    r2 = c.post("/api/auth/recover", json={**body, "username": "ghost.user"})
+    assert r1.status_code == r2.status_code == 400 and r1.json()["error"]["message"] == r2.json()["error"]["message"]
+    # Weak password refused with a valid code.
+    assert c.post("/api/auth/recover", json={**body, "new_password": "123"}).status_code == 422
+    # Old session ends, new password works, old one does not.
+    old = new_client()
+    old.login("forgot.user", "User-Pass-2026")
+    assert c.post("/api/auth/recover", json=body).status_code == 200
+    assert old.get("/api/auth/me").status_code == 401
+    assert c.post("/api/auth/login", json={"username": "forgot.user", "password": "User-Pass-2026"}).status_code == 401
+    c.login("forgot.user", "Recovered-Pass-88")
+    assert db.query(AuditLog).filter(AuditLog.action == "password_recovery").count() >= 3
+
+
+def test_password_recovery_is_throttled(admin, make_user, new_client):
+    make_user("forgot.two", ["viewer"], login=False)
+    assert admin.put("/api/auth/recovery-code", json={"code": "5151"}).status_code == 200
+    c = new_client()
+    codes = [c.post("/api/auth/recover", json={"username": "forgot.two", "code": f"00{i}0", "new_password": "Recovered-Pass-88"}).status_code
+             for i in range(6)]
+    assert codes[:5] == [400] * 5 and codes[5] == 429
+    # Even the right code is refused while paused.
+    r = c.post("/api/auth/recover", json={"username": "forgot.two", "code": "5151", "new_password": "Recovered-Pass-88"})
+    assert r.status_code == 429
+    # Removing the code turns recovery off.
+    assert admin.delete("/api/auth/recovery-code").status_code == 200
+    assert admin.get("/api/auth/recovery-code").json() == {"is_set": False}
+
+
+def test_recovery_code_settings_admin_only(make_user):
+    v = make_user("viewer.rc", ["viewer"])
+    assert v.get("/api/auth/recovery-code").status_code == 403
+    assert v.put("/api/auth/recovery-code", json={"code": "5151"}).status_code == 403

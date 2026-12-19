@@ -673,6 +673,17 @@ async function backupTab(body) {
       <p class="small text-muted">${tr("قارن «آخر إدخال» بين أجهزتك: الجهاز الذي آخر إدخال فيه أحدث هو الذي تأخذ منه النسخة وتستوردها في الجهاز الآخر.")}</p>
       <div id="ds-box" class="table-responsive"><div class="text-muted small">${tr("جار التحميل...")}</div></div>
     </div></div>
+    <form class="mh-card mb-3" id="rc-form" novalidate><div class="mh-card-head"><h2>${tr("رمز استعادة كلمة المرور")}</h2></div><div class="mh-card-body">
+      <p class="small">${tr("إذا نسيت كلمة المرور: في صفحة الدخول اضغط «نسيت كلمة المرور؟» واكتب اسم المستخدم وهذا الرمز ثم كلمة مرور جديدة.")}</p>
+      <ul class="small text-muted"><li>${tr("يُحفظ الرمز مشفرًا ولا يظهر بعد الحفظ. احفظه في مكان آمن.")}</li>
+        <li>${tr("بعد 5 محاولات خاطئة تتوقف الاستعادة مؤقتًا.")}</li></ul>
+      <div class="mb-2" id="rc-state"></div>
+      <div class="row g-2"><div class="col-sm-6"><label class="form-label" for="rc-code">${tr("الرمز الجديد")}</label>
+        <input type="password" class="form-control" id="rc-code" autocomplete="new-password" dir="ltr" minlength="4" maxlength="64"></div>
+        <div class="col-sm-6"><label class="form-label" for="rc-code2">${tr("تأكيد الرمز")}</label>
+        <input type="password" class="form-control" id="rc-code2" autocomplete="new-password" dir="ltr" minlength="4" maxlength="64"></div></div>
+    </div><div class="mh-card-foot d-flex gap-2"><button type="submit" class="btn btn-primary" id="rc-save"><i data-lucide="save"></i> ${tr("حفظ الرمز")}</button>
+      <button type="button" class="btn btn-outline-danger mh-hidden" id="rc-clear"><i data-lucide="x"></i> ${tr("إلغاء الرمز")}</button></div></form>
     <div class="mh-card mb-3"><div class="mh-card-head"><h2>${tr("تحديث النظام")}</h2></div><div class="mh-card-body" id="up-box">
       <p>${tr("بعد نسخ تحسينات جديدة إلى مجلد محور، اضغط هنا: يعيد النظام تشغيل نفسه ويطبّق التحديثات، ثم تُفتح الصفحة من جديد خلال دقيقة تقريبًا.")}</p>
       <button type="button" class="btn btn-primary" id="up-go" disabled><i data-lucide="refresh-cw"></i> ${tr("تحديث النظام")}</button>
@@ -691,6 +702,32 @@ async function backupTab(body) {
       <input type="file" class="form-control mb-2" id="bk-file" accept=".zip,application/zip" aria-label="${esc(tr("ملف النسخة (ZIP)"))}">
       <button type="button" class="btn btn-danger" id="bk-up" disabled><i data-lucide="upload"></i> ${tr("استيراد النسخة")}</button>
     </div></div>`;
+  const rcForm = body.querySelector("#rc-form");
+  const rcState = async () => {
+    const r = await api("/auth/recovery-code").catch(() => ({ is_set: false }));
+    rcForm.querySelector("#rc-state").innerHTML = r.is_set
+      ? `<span class="mh-badge ok">${tr("الرمز مضبوط")}</span>` : `<span class="mh-badge warn">${tr("لم يُضبط رمز بعد")}</span>`;
+    rcForm.querySelector("#rc-clear").classList.toggle("mh-hidden", !r.is_set);
+  };
+  rcState();
+  rcForm.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const code = rcForm.querySelector("#rc-code").value.trim();
+    if (code.length < 4) { toast(tr("الرمز يجب أن يكون 4 خانات على الأقل."), "danger"); return; }
+    if (code !== rcForm.querySelector("#rc-code2").value.trim()) { toast(tr("الرمزان غير متطابقين."), "danger"); return; }
+    const btn = rcForm.querySelector("#rc-save");
+    setBusy(btn, true);
+    try { const r = await api("/auth/recovery-code", { method: "PUT", body: { code } }); rcForm.reset(); toast(r.message, "success"); rcState(); }
+    catch (e) { toast(validationMessage(e), "danger"); }
+    finally { setBusy(btn, false); }
+  });
+  rcForm.querySelector("#rc-clear").addEventListener("click", async () => {
+    const ok = await confirmDialog({ title: tr("إلغاء الرمز"), confirmText: tr("إلغاء الرمز"),
+      message: tr("بعد الإلغاء لن يعمل «نسيت كلمة المرور؟» حتى تضبط رمزًا جديدًا.") });
+    if (!ok) return;
+    try { const r = await api("/auth/recovery-code", { method: "DELETE" }); toast(r.message, "success"); rcState(); }
+    catch (e) { toast(validationMessage(e), "danger"); }
+  });
   const upGo = body.querySelector("#up-go");
   api("/system/restart").then((r) => {
     if (r.available) upGo.disabled = false; else body.querySelector("#up-na").classList.remove("mh-hidden");

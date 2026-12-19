@@ -6,7 +6,7 @@ export const ACTION_LABELS = {
   handover_cancel: t("إلغاء التسليم"), meeting_reopen: t("إعادة فتح اجتماع"), srs_unapprove: t("إلغاء اعتماد وثيقة المتطلبات"), phase_test_clear: t("مسح نتيجة اختبار مرحلة"),
   login: t("تسجيل الدخول"), login_failed: t("محاولة دخول فاشلة"), login_blocked: t("دخول محظور مؤقتا"), logout: t("تسجيل الخروج"),
   create: t("إضافة سجل"), update: t("تعديل سجل"), archive: t("أرشفة سجل"), restore: t("استعادة سجل"),
-  role_change: t("تغيير أدوار مستخدم"), permission_change: t("تغيير صلاحيات دور"), password_change: t("تغيير كلمة المرور"),
+  role_change: t("تغيير أدوار مستخدم"), permission_change: t("تغيير صلاحيات دور"), password_change: t("تغيير كلمة المرور"), password_recovery: t("استعادة كلمة المرور"),
   password_reset: t("تعيين كلمة مرور مؤقتة"), unlock: t("إلغاء قفل حساب"), demo_seed: t("إنشاء بيانات تجريبية"), demo_remove: t("إزالة بيانات تجريبية"),
   assignment: t("توزيع تكليف"), submit: t("إرسال للمراجعة"), return: t("إعادة للتعديل"), approve: t("اعتماد البيانات"),
   forward: t("رفع للاعتماد"), reopen: t("إعادة فتح البطاقة"), upload: t("رفع مرفق"), export: t("تصدير تقرير"), settings_change: t("تعديل إعدادات النظام"), criteria_change: t("تعديل معايير التقييم"),

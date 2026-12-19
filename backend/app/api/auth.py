@@ -5,11 +5,12 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.models.identity import User
-from app.schemas.auth import ChangePasswordIn, LanguageIn, LoginIn, MeOut, RoleBrief
+from app.schemas.auth import ChangePasswordIn, LanguageIn, LoginIn, MeOut, RecoverIn, RecoveryCodeIn, RoleBrief
 from app.schemas.common import Message
-from app.security.deps import CurrentUser, _load_permissions, get_current_user_any
-from app.security.sessions import clear_session_cookies, set_session_cookies
+from app.security.deps import CurrentUser, _load_permissions, get_current_user_any, require_permission
+from app.security.sessions import clear_session_cookies, client_ip, set_session_cookies
 from app.services import auth as auth_service
+from app.services import recovery
 
 router = APIRouter(prefix="/auth", tags=["المصادقة"])
 
@@ -39,6 +40,32 @@ def logout(request: Request, response: Response, cu: CurrentUser = Depends(get_c
     auth_service.logout(db, request, cu.user, cu.session)
     clear_session_cookies(response)
     return Message(message="تم تسجيل الخروج.")
+
+
+@router.post("/recover", response_model=Message, summary="استعادة كلمة المرور برمز الاستعادة")
+def recover(data: RecoverIn, request: Request, db: Session = Depends(get_db)):
+    """No session (the user cannot log in). Throttled; see services/recovery.py."""
+    recovery.recover(db, request, data.username, data.code, data.new_password)
+    return Message(message="تم تعيين كلمة المرور الجديدة. سجل الدخول بها الآن.")
+
+
+@router.get("/recovery-code", summary="هل رمز الاستعادة مضبوط")
+def recovery_status(cu: CurrentUser = Depends(require_permission("settings.manage")), db: Session = Depends(get_db)):
+    return {"is_set": recovery.is_set(db)}
+
+
+@router.put("/recovery-code", response_model=Message, summary="ضبط رمز الاستعادة")
+def set_recovery_code(data: RecoveryCodeIn, request: Request,
+                      cu: CurrentUser = Depends(require_permission("settings.manage")), db: Session = Depends(get_db)):
+    recovery.set_code(db, data.code, cu, client_ip(request))
+    return Message(message="تم حفظ رمز الاستعادة.")
+
+
+@router.delete("/recovery-code", response_model=Message, summary="إلغاء رمز الاستعادة")
+def clear_recovery_code(request: Request, cu: CurrentUser = Depends(require_permission("settings.manage")),
+                        db: Session = Depends(get_db)):
+    recovery.clear_code(db, cu, client_ip(request))
+    return Message(message="تم إلغاء رمز الاستعادة.")
 
 
 @router.get("/me", response_model=MeOut, summary="بيانات المستخدم الحالي")
