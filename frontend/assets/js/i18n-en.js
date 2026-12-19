@@ -2827,4 +2827,6 @@ export default {
  "منجزة أو مغلقة": "Completed or closed",
  "منجزة في موعدها": "Done on time",
  "نوع التدريب (تدريبي / تعليمي ...)": "Training type (training / educational ...)",
+ "من الإجمالي": "of total",
+ "الرقم = عدد السيناريوهات في البند، والنسبة = حصته من الإجمالي، وليست نسبة إنجاز.": "Number = scenarios in the item; percentage = its share of the total, not a completion rate.",
 };

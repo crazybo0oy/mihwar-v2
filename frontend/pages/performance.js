@@ -16,7 +16,7 @@ function bars(items, empty) {
   return `<div class="mh-pf-bars">${items.map((i) => `<div class="mh-pf-bar">
     <span class="mh-pf-lbl">${esc(tr(i.label))}</span>
     <span class="mh-pf-track"><span class="mh-pf-fill" data-w="${Math.round((i.value * 100) / max)}"></span></span>
-    <span class="mh-pf-val">${fmtNumber(i.value)} <small>(${Math.round((i.value * 100) / total)}%)</small></span></div>`).join("")}</div>`;
+    <span class="mh-pf-val">${fmtNumber(i.value)} ${tr("سيناريو")} <small>· ${Math.round((i.value * 100) / total)}% ${tr("من الإجمالي")}</small></span></div>`).join("")}</div>`;
 }
 
 function cards(list) {
@@ -131,7 +131,8 @@ export async function render(el, { params }) {
         <ol class="mh-srs-toc">${parts.map(([tt], i) => `<li>${i + 1}. ${esc(tt)}</li>`).join("")}</ol></section>
       ${parts.map(([tt, body], i) => `<section class="mh-srs-page mh-dossier-part ${i === 0 ? "mh-pf-break" : ""}" dir="rtl">
         <div class="mh-dossier-kicker">${tr("تقرير الأداء")} · ${esc(periodText(d.period))}</div>
-        <h2>${i + 1}. ${esc(tt)}</h2><div class="mh-dossier-body">${body}</div></section>`).join("")}
+        <h2>${i + 1}. ${esc(tt)}</h2>${body.includes("mh-pf-bars") ? `<p class="mh-pf-note">${tr("الرقم = عدد السيناريوهات في البند، والنسبة = حصته من الإجمالي، وليست نسبة إنجاز.")}</p>` : ""}
+        <div class="mh-dossier-body">${body}</div></section>`).join("")}
       <footer class="mh-doc-foot mh-dossier-foot"><span>${esc(pc.footer_text || "")}</span><span>${tr("تقرير الأداء")} · ${esc(periodText(d.period))}</span></footer>
     </article>`;
   icons(el);
